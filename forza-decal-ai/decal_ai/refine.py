@@ -109,14 +109,13 @@ def _nudge(data, index, top, now, below, mine, wanted, moved):
     """
     steps = _steps(data)
     rows, columns = _rim(data, steps, now.shape)
-    seen = top[rows, columns] <= index  # elsewhere a later layer covers this one
-    if not seen.any():
+    above = top[rows, columns]
+    without = np.where(above == index, below[rows, columns], now[rows, columns])
+    change = np.where(above <= index, mine[wanted[rows, columns]] - without, 0)  # a later layer hides the rest
+    counts = np.flatnonzero(change)
+    if not len(counts):
         return None
-    row, column = rows[seen], columns[seen]
-    want, covered_now = wanted[row, column], top[row, column] == index
-    without = np.where(covered_now, below[row, column], now[row, column])
-    inside = _inside(steps, column, row)
-    cost = inside @ (mine[want] - without)
+    cost = _inside(steps, columns[counts], rows[counts]) @ change[counts]
     best = int(cost.argmin())
     if cost[best] > cost[0] - 1:
         return None

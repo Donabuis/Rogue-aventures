@@ -81,7 +81,8 @@ def picture(decal, show="best", area=None, grid=False, side=SIDE):
         raise DecalError("Choose art, layers or compare.")
     layers = decal.layers() if show != "art" else None
     if show != "art" and not layers:
-        raise DecalError("There are no finished layers yet. Look at the art, or build the layers first.")
+        raise DecalError("There are no finished layers yet. Look at the art, or build the layers first. "
+                         "If a build is running, wait until it ends.")
     art = Image.open(decal.path("art.png")).convert("RGBA")
     box = pixels_of(area, art.size) if area else (0, 0, *art.size)
     panels = [_draw(art, layers if kind == "layers" else None, box, side)

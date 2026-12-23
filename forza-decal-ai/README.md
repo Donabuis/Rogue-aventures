@@ -100,6 +100,7 @@ risk, whether you share the decal or not. Try new decals privately first.
 | Problem | Fix |
 | --- | --- |
 | Anything about the setup | `decal.bat check` tests everything and says what to do |
+| Windows warns about a `.bat` file | It does that for programs from the internet. If you got this folder from your own repository: "More info", then "Run anyway" |
 | "Cannot use the graphics card" | Install current drivers from NVIDIA, AMD or Intel |
 | Builds are very slow | `FITTER_SAMPLES=30000` in `.env`, or detail "draft" |
 | Low match | Fewer and larger shapes in the artwork; "Sharpen a spot"; detail "max" |

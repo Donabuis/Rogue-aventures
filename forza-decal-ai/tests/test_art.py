@@ -198,12 +198,12 @@ def test_shapes_that_stick_out_of_the_frame_are_kept():
 
 
 def test_text_that_would_vanish_is_reported(monkeypatch):
-    text = '<svg viewBox="0 0 400 200"><rect width="400" height="200" fill="#111111"/>' \
+    text = '<svg viewBox="0 0 400 200" font-family="Arial, sans-serif"><rect width="400" height="200"/>' \
            '<text x="20" y="80" font-size="60" fill="{}">No.</text>' \
            '<g><text x="200" y="150" font-size="99" fill="#ffd60a"><tspan>27</tspan></text></g></svg>'
     assert (255, 214, 10, 255) in {color for _, color in svg.draw(text.format("white"), 500).getcolors(1 << 20)}
     with pytest.raises(DecalError, match="The text 'No.' does not show"):
-        svg.draw(text.format("#111111"), 500)
+        svg.draw(text.format("black"), 500)
     import resvg_py
 
     real = resvg_py.svg_to_bytes

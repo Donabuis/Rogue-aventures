@@ -61,7 +61,8 @@ def test_an_ai_gets_everything_it_needs_to_know(studio):
             assert schema.get("description") or name in ("y", "shape"), f"{tool.name}.{name}"
 
 
-def test_from_drawing_to_finished_layers(studio):
+def test_from_drawing_to_finished_layers(studio, monkeypatch):
+    monkeypatch.setattr(server, "PATIENCE", 600)  # a slow PC may need longer than an AI app waits
     drawn, changed, built, looked, listed = talk(
         make_server(studio),
         ("draw_decal", {"svg": MASK, "name": "Mask"}),
@@ -70,7 +71,7 @@ def test_from_drawing_to_finished_layers(studio):
         ("look_at_decal", {"view": "compare", "area": [100, 100, 300, 300], "grid": True}),
         ("list_decals", {}),
     )
-    assert not any(result.is_error for result in (drawn, changed, built, looked, listed))
+    assert not [text_of(result) for result in (drawn, changed, built, looked, listed) if result.is_error]
     assert "Decal: mask, version 1" in text_of(drawn) and "call build_layers" in text_of(drawn)
     assert max(pictures_of(drawn)[0].size) == 1000
     assert "#00b4d8" in text_of(changed)
