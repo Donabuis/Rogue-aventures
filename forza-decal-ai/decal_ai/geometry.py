@@ -7,13 +7,15 @@ is a rotated ellipse, {"type": 16, "data": [cx, cy, rx, ry, degrees], "color":
 """
 import json
 import math
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageColor
 
+from . import files
 from .errors import DecalError
-from .fitter import MAX_LAYERS, RESERVED_LAYERS
+from .fitter import MAX_LAYERS, RESERVED_LAYERS, TEMPLATE_MIN
 
 ELLIPSE = 16
 
@@ -34,11 +36,25 @@ def load(path):
     return {"shapes": shapes}
 
 
-def save(geometry, path):
+def save(geometry, path, limit=MAX_LAYERS):
     count = layer_count(geometry)
-    if count > MAX_LAYERS:
-        raise DecalError(f"{count} layers is over the {MAX_LAYERS} that fit in a 3000-layer template.")
-    Path(path).write_text(json.dumps(geometry), encoding="utf-8")
+    if limit and count > limit:
+        raise DecalError(f"{count} layers is over the {limit} that fit in a 3000-layer template.")
+    files.write(path, json.dumps(geometry))
+
+
+def check(geometry):
+    """Last look before a file is offered for import: everything must be what the importer expects."""
+    width, height = size(geometry)
+    count = layer_count(geometry)
+    if not 0 < count <= MAX_LAYERS:
+        raise DecalError(f"The finished design has {count} layers; it needs 1 to {MAX_LAYERS}.")
+    for layer in geometry["shapes"][1:]:
+        x, y, rx, ry, angle = layer["data"]
+        if not (all(math.isfinite(v) for v in layer["data"]) and 0 < rx < 4 * width + 4 * height
+                and 0 < ry < 4 * width + 4 * height and x == round(x) and y == round(y) and angle == round(angle)
+                and all(isinstance(c, int) and 0 <= c <= 255 for c in layer["color"])):
+            raise DecalError(f"The finished design has a broken layer ({layer['data']}); it was not handed over.")
 
 
 def size(geometry):
@@ -51,38 +67,49 @@ def layer_count(geometry):
 
 
 def template_layers_needed(geometry):
-    return layer_count(geometry) + RESERVED_LAYERS + (geometry["shapes"][0]["color"][3] > 0)
+    return max(TEMPLATE_MIN, layer_count(geometry) + RESERVED_LAYERS + (geometry["shapes"][0]["color"][3] > 0))
 
 
-def _map_layers(geometry, change):
+SIZE_STEP = 0.63  # the importer divides sizes by 63 and the game keeps two decimals
+
+
+def settle(geometry):
+    """Round every layer to what the importer and the game can hold.
+
+    The fitter already does this. Moved, turned or scaled layers need it too, or
+    the game shows something slightly different from the preview.
+    """
+    def size(value):
+        return round(max(2, round(value / SIZE_STEP)) * SIZE_STEP, 2)
+
     background, *layers = geometry["shapes"]
-    return {"shapes": [background] + [{**s, **change(s)} for s in layers]}
+    result = [background]
+    for layer in layers:
+        x, y, rx, ry, angle = layer["data"]
+        result.append({**layer, "data": [round(x), round(y), size(rx), size(ry), round(angle) % 360]})
+    return {"shapes": result}
 
 
-def transform(geometry, scale=1.0, rotate=0.0, dx=0.0, dy=0.0, flip=False):
-    """Mirror, scale and rotate (clockwise) about the canvas center, then move."""
-    if scale <= 0:
-        raise DecalError("Scale must be above 0.")
+def empty(width, height):
+    return {"shapes": [{"type": 1, "data": [0, 0, width, height], "color": [0, 0, 0, 0]}]}
+
+
+def place(geometry, canvas, center, scale=1.0, rotate=0.0, mirror=False):
+    """Move a design onto another canvas (width, height), its middle at `center`.
+
+    It is mirrored first, then scaled, then turned clockwise.
+    """
     width, height = size(geometry)
-    mid_x, mid_y = width / 2, height / 2
     cos, sin = math.cos(math.radians(rotate)), math.sin(math.radians(rotate))
-
-    def change(shape):
-        x, y, rx, ry, angle = shape["data"]
-        x, y = (x - mid_x) * scale, (y - mid_y) * scale
-        if flip:
+    result = empty(*canvas)
+    for layer in geometry["shapes"][1:]:
+        x, y, rx, ry, angle = layer["data"]
+        x, y = (x - width / 2) * scale, (y - height / 2) * scale
+        if mirror:
             x, angle = -x, -angle
-        return {
-            "data": [
-                round(x * cos - y * sin + mid_x + dx, 2),
-                round(x * sin + y * cos + mid_y + dy, 2),
-                rx * scale,
-                ry * scale,
-                round((angle + rotate) % 360, 2),
-            ]
-        }
-
-    return _map_layers(geometry, change)
+        data = [x * cos - y * sin + center[0], x * sin + y * cos + center[1], rx * scale, ry * scale, angle + rotate]
+        result["shapes"].append({**layer, "data": data})
+    return settle(result)
 
 
 def _half_extent(rx, ry, angle):
@@ -90,71 +117,76 @@ def _half_extent(rx, ry, angle):
     return math.hypot(rx * cos, ry * sin), math.hypot(rx * sin, ry * cos)
 
 
-def grow_canvas(geometry):
-    """Enlarge the canvas to hold every layer; the importer masks off the rest."""
-    width, height = size(geometry)
-    left, top, right, bottom = 0, 0, width, height
-    for shape in geometry["shapes"][1:]:
-        x, y, rx, ry, angle = shape["data"]
-        half_w, half_h = _half_extent(rx, ry, angle)
-        left, right = min(left, x - half_w), max(right, x + half_w)
-        top, bottom = min(top, y - half_h), max(bottom, y + half_h)
-    left, top = math.floor(left), math.floor(top)
-    background, *layers = geometry["shapes"]
-    background = {**background, "data": [0, 0, math.ceil(right) - left, math.ceil(bottom) - top]}
-    moved = [{**s, "data": [s["data"][0] - left, s["data"][1] - top, *s["data"][2:]]} for s in layers]
-    return {"shapes": [background] + moved}
+def covered(data, width, height, smallest=1.0):
+    """Rows, columns and mask of the pixels an ellipse covers, by the fitter's rule."""
+    cx, cy, rx, ry, angle = data
+    rx, ry = max(rx, smallest), max(ry, smallest)
+    cos, sin = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    half_w, half_h = _half_extent(rx, ry, angle)
+    x0, x1 = max(0, math.floor(cx - half_w)), min(width, math.ceil(cx + half_w) + 1)
+    y0, y1 = max(0, math.floor(cy - half_h)), min(height, math.ceil(cy + half_h) + 1)
+    xs = np.arange(x0, max(x0, x1), dtype=np.float32) + np.float32(0.5 - cx)
+    ys = (np.arange(y0, max(y0, y1), dtype=np.float32) + np.float32(0.5 - cy))[:, None]
+    inside = ((xs * cos + ys * sin) / rx) ** 2 + ((ys * cos - xs * sin) / ry) ** 2 <= 1
+    return slice(y0, max(y0, y1)), slice(x0, max(x0, x1)), inside
 
 
-def parse_hex(text):
-    digits = text.strip().lstrip("#")
+def parse_color(text):
+    """#00ffcc, #0fc, or a name such as orange."""
     try:
-        if len(digits) != 6:
-            raise ValueError
-        return tuple(bytes.fromhex(digits))
+        return ImageColor.getrgb(str(text).strip())[:3]
     except ValueError:
         raise DecalError(f"'{text}' is not a color like #00ffcc.") from None
 
 
-def recolor(geometry, old, new, tolerance=60):
-    """Shift layers near `old` toward `new`, keeping their shading differences."""
-    old, new = np.array(parse_hex(old)), np.array(parse_hex(new))
-    changed = 0
-
-    def change(shape):
-        nonlocal changed
-        rgb = np.array(shape["color"][:3])
-        if np.linalg.norm(rgb - old) > tolerance:
-            return {}
-        changed += 1
-        return {"color": [int(v) for v in np.clip(rgb + new - old, 0, 255)] + [shape["color"][3]]}
-
-    result = _map_layers(geometry, change)
-    if not changed:
-        raise DecalError("No layer is close to that color. Check 'info' for the colors in use, or raise --tolerance.")
-    return result, changed
+def is_solid(geometry):
+    return all(layer["color"][3] == 255 for layer in geometry["shapes"][1:])
 
 
-def merge(base, overlay, scale=1.0, x=None, y=None):
-    """Put overlay on top of base, centered at x, y (default: center of base)."""
-    base_w, base_h = size(base)
-    over_w, over_h = size(overlay)
-    x = base_w / 2 if x is None else x
-    y = base_h / 2 if y is None else y
-    placed = transform(overlay, scale=scale, dx=x - over_w / 2, dy=y - over_h / 2)
-    return {"shapes": base["shapes"] + placed["shapes"][1:]}
+def with_layers(geometry, layers):
+    return {"shapes": [geometry["shapes"][0], *layers]}
 
 
-def palette(geometry, count=8):
-    """Most visible colors as (hex, share of the drawn area)."""
-    pixels = np.asarray(render(geometry, 256))
-    solid = pixels[pixels[..., 3] >= 128][:, :3]
-    if not len(solid):
-        return []
-    strip = Image.fromarray(solid[None].copy()).quantize(count, Image.Quantize.MEDIANCUT)
-    colors = strip.getpalette()
-    shares = sorted(strip.getcolors(), reverse=True)
-    return [("#%02x%02x%02x" % tuple(colors[i * 3 : i * 3 + 3]), n / len(solid)) for n, i in shares]
+def touching(geometry, box):
+    """The design with only the layers that reach into a box (left, top, right, bottom)."""
+    left, top, right, bottom = box
+    near = []
+    for layer in geometry["shapes"][1:]:
+        x, y, *rest = layer["data"]
+        if covered([x - left, y - top, *rest], right - left, bottom - top)[2].any():
+            near.append(layer)
+    return with_layers(geometry, near)
+
+
+def window(geometry, box):
+    """What the design shows inside a box, as a design of its own."""
+    left, top, right, bottom = box
+    shown = empty(right - left, bottom - top)
+    for layer in touching(geometry, box)["shapes"][1:]:
+        x, y, *rest = layer["data"]
+        shown["shapes"].append({**layer, "data": [x - left, y - top, *rest]})
+    return shown
+
+
+def added(before, after):
+    """Layers of `after` that were not in `before`. The fitter may drop hidden ones, never reorder."""
+    def key(layer):
+        x, y, rx, ry, angle = layer["data"]
+        return round(x), round(y), round(rx / SIZE_STEP), round(ry / SIZE_STEP), round(angle) % 360
+
+    old = Counter(map(key, before["shapes"][1:]))
+    new = []
+    for layer in after["shapes"][1:]:
+        if old[key(layer)] > 0:
+            old[key(layer)] -= 1
+        else:
+            new.append(layer)
+    return new
+
+
+def stack(below, above):
+    """Two designs on the same canvas as one, the second on top."""
+    return {"shapes": below["shapes"] + above["shapes"][1:]}
 
 
 def render(geometry, max_side=1000, supersample=2):
@@ -168,21 +200,12 @@ def render(geometry, max_side=1000, supersample=2):
         canvas[:] = [*(c / 255 for c in fill[:3]), 1]
 
     for shape in geometry["shapes"][1:]:
-        cx, cy, rx, ry, angle = shape["data"]
-        cx, cy, rx, ry = cx * scale, cy * scale, max(rx * scale, 0.5), max(ry * scale, 0.5)
-        cos, sin = math.cos(math.radians(angle)), math.sin(math.radians(angle))
-        half_w, half_h = _half_extent(rx, ry, angle)
-        x0, x1 = max(0, math.floor(cx - half_w)), min(out_w, math.ceil(cx + half_w) + 1)
-        y0, y1 = max(0, math.floor(cy - half_h)), min(out_h, math.ceil(cy + half_h) + 1)
-        if x0 >= x1 or y0 >= y1:
-            continue
-        xs = np.arange(x0, x1) + 0.5 - cx
-        ys = (np.arange(y0, y1) + 0.5 - cy)[:, None]
-        inside = ((xs * cos + ys * sin) / rx) ** 2 + ((ys * cos - xs * sin) / ry) ** 2 <= 1
+        *sizes, angle = shape["data"]
+        rows, columns, inside = covered([v * scale for v in sizes] + [angle], out_w, out_h, 0.5)
         *rgb, alpha = (c / 255 for c in shape["color"])
         source = np.array([*(c * alpha for c in rgb), alpha], np.float32)
-        region = canvas[y0:y1, x0:x1]
-        region[inside] = region[inside] * (1 - alpha) + source
+        region = canvas[rows, columns]
+        region[inside] = region[inside] * (1 - alpha) + source if alpha < 1 else source
 
     alpha = canvas[..., 3:]
     canvas[..., :3] = np.divide(canvas[..., :3], alpha, out=np.zeros_like(canvas[..., :3]), where=alpha > 0)
