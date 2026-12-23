@@ -125,6 +125,67 @@ def test_trim_keeps_the_layers_that_matter_most():
     assert tidy["shapes"][1:] == big
 
 
+def right(design_, flat):
+    return refine.finish(design_, flat)[1]
+
+
+def test_polish_puts_layers_back_where_they_fit():
+    perfect = design(layer(150, 150, 100, 75, 20, RED), layer(150, 150, 40, 25, 110, BLACK),
+                     layer(430, 150, 75, 125, 0, BLUE), size=(600, 300))
+    flat = flat_of(perfect)
+    nudged = [[153, 148, 102.5, 71.8, 26], [146, 151, 37.8, 27.1, 103], [433, 153, 71.8, 129.8, 356]]
+    shapes = [{**shape, "data": data} for shape, data in zip(perfect["shapes"][1:], nudged)]
+    moved = geometry.settle(design(*shapes, size=(600, 300)))
+    polished = refine.polish(moved, flat)
+    wrong_before, wrong_after = (right(perfect, flat) - right(d, flat) for d in (moved, polished))
+    assert wrong_after < 0.1 * wrong_before
+    assert geometry.settle(polished) == polished  # still on the grid of the game
+    assert [s["color"] for s in polished["shapes"]] == [s["color"] for s in moved["shapes"]]
+
+
+def test_polish_counts_exactly_and_never_makes_it_worse(monkeypatch):
+    random = np.random.default_rng(4)
+
+    def scattered(count):
+        return design(*(layer(*random.integers(0, (200, 100)).tolist(), *(random.integers(2, 60, 2) * 0.63).round(2),
+                              int(random.integers(0, 360)), [RED, BLUE, BLACK][random.integers(3)])
+                        for _ in range(count)))
+
+    wrong, promised = [], []  # at the start of every pass, and what the pass says it gained
+    maps, nudge = refine._maps, refine._nudge
+
+    def watch_maps(layers, width, height):
+        top, under = maps(layers, width, height)
+        palette = flat.palette.tolist()
+        shown = np.array([palette.index(shape["color"][:3]) for shape in layers] + [len(palette)])
+        wrong.append(refine._errors(flat)[shown[top], flat.labels].sum())
+        promised.append(0.0)
+        return top, under
+
+    def watch_nudge(*args):
+        result = nudge(*args)
+        promised[-1] += result[0] if result else 0
+        return result
+
+    for _ in range(6):
+        flat = flat_of(scattered(12))
+        rough, _ = refine.finish(scattered(40), flat)
+        wrong.clear(), promised.clear()
+        with monkeypatch.context() as patch:
+            patch.setattr(refine, "_maps", watch_maps)
+            patch.setattr(refine, "_nudge", watch_nudge)
+            refine.polish(rough, flat)
+        assert len(wrong) > 2 and wrong[-1] < wrong[0]
+        assert np.subtract(wrong[:-1], wrong[1:]) == pytest.approx(promised[:-1], abs=0.1)
+
+
+def test_polish_can_be_limited_to_an_area():
+    left, other = layer(50, 50, 30.24, 20.16, 0, RED), layer(150, 50, 30.24, 20.16, 0, BLUE)
+    flat = flat_of(design({**left, "data": [53, 50, 30.24, 20.16, 0]}, {**other, "data": [153, 50, 30.24, 20.16, 0]}))
+    polished = refine.polish(design(left, other), flat, box=(100, 0, 200, 100))
+    assert polished["shapes"][1] == left and polished["shapes"][2]["data"][0] == 153
+
+
 # --- scoring ----------------------------------------------------------------------------
 
 def test_score():

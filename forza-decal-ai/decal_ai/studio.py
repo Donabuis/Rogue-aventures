@@ -505,6 +505,9 @@ class Studio:
             solid = geometry.is_solid(layers)
             design = refine.trim(layers, flat, geometry.MAX_LAYERS)[0] if solid else layers
             report = _report(design, flat, before["detail"], before["ended_early"])
+            if solid and report["match"] < before["match"]:  # turned or scaled layers are rounded a little
+                design = refine.finish(refine.polish(design, flat), flat)[0]
+                report = _report(design, flat, before["detail"], before["ended_early"])
             if report["match"] >= before["match"] - 2:
                 return self._finished(decal, number, design, report)
         return decal
@@ -609,7 +612,7 @@ class Job(threading.Thread):
         return build.build(art, self.work, self.detail, start, **options)
 
     def progress(self, layers, limit, match):
-        self.shown.update(layers=layers, limit=limit, match=match)
+        self.shown.update(layers=layers, limit=limit, match=match, message="")
         self.tell()
 
     def tell(self, message=None, force=False):

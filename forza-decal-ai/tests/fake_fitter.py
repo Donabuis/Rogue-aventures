@@ -65,6 +65,9 @@ def main():
 
     if option("-resume"):
         for shape in json.loads(Path(option("-resume")).read_text())["shapes"][1:]:
+            if not all(isinstance(value, int) for value in shape["data"]):  # like the one that ships with forza-painter
+                print("Error: parse checkpoint json: json: cannot unmarshal number into Shape.shapes.data of type int")
+                sys.exit(1)
             draw(shape)
         if len(shapes) - 1 >= total:
             print("Error: checkpoint already has enough shapes")
@@ -83,7 +86,7 @@ def main():
             best = max(best, (radius, row, column))
         radius, row, column = best
         color = int(want[row, column])
-        size = round(max(2, round(max(radius, 0.8 * step) / 0.63)) * 0.63, 2)
+        size = max(1, round(max(radius, 0.8 * step)))
         draw({"type": 16, "data": [int(xs[row, column]), int(ys[row, column]), size, size, 0],
               "color": [color >> 16, color >> 8 & 255, color & 255, 255], "score": 0.5})
         count = len(shapes) - 1

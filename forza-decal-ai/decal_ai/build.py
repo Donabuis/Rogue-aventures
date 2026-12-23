@@ -53,7 +53,7 @@ def build(art_path, work, detail="auto", start=None, progress=lambda layers, lim
     """
     plan = DETAILS[detail]
     job = _Job(art_path, work, effort_for(detail), stop, log, seed)
-    job.begin([start, load_or_none(job.saved)], plan.limit)
+    job.begin([start, *job.left_behind()], plan.limit)
     refills = 0
     while job.count < plan.limit and job.match < plan.enough:
         goal = min(plan.limit, job.count + ROUND)
@@ -74,7 +74,7 @@ def sharpen(art_path, work, design, box, detail="auto", progress=lambda layers, 
             log=lambda text: None, seed=1):
     """Spend extra layers on one box (left, top, right, bottom in art pixels) of a built design."""
     job = _Job(art_path, work, effort_for(detail), stop, log, seed, box)
-    job.begin([design, load_or_none(job.saved)], MAX_LAYERS - SHARPEN // 2)
+    job.begin([design, *job.left_behind()], MAX_LAYERS - SHARPEN // 2)
     if job.design is None:
         raise DecalError("The layers do not match the artwork well enough yet. Build the whole decal first.")
     # With everything else transparent, the fitter can only work inside the box.
@@ -144,6 +144,11 @@ class _Job:
         # Same again (a hiccup), then less work per step (weak card), then the other driver.
         self.efforts = [effort, effort, smaller, replace(smaller, backend="vulkan")]
 
+    def left_behind(self):
+        """What a build that was cut off left: its finished rounds, and the last file of the round after them."""
+        files = sorted(self.work.glob("fit*.json"), key=lambda path: path.stat().st_mtime)
+        return [load_or_none(path) for path in [self.saved, *files[-1:]]]
+
     def begin(self, designs, limit):
         """Start from the most complete earlier design that fits this art, if any is worth keeping."""
         self.right = KEEP * (self.flat.labels >= 0).sum()
@@ -163,23 +168,29 @@ class _Job:
 
     def fit(self, design, goal, progress, art_path=None):
         """One round of the fitter, up to `goal` layers. None if it ended without anything new; self.ended says why."""
-        resume = None
-        if design:
+        resume, start = None, design and geometry.whole(design)
+        if start:
             resume = self.work / "start.json"
-            geometry.save(design, resume)
+            geometry.save(start, resume)
+
+        def result(path):
+            """The run's new layers on top of the ones we had, which are more exact than what came back of them."""
+            fitted = geometry.load(path)
+            return geometry.with_layers(design, design["shapes"][1:] + geometry.added(start, fitted)) if start else fitted
+
         while True:
             self.seed += 1  # a crash that depends on the random numbers does not repeat
             try:
                 # The fitter tries smaller shapes the closer it is to its planned total. Planning each round
                 # to its own end gave better matches at every step than planning for the final number. The
                 # one layer extra makes it end at a saved file instead of waiting for the program to exit.
-                return geometry.load(fitter.fit(art_path or self.art_path, self.work, goal + 1, self.efforts[0], goal,
-                                                resume, self.seed, progress, self.stop))
+                return result(fitter.fit(art_path or self.art_path, self.work, goal + 1, self.efforts[0], goal,
+                                         resume, self.seed, progress, self.stop))
             except Stopped as exc:
                 self.ended = str(exc)
                 if not (exc.checkpoint or self.count):
                     raise
-                return geometry.load(exc.checkpoint) if exc.checkpoint else None
+                return result(exc.checkpoint) if exc.checkpoint else None
             except FitterFailed as exc:
                 if exc.checkpoint:
                     resume = self.work / "start.json"
@@ -191,11 +202,12 @@ class _Job:
                 self.ended = str(exc)
                 if not resume:
                     raise
-                return geometry.load(resume)
+                return result(resume)
 
     def take(self, fitted):
         """Tidy a round's result up. Returns the points gained, or None if it is no better."""
-        fitted, right = refine.finish(fitted, self.flat)
+        fitted, _ = refine.finish(geometry.settle(fitted), self.flat)
+        fitted, right = refine.finish(refine.polish(fitted, self.flat, self.box, self.stop), self.flat)
         if right <= self.right:
             return None
         before = self.match

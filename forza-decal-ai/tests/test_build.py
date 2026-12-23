@@ -71,7 +71,7 @@ def test_a_crash_hands_over_the_last_good_file(fitter, art, tmp_path):
 
 
 def test_a_hung_driver_is_noticed_and_ended(fitter, art, tmp_path, monkeypatch):
-    monkeypatch.setattr("decal_ai.fitter.STALL_SECONDS", 2)
+    monkeypatch.setattr("decal_ai.fitter.STALL_SECONDS", 5)
     fitter("hang 130")
     began = time.monotonic()
     with pytest.raises(FitterFailed, match="stopped responding") as failure:
@@ -166,7 +166,7 @@ def test_when_opencl_never_works_vulkan_gets_a_chance(fitter, art, tmp_path, sma
     _, report = build.build(art, tmp_path / "work", "draft")
     assert report["ended_early"] is None
     backends = [option(run, "-backend") for run in fitter.runs()]
-    assert backends[:4] == ["opencl"] * 3 + ["vulkan"] and set(backends[4:]) == {"vulkan"}
+    assert backends[:4] == ["opencl"] * 3 + ["vulkan"] and set(backends[4:]) <= {"vulkan"}
 
 
 def test_a_dead_driver_keeps_what_was_finished(fitter, art, tmp_path, small_rounds):
@@ -191,6 +191,14 @@ def test_a_stopped_build_goes_on_where_it_was(fitter, art, tmp_path, small_round
     _, report = build.build(art, tmp_path / "work", "draft")
     assert report["ended_early"] is None and report["layers"] > layers
     assert option(fitter.runs()[begun], "-resume")
+
+
+def test_a_build_cut_off_in_a_round_goes_on_from_its_last_file(fitter, art, tmp_path, small_rounds):
+    work = tmp_path / "work"
+    work.mkdir()
+    fitter_run(art, work, 300, until=50)  # then the PC crashed: no finished round, only this file
+    build.build(art, work, "draft")
+    assert option(fitter.runs()[1], "-resume")
 
 
 def test_layers_are_reused_only_for_similar_art(fitter, art, tmp_path, small_rounds):

@@ -76,7 +76,8 @@ What it does so that a decal comes out right:
 - Artwork is checked before a layer is made. Generated art that is cut off, cluttered or full of hairlines is
   asked for again, up to two times. What is left is shown as a note.
 - Backgrounds, blurry edges and color noise are removed. Every pixel gets one of a few solid colors.
-- Layers are tidied up after each round: colors corrected, useless layers dropped, their places reused.
+- Layers are tidied up after each round: every layer is nudged until its edges fit, colors are corrected, and
+  useless layers are dropped so that others can take their place.
 - If the graphics driver crashes or hangs, the build goes on from its last file, first with less load and then
   with Vulkan instead of OpenCL. After a crash of the PC, press Build again: it continues.
 - A file is offered for import only after it has been read back and every layer has been checked.
@@ -87,7 +88,7 @@ gradients badly. The match in percent and the "Layers" picture show what you wil
 ## Import into Forza Horizon 6
 
 1. In the game, open the Vinyl Group Editor, load a template of plain white circles and **ungroup** it. It needs
-   at least as many layers as the decal says (its layers plus 4).
+   at least as many layers as the decal says (its layers plus 4, and never under 100).
 2. In forza-painter-fh6, open Import, enter the exact number of layers of the template, choose the file from
    `out/ready/` and import. Stay in that menu of the game until it is finished.
 
@@ -106,6 +107,7 @@ risk, whether you share the decal or not. Try new decals privately first.
 | An AI app does not show the tools | Quit it completely, also next to the clock, and start it again |
 
 Files are in `out/`: one folder per decal with all its versions, and `out/ready/` with what can be imported.
+Decals from the first version of this app stay in `out/` too; bring them in with "Use my own picture or file...".
 
 ## Tests
 

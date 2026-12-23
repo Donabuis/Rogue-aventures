@@ -11,7 +11,7 @@ from PIL import Image, ImageTk
 
 from . import build, config, connect
 from .errors import DecalError
-from .look import BACKDROP, LOW, LOW_ADVICE
+from .look import BACKDROP, LOW, LOW_ADVICE, progress
 from .providers import QUALITIES, SIZES
 from .studio import UNITS, Studio, colors_of
 
@@ -123,7 +123,8 @@ class App:
     def _choice(self, parent, label, values, default):
         ttk.Label(parent, text=label).pack(side="left", padx=(8, 4))
         variable = tk.StringVar(value=default)
-        ttk.Combobox(parent, textvariable=variable, values=list(values), state="readonly", width=8).pack(side="left")
+        box = ttk.Combobox(parent, textvariable=variable, values=list(values), state="readonly", width=8)
+        box.pack(side="left", padx=(0, 10))
         return variable
 
     # --- actions ----------------------------------------------------------------
@@ -234,7 +235,10 @@ class App:
                 continue  # news about a build; the status line shows that anyway
             self.busy = self.busy and kind == "say"
             self.message = value if isinstance(value, str) else None
-        self.refresh()
+        try:
+            self.refresh()
+        except Exception as exc:  # a missing, damaged or busy file must not freeze the window
+            self.status.configure(text=f"Could not show {self.decal.id if self.decal else 'the decals'}: {exc}")
         self.root.after(300, self.poll)
 
     def refresh(self):
@@ -273,8 +277,7 @@ class App:
         if status["state"] == "none":
             return HELP
         if status["state"] == "building":
-            return (f"Building: {status.get('layers', 0)} layers, {status.get('match', 0):.1f}% match so far. "
-                    f"{status.get('message', '')}")
+            return f"Building: {progress(status)}. {status.get('message', '')}"
         notes = " ".join(self.decal.version["notes"])
         if status["state"] == "not built":
             failed = f"The last build failed: {status['error']}\n" if "error" in status else ""

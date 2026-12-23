@@ -90,6 +90,13 @@ def settle(geometry):
     return {"shapes": result}
 
 
+def whole(geometry):
+    """Every number rounded to a whole one. The fitter that ships with forza-painter cannot read others back."""
+    return with_layers(geometry, [{**layer, "data": [max(1, round(v)) if place in (2, 3) else round(v)
+                                                     for place, v in enumerate(layer["data"])]}
+                                  for layer in geometry["shapes"][1:]])
+
+
 def empty(width, height):
     return {"shapes": [{"type": 1, "data": [0, 0, width, height], "color": [0, 0, 0, 0]}]}
 
@@ -112,7 +119,7 @@ def place(geometry, canvas, center, scale=1.0, rotate=0.0, mirror=False):
     return settle(result)
 
 
-def _half_extent(rx, ry, angle):
+def half_extent(rx, ry, angle):
     cos, sin = math.cos(math.radians(angle)), math.sin(math.radians(angle))
     return math.hypot(rx * cos, ry * sin), math.hypot(rx * sin, ry * cos)
 
@@ -122,7 +129,7 @@ def covered(data, width, height, smallest=1.0):
     cx, cy, rx, ry, angle = data
     rx, ry = max(rx, smallest), max(ry, smallest)
     cos, sin = math.cos(math.radians(angle)), math.sin(math.radians(angle))
-    half_w, half_h = _half_extent(rx, ry, angle)
+    half_w, half_h = half_extent(rx, ry, angle)
     x0, x1 = max(0, math.floor(cx - half_w)), min(width, math.ceil(cx + half_w) + 1)
     y0, y1 = max(0, math.floor(cy - half_h)), min(height, math.ceil(cy + half_h) + 1)
     xs = np.arange(x0, max(x0, x1), dtype=np.float32) + np.float32(0.5 - cx)
@@ -147,15 +154,16 @@ def with_layers(geometry, layers):
     return {"shapes": [geometry["shapes"][0], *layers]}
 
 
-def touching(geometry, box):
-    """The design with only the layers that reach into a box (left, top, right, bottom)."""
+def reaches(layer, box):
+    """Whether a layer covers anything in a box (left, top, right, bottom)."""
     left, top, right, bottom = box
-    near = []
-    for layer in geometry["shapes"][1:]:
-        x, y, *rest = layer["data"]
-        if covered([x - left, y - top, *rest], right - left, bottom - top)[2].any():
-            near.append(layer)
-    return with_layers(geometry, near)
+    x, y, *rest = layer["data"]
+    return bool(covered([x - left, y - top, *rest], right - left, bottom - top)[2].any())
+
+
+def touching(geometry, box):
+    """The design with only the layers that reach into a box."""
+    return with_layers(geometry, [layer for layer in geometry["shapes"][1:] if reaches(layer, box)])
 
 
 def window(geometry, box):

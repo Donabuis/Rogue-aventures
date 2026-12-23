@@ -177,8 +177,7 @@ def _build(studio, args):
     try:
         while (status := studio.wait(decal, 1))["state"] == "building":
             if not args.json:
-                print(f"\r{status.get('layers', 0):5} layers, {status.get('match', 0):.1f}% match, "
-                      f"{time.monotonic() - began:.0f} s   ", end="", flush=True)
+                print(f"\r{look.progress(status)}, {time.monotonic() - began:.0f} s   ", end="", flush=True)
     except KeyboardInterrupt:
         print("\nStopping...", file=sys.stderr)
         studio.stop(decal)
@@ -237,7 +236,8 @@ def main(argv=None):
         from .server import serve
 
         return serve(args.http, args.port, not args.no_pictures)
-    studio = Studio(log=lambda text: None if args.json else print(text, file=sys.stderr))
+    # News replaces the progress line of a build, which stays on one line of the terminal.
+    studio = Studio(log=lambda text: None if args.json else print(f"\r{text:<60}", file=sys.stderr))
     try:
         result = run(args, studio)
         if not isinstance(result, tuple):

@@ -142,3 +142,11 @@ def test_connecting(app, monkeypatch):
     app.connect_apps()
     settle(app)
     assert "Some app" in asked[0] and app.status["text"] == "OK  Some app"
+
+
+def test_a_damaged_file_does_not_freeze_the_window(app):
+    app.studio.draw(MASK, "good")
+    app.studio.draw(MASK, "broken").path("art.png").write_bytes(b"not a picture")
+    wait(app, lambda: "Could not show broken" in app.status["text"])
+    app.choose("good")
+    wait(app, lambda: app.chooser.get() == "good" and "Press Build" in app.status["text"])

@@ -17,6 +17,7 @@ def draw(text, side):
     """Render a whole drawing with its longest side at `side` pixels."""
     root = _parse(text)
     width, height = _size(root)
+    _check_text(root, width >= height)
     image = _render(root, side, width >= height)
     corners = [image.getpixel((x, y))[3] for x in (0, image.width - 1) for y in (0, image.height - 1)]
     if min(corners) >= 128:
@@ -43,6 +44,7 @@ def overlay(text, width, height, unit):
     frame = ET.Element("svg", xmlns=NAMESPACE, width=str(2 * width), height=str(2 * height),
                        viewBox=f"{-across / 2} {-down / 2} {2 * across} {2 * down}")
     frame.append(root)
+    _check_text(frame, width >= height)
     image = _render(frame, 2 * max(width, height), width >= height)
     return image if image.size == (2 * width, 2 * height) else image.resize((2 * width, 2 * height))
 
@@ -90,6 +92,26 @@ def _size(root):
     if not 1 / 12 <= width / height <= 12:
         raise DecalError("The SVG is extremely long and thin. Use a viewBox between 12:1 and 1:12.")
     return width, height
+
+
+def _check_text(root, wide):
+    """Text whose font is missing just is not drawn. Say so, or a number vanishes and nobody notices."""
+    parents = {child: parent for parent in root.iter() for child in parent}
+    texts = [e for e in root.iter(f"{{{NAMESPACE}}}text") if "".join(e.itertext()).strip()]
+    if not texts:
+        return
+    everything = _render(root, 400, wide).tobytes()
+    for text in texts[:30]:
+        parent = parents[text]
+        place = list(parent).index(text)
+        parent.remove(text)
+        without = _render(root, 400, wide).tobytes()
+        parent.insert(place, text)
+        if without == everything:
+            words = " ".join("".join(text.itertext()).split())[:40]
+            raise DecalError(f"The text '{words}' does not show. This PC may not have its font: use "
+                             "font-family=\"Arial\", or draw the letters as paths. Or it is covered, outside the canvas, "
+                             "or has the same color as what is behind it.")
 
 
 def _render(root, side, wide):

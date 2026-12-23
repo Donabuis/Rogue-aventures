@@ -77,10 +77,13 @@ def is_held(path):
     if not Path(path).exists():
         return False
     lock = FileLock(path)
-    if lock.take():
-        lock.free()
+    try:
+        if not lock.take():
+            return True
+    except OSError:  # Windows: it is being deleted right now
         return False
-    return True
+    lock.free()
+    return False
 
 
 def write(path, data):

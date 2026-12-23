@@ -50,8 +50,7 @@ def describe(facts):
         *(f"Note: {note}" for note in facts["notes"]),
     ]
     if layers["state"] == "building":
-        lines.append(f"Layers: building, {layers.get('layers', 0)} of at most {layers.get('limit', MAX_LAYERS)}, "
-                     f"{layers.get('match', 0):.1f}% match so far. {layers.get('message', '')}".rstrip())
+        lines.append(f"Layers: building, {progress(layers)}. {layers.get('message', '')}".rstrip())
     elif layers["state"] == "built":
         lines.append(f"Layers: {layers['layers']}, {layers['match']:.1f}% match with the artwork, weakest in the area "
                      f"{layers['worst_area']}. Needs a template of {layers['template_layers']} or more layers.")
@@ -66,6 +65,12 @@ def describe(facts):
     elif layers["state"] == "built":
         lines.append("Not offered for import, because the match is too low for an unfinished build.")
     return "\n".join(lines)
+
+
+def progress(status):
+    """How far a running build is. The match is unknown until its first round is done."""
+    match = f", {status['match']:.1f}% match so far" if status.get("match") else ""
+    return f"{status.get('layers', 0)} of at most {status.get('limit', MAX_LAYERS)} layers{match}"
 
 
 def picture(decal, show="best", area=None, grid=False, side=SIDE):
