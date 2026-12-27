@@ -1,0 +1,10 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');const c={};vm.createContext(c);vm.runInContext(fs.readFileSync(__dirname+'/briefing.js','utf8'),c);const run=c.briefingData110;
+const world={tick:8,w:4,h:2,owner:[1,1,2,2,1,2,2,2],terrain:[1,1,1,1,1,1,1,0],nations:[{id:1,name:'A',color:'#123456'},{id:2,name:'B',color:'#abcdef'}],events:[{id:1,tick:0,kind:'world',text:'start'},{id:2,tick:4,kind:'war',text:'war'},{id:3,tick:5,kind:'peace',text:'peace'},{id:4,tick:8,kind:'intent',text:'intent'},{id:5,tick:9,kind:'war',text:'future'}]};
+const archive={width:2,height:1,frames:[[0,[0,1],'old'],[4,[0,1],'mid'],[8,[0,1],'new']],palette:[[1,'A','#123456'],[2,'B','#abcdef']],details:[[[5,2]],[[4,3]],[[3,4]]]};
+const decode=(s,n,max)=>{assert.equal(n,2);assert.equal(max,2);return s==='mid'?[1,2]:[1,1]};const frozen=JSON.stringify(world);let a=run(world,archive,4,decode);assert.equal(a.start,4);assert.equal(a.changed,2);assert.equal(a.exact,true);assert.equal(a.rows.find(x=>x.id===1).net,-1);assert.equal(a.rows.find(x=>x.id===2).net,1);assert.equal(a.events.length,1);assert.equal(a.events[0].id,3);assert.equal(a.source(0),5);assert.equal(a.source(1),7);assert.equal(JSON.stringify(world),frozen);
+a=run(world,archive,40,decode);assert.equal(a.start,0);assert.equal(a.events.length,2);assert.equal(a.rows.find(x=>x.id===1).net,-2);
+a=run(world,{...archive,details:null},4,decode);assert.equal(a.exact,false);assert.equal(a.rows.find(x=>x.id===1).net,-1);
+a=run(world,archive,4,()=>{throw Error('bad')});assert.equal(a.before,null);assert.equal(a.error,true);assert.equal(a.mw,4);
+a=run(world,null,4,decode);assert.equal(a.before,null);assert.equal(a.rows.find(x=>x.id===2).now,4);assert.equal(a.events.length,2);
+a=run({...world,tick:0},archive,4,decode);assert.equal(a.before,null);assert.equal(a.events.length,0);
+console.log('6 fixture scenarios passed: sampled map, exact totals, long period, absent totals, corrupt archive, missing archive/initial tick; world unchanged');
