@@ -41,6 +41,21 @@ import {
   protectionPosition as rt,
   enactProtection as ot,
 } from "./watch-subjects.mjs";
+import {
+  risesAndFalls,
+  campaignBalance,
+  pressOn,
+  capitulation,
+  isRump,
+  failingProvinces,
+  naturaliseProvinces,
+  restlessHomelands,
+  whyRestless,
+  settleAccounts,
+  takeStock,
+  tuning,
+  validFortunes,
+} from "./fortunes.mjs";
 const M = new WeakMap();
 const K = {
   terrain: Uint8Array,
@@ -340,6 +355,7 @@ function lt(e, t) {
     a.set(c.a * 65536 + c.b, c);
     a.set(c.b * 65536 + c.a, c);
   }
+  const balanceOf = risesAndFalls(e) ? campaignBalance(e) : null;
   const s = [];
   for (const c of e.nations) {
     const l = c.order?.stance || "balanced";
@@ -391,18 +407,22 @@ function lt(e, t) {
       if (!h || h === l || !a.has(l * 65536 + h)) continue;
       const g = a.get(l * 65536 + h),
         u = e.tick - g.since;
+      const balance = balanceOf?.(g);
       const b = u % 28,
-        k = b < 19 ? g.a : g.b;
+        k = b < (balance ? balance.turn : 19) ? g.a : g.b;
       const N = d === c * 5 + 4;
-      o(c, f, l, h, N, k === l ? 2.05 : 0.74, g);
-      o(f, c, h, l, N, k === h ? 2.05 : 0.74, g);
+      const forward = balance ? balance.pace * (l === g.a ? balance.edge : 1 / balance.edge) : 1,
+        reply = balance ? balance.pace * (h === g.a ? balance.edge : 1 / balance.edge) : 1;
+      o(c, f, l, h, N, (k === l ? 2.05 : 0.74) * forward, g);
+      o(f, c, h, l, N, (k === h ? 2.05 : 0.74) * reply, g);
     }
   });
   for (const [c, { id: l, from: d }] of n) {
     const f = e.owner[c],
       h = e.title[c],
       g = a.get(l * 65536 + f);
-    if (e.settled && h !== l && h !== f && !a.has(l * 65536 + h)) continue;
+    // Armies do not seize a third country's land unless they are at war with it.
+    if ((e.settled || balanceOf) && h !== l && h !== f && !a.has(l * 65536 + h)) continue;
     if (g && (h === g.a || h === g.b)) g.score += l === g.a ? 1 : -1;
     R(e, c, l);
     if (g && t) t(g, d, c, l);
@@ -498,9 +518,10 @@ export function treatyPosition(e, t, i, a = "occupation", n) {
       (!N ? " Holding the rival capital also suffices." : ""),
   );
 }
-function te(e, t, i = "occupation", a = t.a, n = null, r = null) {
+function te(e, t, i = "occupation", a = t.a, n = null, r = null, note = "") {
   const s = t.a,
     o = t.b,
+    reach = risesAndFalls(e) && e.player !== s && e.player !== o ? Infinity : 4,
     c = ct(t, a),
     l = new Set();
   const d = new Map(),
@@ -522,7 +543,7 @@ function te(e, t, i = "occupation", a = t.a, n = null, r = null) {
     l.add(n.cell);
     for (let S = 0; S < A.length; S++) {
       const L = A[S];
-      if (v[S] === 4) continue;
+      if (v[S] === reach) continue;
       for (let C = L * 5; C < L * 5 + 4; C++) {
         const F = m.edges[C];
         if (F >= 0 && !l.has(F) && e.owner[F] === a && e.title[F] === c) {
@@ -606,7 +627,7 @@ function te(e, t, i = "occupation", a = t.a, n = null, r = null) {
   if (s !== e.player) delete p(e, s).intent;
   if (o !== e.player) delete p(e, o).intent;
   const P = e.borderEvidence === 1 || (M.get(e).edition ?? 26) >= 27 ? $e(e, [s, o], t.since) : [];
-  logEvent(e, "peace", p(e, s).name + " and " + p(e, o).name + " sign peace. " + k, {
+  logEvent(e, "peace", p(e, s).name + " and " + p(e, o).name + " sign peace. " + note + k, {
     actors: [s, o],
     pair: [s, o],
     cell: N,
@@ -759,11 +780,132 @@ function me(e, t = false, i = 21) {
   }
   if (!Se(e, n, logEvent, i)) D(e, n.a, n.b, n);
 }
+// Hands every cell a fallen realm still holds to its conqueror. Land it was
+// occupying elsewhere goes back to its owner, and districts nobody is fighting
+// over pass to whoever already holds them.
+function absorb(e, winner, loser) {
+  const contested = new Set();
+  for (const w of e.wars) if (w.a === loser || w.b === loser) contested.add(ct(w, loser));
+  for (let c = 0; c < e.owner.length; c++) {
+    const holder = e.owner[c],
+      legal = e.title[c];
+    if (holder === loser) {
+      if (legal === loser) {
+        R(e, c, winner, false);
+        if (!contested.has(winner)) Y(e, c, winner);
+      } else R(e, c, legal, false);
+    } else if (legal === loser && holder && !contested.has(holder)) Y(e, c, holder);
+  }
+}
+// Land held without a war or a treaty goes back to its owner, or to its holder
+// if that owner is gone.
+function settleStrays(e) {
+  const fighting = new Set();
+  for (const w of e.wars) fighting.add(w.a * 65536 + w.b).add(w.b * 65536 + w.a);
+  let changed = false;
+  for (let c = 0; c < e.owner.length; c++) {
+    const holder = e.owner[c],
+      legal = e.title[c];
+    if (holder === legal || !holder || !legal || fighting.has(holder * 65536 + legal)) continue;
+    if (p(e, legal)?.land) R(e, c, legal, false);
+    else Y(e, c, holder);
+    changed = true;
+  }
+  if (changed) H(e);
+}
+function capitulate(e, t, { winner, loser, seat, annexed }) {
+  const victor = p(e, winner).name,
+    fallen = p(e, loser).name;
+  if (annexed) absorb(e, winner, loser);
+  te(
+    e,
+    t,
+    "occupation",
+    winner,
+    null,
+    null,
+    annexed
+      ? fallen + " falls with " + seat.name + ", and " + victor + " annexes the rest of the realm. "
+      : fallen + " capitulates after the loss of " + seat.name + ". ",
+  );
+}
+// Conquered homelands leave an overstretched realm together.
+function breakaway(e, n) {
+  const leaving = restlessHomelands(e, n, () => O(e));
+  if (!leaving.length) return;
+  const reason = whyRestless(n);
+  for (const part of leaving) release(e, n, part, reason);
+  n.unrestAfter = e.tick + tuning.recovery;
+  _(e, n);
+  H(e);
+  z(e);
+}
+function release(e, n, { people, cells, seat }, reason) {
+  const returned = !people.land;
+  for (const c of cells) {
+    R(e, c, people.id, false);
+    Y(e, c, people.id);
+    e.home[c] = people.id;
+  }
+  seat.core = people.id;
+  if (returned || !people.capital) people.capital = seat.id;
+  people.gold = Math.max(people.gold, 40);
+  people.ce = Math.max(people.ce, 100);
+  e.alliances = e.alliances.filter((l) => !x(l.a, l.b, people.id, n.id));
+  e.truces = e.truces.filter((l) => !x(l.a, l.b, people.id, n.id));
+  logEvent(e, "revolt", people.name + " rises against " + n.name + " at " + seat.name + ".", {
+    actors: [people.id, n.id],
+    pair: [people.id, n.id],
+    cell: seat.cell,
+    since: e.tick,
+    cause: "homeland",
+    reason,
+  });
+  e.truces.push({ a: people.id, b: n.id, until: e.tick + tuning.respite });
+}
+// A failing great power loses outer provinces it has always held. A state that
+// left before and was reconquered returns under its old name.
+function shatter(e, n) {
+  const leaving = failingProvinces(e, n, () => O(e));
+  if (!leaving.length) return;
+  const reason = whyRestless(n, true);
+  for (const { city, region, cells } of leaving) {
+    const former = e.nations.find((v) => !v.land && v.origin?.kind === "secession" && v.origin.region === region);
+    if (former) release(e, n, { people: former, cells, seat: city }, reason);
+    else {
+      const f = e.regions.find((v) => v.id === region);
+      $(e, city.cell, false, {
+        region: f,
+        reason,
+        profile: seceder(e, n, f),
+        capital: city.name,
+        district: cells,
+        uncontested: true,
+      });
+    }
+  }
+  n.unrestAfter = e.tick + tuning.recovery;
+  _(e, n);
+  H(e);
+  z(e);
+}
 function dt(e, t) {
   const i = e.tick - t.since,
     a = t.objective;
   const n = i >= t.duration || !p(e, t.a)?.land || !p(e, t.b)?.land;
   const r = e.player !== t.a && e.player !== t.b;
+  if (r && risesAndFalls(e)) {
+    const verdict = capitulation(e, t);
+    if (verdict) return capitulate(e, t, verdict);
+    if (!n) {
+      if (t.fallen) return;
+      const next = a >= 0 && e.owner[a] === t.a ? pressOn(e, t) : -1;
+      if (next >= 0) {
+        t.objective = next;
+        return;
+      }
+    }
+  }
   let s = "occupation",
     o = null;
   if (r && i >= 8 && a >= 0 && e.owner[a] === t.a && e.title[a] === t.b) {
@@ -780,6 +922,18 @@ function dt(e, t) {
     return;
   }
   te(e, t, s, t.a, o);
+  if (r && risesAndFalls(e)) {
+    for (const [small, large] of [
+      [t.a, t.b],
+      [t.b, t.a],
+    ])
+      if (isRump(e, p(e, small)) && p(e, large).land) {
+        absorb(e, large, small);
+        H(e);
+        z(e);
+        return;
+      }
+  }
   if (r) et(e, t, logEvent, s);
 }
 function ne(e, t, i, a) {
@@ -901,7 +1055,10 @@ function $(e, t, i = false, a = null) {
   if (!o) o = he(e, t, a?.profile || { name: (c?.name || r.name) + " League" });
   if (!o) return null;
   const l = !o.land;
-  const d = a?.district || ne(e, t, n, Math.min(Math.max(10, Math.floor(r.land * 0.08)), 85));
+  const d =
+    a?.district ||
+    (risesAndFalls(e) && s !== n ? homeland(e, t, n, s) : null) ||
+    ne(e, t, n, Math.min(Math.max(10, Math.floor(r.land * 0.08)), 85));
   for (const u of d) {
     if (e.settled && e.title[u] !== n && e.title[u] !== o.id) continue;
     R(e, u, o.id, false);
@@ -937,7 +1094,9 @@ function $(e, t, i = false, a = null) {
       cause: "secession",
       reason: b,
     });
-    D(e, n, o.id, { cause: "secession", objective: t, reason: r.name + " contests the secession of " + u.name + "." });
+    if (a.uncontested) e.truces.push({ a: o.id, b: n, until: e.tick + tuning.respite });
+    else
+      D(e, n, o.id, { cause: "secession", objective: t, reason: r.name + " contests the secession of " + u.name + "." });
   } else {
     if (!q(e, o.id, n) && r.alive)
       D(e, o.id, n, { cause: "revolt", objective: t, reason: "The rebels seek recognition for their homeland." });
@@ -951,6 +1110,20 @@ function $(e, t, i = false, a = null) {
   }
   z(e);
   return o;
+}
+// The rebels' own people around a city, within its province.
+function homeland(e, t, n, home) {
+  const edges = M.get(e).edges,
+    cells = [t],
+    seen = new Set(cells);
+  for (let v = 0; v < cells.length; v++)
+    for (let L = cells[v] * 5; L < cells[v] * 5 + 4; L++) {
+      const c = edges[L];
+      if (c < 0 || seen.has(c) || e.region[c] !== e.region[t] || e.owner[c] !== n || e.home[c] !== home) continue;
+      seen.add(c);
+      cells.push(c);
+    }
+  return cells.length >= 10 ? cells : null;
 }
 function ut(e) {
   if (e.tick < (e.secessionAfter ?? 48) || e.nations.length >= 180) return false;
@@ -991,10 +1164,12 @@ function ut(e) {
         e.region[v] === o && e.home[v] === c.id && e.title[v] === c.id && d.cellCity[v] < 0 && E(e, v, s.cell) >= 4,
     );
     if (!g.length) continue;
-    const u = s.core !== c.id ? s.cell : X(e, g);
+    // Under rise and fall the whole province leaves, city and all.
+    const whole = risesAndFalls(e);
+    const u = whole || s.core !== c.id ? s.cell : X(e, g);
     const b = [u],
       k = new Set(b),
-      N = Math.min(170, Math.floor(c.land * 0.15));
+      N = whole ? Math.floor(c.land * 0.4) : Math.min(170, Math.floor(c.land * 0.15));
     for (let v = 0; v < b.length && b.length < N; v++) {
       const S = b[v];
       for (let L = S * 5; L < S * 5 + 4 && b.length < N; L++) {
@@ -1006,7 +1181,7 @@ function ut(e) {
           e.owner[C] !== c.id ||
           e.title[C] !== c.id ||
           e.home[C] !== c.id ||
-          d.cellCity[C] >= 0
+          (!whole && d.cellCity[C] >= 0)
         )
           continue;
         b.push(C);
@@ -1014,27 +1189,28 @@ function ut(e) {
       }
     }
     if (b.length < 28) continue;
-    const I = 1 + Math.max(...e.nations.map((v) => v.id));
-    const P = ["#527f95", "#b67d47", "#896697", "#548676", "#b46165", "#858452", "#6278a4"][I % 7];
-    const U = f.name + [" League", " Republic", " Free State"][I % 3],
-      m = u === s.cell ? s.name : "New " + s.name;
-    const A = {
-      name: U,
-      color: P,
-      culture: c.culture,
-      doctrine: I % 3 === 0 ? "diplomat" : "defensive",
-      gold: Math.min(32, Math.floor(c.gold * 0.24)),
-      ce: Math.max(95, Math.round(c.ce * 0.94)),
-      lore: "Founded in " + f.name + " during the secession from " + c.name + ".",
-      flag: {
-        layout: ["chevron", "quarters", "saltire", "canton"][I % 4],
-        emblem: ["tower", "sun", "star", "crown"][I % 4],
-        colors: [P, "#f3e2ad", c.color],
-      },
-    };
-    return !!$(e, u, false, { region: f, reason: l, profile: A, capital: m, district: b });
+    const m = u === s.cell ? s.name : "New " + s.name;
+    return !!$(e, u, false, { region: f, reason: l, profile: seceder(e, c, f), capital: m, district: b });
   }
   return false;
+}
+function seceder(e, c, f) {
+  const I = 1 + Math.max(...e.nations.map((v) => v.id));
+  const P = ["#527f95", "#b67d47", "#896697", "#548676", "#b46165", "#858452", "#6278a4"][I % 7];
+  return {
+    name: f.name + [" League", " Republic", " Free State"][I % 3],
+    color: P,
+    culture: c.culture,
+    doctrine: I % 3 === 0 ? "diplomat" : "defensive",
+    gold: Math.min(32, Math.floor(c.gold * 0.24)),
+    ce: Math.max(95, Math.round(c.ce * 0.94)),
+    lore: "Founded in " + f.name + " during the secession from " + c.name + ".",
+    flag: {
+      layout: ["chevron", "quarters", "saltire", "canton"][I % 4],
+      emblem: ["tower", "sun", "star", "crown"][I % 4],
+      colors: [P, "#f3e2ad", c.color],
+    },
+  };
 }
 function mt(e) {
   if (ut(e)) return;
@@ -1216,6 +1392,25 @@ function pt(e, t, i) {
         if (r.id === e.player) continue;
         ht(e, r);
       }
+    if (risesAndFalls(e)) {
+      settleStrays(e);
+      settleAccounts(e);
+      for (const { nation, cities } of naturaliseProvinces(e)) {
+        const names = cities.map((c) => c.localName || c.name);
+        const places = names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names.at(-1) : names[0];
+        const text = "After thirty years under one flag, " + places + (names.length > 1 ? " call " : " calls ");
+        logEvent(e, "core", text + nation.name + " home.", {
+          actors: [nation.id],
+          cell: cities[0].cell,
+          cause: "integration",
+        });
+      }
+      takeStock(e);
+      for (const r of [...e.nations]) {
+        breakaway(e, r);
+        shatter(e, r);
+      }
+    }
     const a = frontierPairs(e);
     xe(e, a, logEvent, { edition: t, grantSeat: (r, s, o) => ft(e, r, s, o) });
     const n = e.settlements ? a.filter(([r, s]) => !p(e, r).isTown && !p(e, s).isTown) : a;
@@ -1228,8 +1423,13 @@ function pt(e, t, i) {
     let a;
     Pe(e, { beginWar: D, logEvent, shared: (n, r) => (a ??= frontierPairs(e)).some(([s, o]) => x(n, r, s, o)) });
   }
-  if (e.tick % 7 === 0 && e.wars.length < Math.max(2, Math.ceil(e.nations.filter((a) => a.land).length * 0.45)))
-    me(e, false, t);
+  if (e.tick % 7 === 0) {
+    const living = e.nations.filter((a) => a.land).length,
+      most = Math.max(2, Math.ceil(living * 0.45));
+    // A crowded world has more than one quarrel at a time.
+    const quarrels = risesAndFalls(e) ? Math.max(1, Math.round(living / tuning.quarrels)) : 1;
+    for (let a = 0; a < quarrels && e.wars.length < most; a++) me(e, false, t);
+  }
   if (e.tick % 13 === 0 && O(e) < 0.43) mt(e);
   z(e);
 }
@@ -1712,7 +1912,7 @@ export function restore(e) {
     if (!Number.isFinite(d.duration) || d.duration <= 0 || !Number.isFinite(d.score) || !Number.isFinite(d.since)) a();
   if (t.events.some((d) => !d || typeof d.text !== "string" || typeof d.kind !== "string" || !Number.isInteger(d.tick)))
     a();
-  if (!Ze(t) || !it(t) || !pe(t)) a();
+  if (!validFortunes(t) || !Ze(t) || !it(t) || !pe(t)) a();
   if (!We(t) || !Ie(t) || !Ue(t) || !Ve(t)) a();
   return rebuild(t);
 }

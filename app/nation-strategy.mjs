@@ -3,9 +3,10 @@ import { transferGold as H } from "./treasury.mjs";
 import { lastRejection as L } from "./charter-consent.mjs";
 import { policyOf as N, known as C, civOf as U, restrained as q } from "./court-policy.mjs";
 import { cellDistance as B } from "./geography.mjs";
+import { powerOf } from "./fortunes.mjs";
 const O = (e, t, r) => (e.a === t && e.b === r) || (e.a === r && e.b === t);
 const S = (e, t) => (e.a === t ? e.b : e.a);
-const j = (e) => (Math.sqrt(Math.max(1, e.land)) * e.ce) / 100;
+const j = (e) => ((Math.sqrt(Math.max(1, e.land)) * e.ce) / 100) * powerOf(e);
 const J = { expansionist: 1.4, hegemon: 1.55, defensive: 0.56, diplomat: 0.48 };
 export function remember(e, t, r, l, s, i) {
   const a = e.nations.find((g) => g.id === t);
