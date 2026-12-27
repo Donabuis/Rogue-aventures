@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bandShare, briefingData, comparablePeriods, fallenBy, percent, powerHistory } from "../app/briefing.mjs";
+import { bandShare, briefingData, comparablePeriods, fallenBy, percent, powerHistory, stackOrder } from "../app/briefing.mjs";
 
 // The fixture and the first test come from the 2.10 patch's own unit test.
 const world = {
@@ -93,4 +93,12 @@ test("percentages read naturally", () => {
   assert.equal(percent(0.004), "under 1%");
   assert.equal(percent(0), "0%");
   assert.equal(percent(0.267), "27%");
+});
+
+test("look-alike realms are not stacked together when it can be avoided", () => {
+  const orange = [210, 127, 67], coral = [214, 106, 86], teal = [66, 210, 187], blue = [56, 107, 176];
+  const order = stackOrder([{ id: 1, ink: orange }, { id: 2, ink: coral }, { id: 3, ink: teal }, { id: 4, ink: blue }]).map((b) => b.id);
+  assert.equal(order[0], 1, "the most established realm still forms the base");
+  assert.ok(Math.abs(order.indexOf(1) - order.indexOf(2)) > 1, String(order));
+  assert.deepEqual(stackOrder([]), []);
 });

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="atlas_ink">#ff0a191b</color>
+  <style name="AtlasBase" parent="@android:style/Theme.Material.NoActionBar">
+    <item name="android:windowBackground">@color/atlas_ink</item>
+    <item name="android:windowActionModeOverlay">true</item>
+    <item name="android:colorAccent">#ffe7c587</item>
+    <item name="android:statusBarColor">@color/atlas_ink</item>
+    <item name="android:navigationBarColor">@color/atlas_ink</item>
+    <item name="android:windowLightStatusBar">false</item>
+    <item name="android:windowLightNavigationBar">false</item>
+  </style>
+  <style name="AtlasTheme" parent="AtlasBase"/>
+</resources>

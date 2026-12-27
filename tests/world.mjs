@@ -5,11 +5,16 @@ import { startObserverWorld } from "../app/scenarios.mjs";
 import { installRegionalPacks, checkFormations } from "../app/studio.mjs";
 import { openConcord } from "../app/concord.mjs";
 import { startHistory } from "../app/living-history.mjs";
+import { prepareSettlements } from "../app/settlements.mjs";
 import { useFortunes } from "../app/fortunes.mjs";
 import { separateColors } from "../app/heraldry.mjs";
 
-export function newWorld(seed, map = "europe", { fortunes = false, size = "standard" } = {}) {
-  const world = startObserverWorld(map, seed, size, true);
+export function newWorld(seed, map = "europe", { fortunes = false, size = "standard", towns = 0 } = {}) {
+  const world = startObserverWorld(map, seed, size, !towns);
+  if (towns) {
+    const every = Math.ceil(world.cities.length / towns);
+    prepareSettlements(world, { cells: world.cities.filter((_, i) => i % every === 0).map((c) => c.cell), mode: "towns" });
+  }
   installRegionalPacks(world, { chronicles: true, alternate: false });
   openConcord(world);
   world.borderEvidence = 1;

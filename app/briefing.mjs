@@ -6,6 +6,7 @@
 // Everything comes from the replay archive already kept in the campaign file.
 
 import { landInk } from "./inks.mjs";
+import { inkDistance } from "./heraldry.mjs";
 import { risesAndFalls, standing } from "./fortunes.mjs";
 
 const SEASONS = ["Spring", "Summer", "Autumn", "Winter"];
@@ -202,10 +203,24 @@ export function powerHistory(world, archive, decode) {
   });
   const ranked = [...peak].sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([id]) => id);
   const named = ranked.slice(0, ranked.length === NAMED + 1 ? NAMED + 1 : NAMED);
-  // The realms with the longest hold on the most land form the base.
-  const bands = named.sort((a, b) => total.get(b) - total.get(a) || a - b).map(describe);
+  const bands = stackOrder(named.sort((a, b) => total.get(b) - total.get(a) || a - b).map(describe));
   if (ranked.length > bands.length) bands.push({ id: OTHER, name: "Other realms", ink: OTHER_INK });
   return { moments, bands, realms: new Map(ranked.map((id) => [id, describe(id)])), width: archive.width, height: archive.height };
+}
+
+// Realms that held the most land for longest form the base, but two that look
+// alike are never stacked together. Colours stay those of the map.
+export function stackOrder(realms) {
+  const waiting = realms.slice(),
+    stack = [];
+  while (waiting.length) {
+    const below = stack.at(-1),
+      apart = (realm) => (below ? inkDistance(realm.ink, below.ink) : Infinity);
+    let next = waiting.findIndex((realm) => apart(realm) >= 70);
+    if (next < 0) next = waiting.indexOf(waiting.reduce((a, b) => (apart(b) > apart(a) ? b : a)));
+    stack.push(...waiting.splice(next, 1));
+  }
+  return stack;
 }
 
 export function bandShare(history, moment, band) {

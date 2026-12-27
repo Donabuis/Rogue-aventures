@@ -35,6 +35,19 @@ for (const map of maps)
     }
   });
 
+test("first towns: settlements grow into realms that can rise and fall", () => {
+  const world = newWorld("towns", "wild-continents", { fortunes: true, towns: 12 });
+  assert.ok(world.nations.every((n) => n.isTown));
+  const start = living(world).reduce((sum, n) => sum + n.land, 0);
+  for (let decade = 1; decade <= 14; decade++) {
+    play(world, 40, { colors: true });
+    assert.doesNotThrow(() => reload(world), `Year ${decade * 10} must reload`);
+  }
+  assert.ok(living(world).reduce((sum, n) => sum + n.land, 0) > start * 5, "towns settled the wild");
+  assert.ok(world.nations.some((n) => !n.isTown), "towns became nations");
+  assert.ok(world.events.some((e) => e.kind === "peace"), "and fought over the borders");
+});
+
 test("a campaign reopened in the middle of a war continues identically", () => {
   const world = play(newWorld("reopen", "europe", { fortunes: true }), 150);
   assert.ok(world.wars.length, "the sample needs a war in progress");

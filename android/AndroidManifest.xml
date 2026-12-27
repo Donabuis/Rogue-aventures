@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- build.sh sets the package, version and label. Everything else matches the 2.09.0 release. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.commonatlas.conquest">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+  <application android:theme="@style/AtlasTheme" android:label="@string/app_name" android:icon="@mipmap/launcher"
+      android:roundIcon="@mipmap/launcher" android:allowBackup="false" android:hardwareAccelerated="true"
+      android:usesCleartextTraffic="false" android:enableOnBackInvokedCallback="false">
+    <activity android:name="com.commonatlas.conquest.MainActivity" android:exported="true"
+        android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density"
+        android:windowSoftInputMode="adjustResize" android:resizeableActivity="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

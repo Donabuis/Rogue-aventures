@@ -1,0 +1,6 @@
+com.commonatlas.conquest:color/atlas_ink = 0x7f010000
+com.commonatlas.conquest:drawable/compass = 0x7f020000
+com.commonatlas.conquest:mipmap/launcher = 0x7f030000
+com.commonatlas.conquest:string/app_name = 0x7f040000
+com.commonatlas.conquest:style/AtlasBase = 0x7f050000
+com.commonatlas.conquest:style/AtlasTheme = 0x7f050001

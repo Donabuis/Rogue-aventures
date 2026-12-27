@@ -27,7 +27,7 @@
 .brief-plot svg{display:block;overflow:visible}
 .brief-band{stroke:var(--ad-card);stroke-width:2;stroke-linejoin:round;paint-order:stroke}
 .brief-grid-line{stroke:#ffffff1c;stroke-width:1}
-.brief-axis{fill:var(--ad-muted);font:500 10.5px var(--sans,sans-serif);font-variant-numeric:tabular-nums}
+.brief-axis{fill:var(--ad-muted);font:500 11px var(--sans,sans-serif);font-variant-numeric:tabular-nums}
 .brief-label{fill:#fff;font:600 11.5px var(--sans,sans-serif);pointer-events:none}
 .brief-label.dark{fill:#13202c}
 .brief-cursor line{stroke:#fff8e8;stroke-width:1.5}
