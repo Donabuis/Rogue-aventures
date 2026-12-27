@@ -1,0 +1,20 @@
+{
+  "format": "common-atlas-charter",
+  "version": 1,
+  "rule": {
+    "id": "western-passes",
+    "name": "League of the Western Passes",
+    "tier": 3,
+    "cultures": ["Italian"],
+    "anchors": ["Turin", "Chambéry"],
+    "regions": [{"name": "Piedmont", "percent": 65}, {"name": "Savoy", "percent": 65}],
+    "capital": "Turin",
+    "cooperative": false,
+    "requires": "",
+    "color": "#80ad9c",
+    "flag": {"layout": "chevron", "colors": ["#34624f", "#e0d7a7", "#a15c3d"], "emblem": "tower"},
+    "gold": 40,
+    "ce": 3,
+    "description": "A fictional league of mountain councils linking Turin and Chambéry."
+  }
+}

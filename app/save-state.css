@@ -1,0 +1,18 @@
+/* Recovery remains accessible after ordinary notifications time out. */
+body.atlas.has-save-warning:not(.clean) {
+  grid-template-rows:calc(var(--head) + var(--safeT)) auto minmax(0,1fr) calc(var(--foot) + var(--safeB));
+}
+body.atlas .save-warning {
+  color:#fff1d7;background:#643825;border:0;border-radius:0;border-bottom:1px solid #ca9466;
+  width:100%;display:flex;align-items:center;justify-content:center;gap:12px;
+  padding:6px calc(var(--safeR) + 8px) 6px calc(var(--safeL) + 8px);
+  min-height:37px;font:600 13px/1.25 var(--sans);position:relative;z-index:4
+}
+body.atlas .save-warning[hidden]{display:none}
+body.atlas .save-warning:enabled:hover{color:white;background:#76412b}
+body.atlas .save-warning b{font-weight:700;text-decoration:underline;text-underline-offset:3px}
+body.atlas.clean .save-warning{position:absolute;bottom:var(--safeB);left:0}
+body.atlas .campaign-dialog .save-problem{border-left:3px solid #efb077;padding:8px 12px;color:#ffe2b9;background:#462d25;line-height:1.4}
+body.atlas .campaign-dialog .save-buttons{margin:10px 0;display:flex;gap:8px;flex-wrap:wrap}
+body.atlas .campaign-dialog .save-buttons button{flex:auto;min-width:105px}
+body.atlas .campaign-dialog .save-feedback{margin:10px 0;color:#e3eeda;font-size:.93rem}

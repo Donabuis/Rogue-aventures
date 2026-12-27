@@ -1,0 +1,81 @@
+dialog.common-studio{color-scheme:dark;--cs-back:#132626;--cs-panel:#1d3433;--cs-line:#41534c;--cs-ink:#eeeade;--cs-muted:#bdc8b8;--cs-gold:#edc984;box-sizing:border-box;background:var(--cs-back);color:var(--cs-ink);width:min(700px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:88dvh;padding:0;border:1px solid #8c9279;border-radius:12px;box-shadow:0 24px 85px #071410a8;font-family:"Inter",system-ui,sans-serif;font-size:1rem;line-height:1.42;overflow:auto;overscroll-behavior:contain;margin:auto}
+.common-studio::backdrop{background:#081713bd;backdrop-filter:blur(3px)}
+.common-studio *{box-sizing:border-box}
+.common-studio .cs-top{display:flex;align-items:center;justify-content:space-between;padding:20px 24px 12px;background:linear-gradient(110deg,#284733,#162e2b);gap:12px}
+.common-studio button,.common-studio select,.common-studio input,.common-studio textarea{font:inherit;color:var(--cs-ink)}
+.common-studio h2,.common-studio h3{font-family:"Baskervville",Georgia,serif;letter-spacing:-.025em;color:var(--cs-ink);line-height:1.12;margin:0}
+.common-studio h2{font-size:clamp(1.6rem,5vw,2.15rem);font-weight:500}
+.common-studio h3{font-size:1.35rem;margin:0 0 10px;font-weight:500}
+.common-studio .cs-kicker{font:600 .73rem/1.8 ui-sans-serif,system-ui;letter-spacing:.16em;color:var(--cs-gold)}
+.common-studio button{border:1px solid #54675b;background:#263e34;border-radius:5px;padding:8px 13px;cursor:pointer;min-height:40px;line-height:1.25}
+.common-studio button:hover{background:#354e40;border-color:#9d9c79}
+.common-studio button:focus-visible,.common-studio input:focus-visible,.common-studio textarea:focus-visible,.common-studio summary:focus-visible,.common-studio select:focus-visible{outline:2px solid var(--cs-gold);outline-offset:2px}
+.common-studio button.cs-x{font-size:1.5rem;line-height:1;min-width:40px}
+.common-studio button:disabled{opacity:.5;cursor:default}
+.common-studio button.cs-primary{background:var(--cs-gold);color:#26312b;border-color:#e4bf79;font-weight:700}
+.common-studio button.cs-primary:hover{background:#f6d99f}
+.common-studio .cs-tabs{display:flex;align-items:stretch;gap:0;background:#172e29;border-bottom:1px solid var(--cs-line);padding:0 18px}
+.common-studio .cs-tabs button{border:0;border-bottom:2px solid transparent;background:transparent;border-radius:0;padding:10px 13px;font-size:.94rem;color:var(--cs-muted)}
+.common-studio .cs-tabs button[aria-pressed=true]{border-bottom-color:var(--cs-gold);color:#ffdfa7}
+.common-studio .cs-message{background:#2b4435;color:#e9d7b4;padding:9px 23px;font-weight:600}
+.common-studio .cs-message.error{background:#613d33;color:#ffe1ca}
+.common-studio .cs-body{display:block;width:auto;max-width:none;margin:0;padding:18px 22px 24px;min-width:0}
+.common-studio p,.common-studio ul{margin:9px 0}
+.common-studio .cs-hint,.common-studio .cs-detail p{color:var(--cs-muted);font-size:.9rem}
+.common-studio .cs-toolbar,.common-studio .cs-grid,.common-studio .cs-colors,.common-studio .cs-flagrow{display:grid;gap:12px;align-items:end}
+.common-studio .cs-toolbar{grid-template-columns:minmax(0,1fr) auto;margin-bottom:16px}
+.common-studio .cs-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.common-studio .cs-colors{grid-template-columns:repeat(3,minmax(0,1fr))}
+.common-studio .cs-flagrow{grid-template-columns:90px minmax(0,1fr);align-items:center}
+.common-studio .cs-proof svg{display:block;width:90px;height:60px;box-shadow:0 2px 8px #081a15;border:1px solid #81908160}
+.common-studio label{display:flex;flex-direction:column;align-items:stretch;gap:4px;font-size:.89rem;color:var(--cs-muted);min-width:0}
+.common-studio input:not([type=checkbox]),.common-studio textarea,.common-studio select{background:#102322;border:1px solid #45594e;color:var(--cs-ink);width:100%;min-height:38px;padding:7px 9px;border-radius:4px;font:400 1rem/1.25 system-ui,sans-serif}
+.common-studio input[type=color]{padding:2px 4px!important;cursor:pointer}
+.common-studio textarea{resize:vertical}
+.common-studio .cs-box{margin:12px 0;padding:12px;border:1px solid var(--cs-line);border-radius:6px;min-width:0}
+.common-studio .cs-box legend{font-size:.92rem;font-weight:650;color:#e4d9bb;padding:0 5px}
+.common-studio form>label,.common-studio form>.cs-grid,.common-studio .cs-flag .cs-grid,.common-studio .cs-flag .cs-colors{margin-top:10px}
+.common-studio form>.cs-primary,.common-studio form>.cs-actions{margin-top:12px}
+.common-studio .cs-section{border-top:1px solid var(--cs-line);margin:20px 0 0;padding-top:16px}
+.common-studio .cs-actions,.common-studio .cs-tierrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.common-studio .cs-check{display:flex;flex-direction:row;align-items:center;gap:7px;min-height:34px}
+.common-studio input[type=checkbox]{width:16px;height:16px;accent-color:#d5b87c;margin:0;flex:none}
+.common-studio .cs-scrollgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 10px;max-height:210px;overflow:auto;margin-top:8px;padding-right:4px}
+.common-studio .cs-region{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.common-studio .cs-percent{display:flex;flex-direction:row;align-items:center}
+.common-studio .cs-percent input[type=number]{width:50px;padding:4px 2px 4px 5px;font-size:.92rem}
+.common-studio .cs-cards{display:grid;gap:9px;margin-top:14px}
+.common-studio .cs-charter{border:1px solid var(--cs-line);border-radius:6px;background:#1c322c}
+.common-studio .cs-charter>summary{display:flex;align-items:center;gap:10px;padding:11px 12px;cursor:pointer;list-style:none}
+.common-studio .cs-charter>summary::-webkit-details-marker{display:none}
+.common-studio .cs-charter>summary strong,.common-studio .cs-charter>summary small{display:block}
+.common-studio .cs-charter>summary small{color:var(--cs-muted);font-size:.8rem}
+.common-studio .cs-charter>summary strong{line-height:1.2}
+.common-studio .cs-status{flex:none;margin-left:auto;color:var(--cs-muted);font-size:.8rem}
+.common-studio .cs-charter>summary span:nth-child(2){min-width:0;overflow-wrap:anywhere}
+@media(max-width:400px){body.atlas dialog.common-studio form[data-builder]>.cs-grid:first-child{grid-template-columns:1fr}}
+.common-studio .cs-status.ready{color:var(--cs-gold);font-weight:700}
+.common-studio .cs-proof-mini svg{width:42px;height:28px;display:block}
+.common-studio .cs-detail{border-top:1px solid var(--cs-line);padding:5px 13px 14px}
+.common-studio .cs-detail a{color:var(--cs-gold);font-size:.9rem}
+.common-studio .cs-req{list-style:none;padding:0;display:grid;gap:3px;font-size:.92rem}
+.common-studio .cs-req li:before{content:'○';color:#c9ad7e;margin-right:7px}
+.common-studio .cs-req li[data-ok=true]:before{content:'✓';color:#a5d2a9}
+.common-studio .cs-list>summary{font-weight:650;cursor:pointer;color:#e4d9bb}
+.common-studio .cs-json label{margin:10px 0}
+.common-studio .cs-json textarea{font-family:monospace;font-size:.85rem}
+@media(max-width:470px){dialog.common-studio{width:calc(100vw - 12px);max-width:calc(100vw - 12px);max-height:94dvh}.common-studio .cs-top{padding:13px 14px 10px}.common-studio .cs-body{padding:13px}.common-studio .cs-tabs{padding:0 6px}.common-studio .cs-tabs button{font-size:.86rem;padding:10px 8px}.common-studio .cs-grid,.common-studio .cs-toolbar{gap:8px}.common-studio .cs-scrollgrid{grid-template-columns:1fr}.common-studio .cs-charter>summary{padding:10px 7px;gap:6px}.common-studio .cs-toolbar button{font-size:.88rem}}
+.common-studio .cs-badge-field{margin-top:9px}
+@media (prefers-reduced-motion:no-preference){.common-studio .cs-proof svg{transform-origin:3% 50%;animation:cs-flag-drift 4.5s ease-in-out infinite}}
+@keyframes cs-flag-drift{0%,100%{transform:perspective(160px) rotateY(-3deg) skewY(.2deg)}50%{transform:perspective(160px) rotateY(6deg) skewY(-1deg)}}
+
+/* Studio and planner share the same local charter manager. */
+body.atlas dialog.common-studio .cs-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+body.atlas dialog.common-studio .cs-tabs button{font-size:clamp(12px,3.55vw,14px);padding-inline:2px;min-width:0;overflow-wrap:anywhere}
+.common-studio .cs-pack,.common-studio .cs-page{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:12px 0;padding:10px 0;border-bottom:1px solid var(--cs-line)}
+.common-studio .cs-pack b{overflow-wrap:anywhere}
+.common-studio .cs-pack p,.common-studio .cs-page span{margin:4px 0 0;color:#bfd0dd;font-size:13px}
+.common-studio .cs-page span{text-align:center}
+.common-studio .cs-pack button{flex:none}
+body.atlas dialog.fp-dialog .fp-library-actions{display:grid;gap:6px;grid-template-columns:repeat(2,minmax(0,1fr));padding:8px}
+body.atlas dialog.fp-dialog .fp-library-actions button{font-size:13px;padding:7px 3px}

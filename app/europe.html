@@ -1,0 +1,1399 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a191b">
+  <title>Common Atlas · Watch a world</title>
+  <style>body.at-title{background:#0a191b}body.at-title>:not(#foyer):not(#atlas-update):not([role=alert]){display:none!important}</style>
+  <link rel="stylesheet" href="./app.css">
+  <link rel="stylesheet" href="./studio.css">
+  <link rel="stylesheet" href="./planner.css">
+  <link rel="stylesheet" href="./watch.css">
+  <link rel="stylesheet" href="./watch-replay.css">
+  <link rel="stylesheet" href="./watch-chronicle.css">
+  <link rel="stylesheet" href="./atlas-hud.css">
+  <link rel="stylesheet" href="./atlas-dialogs.css">
+  <link rel="stylesheet" href="./save-state.css">
+  <link rel="stylesheet" href="./strategy-panel.css">
+  <link rel="stylesheet" href="./archive.css">
+  <link rel="stylesheet" href="./chamber.css">
+  <link rel="stylesheet" href="./fonts.css">
+  <link rel="stylesheet" href="./frames.css">
+  <link rel="stylesheet" href="./foyer.css">
+  <link rel="stylesheet" href="./wild.css">
+  <link rel="stylesheet" href="./pigments.css">
+  <link rel="stylesheet" href="./provinces.css">
+  <link rel="stylesheet" href="./formation-watch.css">
+  <link rel="stylesheet" href="./sound-desk.css">
+  <link rel="stylesheet" href="./film.css">
+  <link rel="stylesheet" href="./instruments.css">
+<style>body.smart-on.atlas #theater #wire #eventTrail #recentItems button.dateline{
+ gap:1px;padding:3px 7px 3px 62px;width:clamp(178px,48vw,208px);
+ background:linear-gradient(115deg,#1b3b43,#0e242f);border-right:1px solid #53828270}
+body.smart-on.atlas #theater #wire #eventTrail #recentItems button.dateline:before{left:0;top:0;bottom:0;z-index:2}
+body.smart-on.atlas #theater #wire #eventTrail #recentItems button.dateline canvas{
+ width:60px;height:100%;left:1px;top:0;transform:none;object-fit:cover;object-position:50% 72%;mask-image:linear-gradient(90deg,#000 66%,transparent)}
+body.smart-on.atlas #theater #wire #eventTrail #recentItems button.dateline .party-device{
+ left:4px;top:auto;bottom:3px;transform:scale(.66);transform-origin:bottom left;overflow:visible;z-index:2}
+body.smart-on.atlas #theater #wire #eventTrail #recentItems button.dateline .party-device i+i{left:29px;top:0}
+body.smart-on.atlas #theater #wire #eventTrail #recentItems button.dateline .party-device i{top:16px}
+body.smart-on.atlas #theater #wire #eventTrail #recentItems button.dateline .party-device i+i{top:16px}
+body.smart-on.atlas #theater #wire #eventTrail #recentItems button.dateline b{font:700 17px/1 Cormorant,Georgia,serif;color:#fff0ce;display:block}
+body.smart-on.atlas #theater #wire #eventTrail #recentItems button.dateline :is(b,small,span:not(.party-device)){
+ min-width:0;max-width:100%;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+body.smart-on.atlas #theater #wire #eventTrail #recentItems button.dateline span:not(.party-device){display:block;font:500 11px/1.17 DM,sans-serif;color:#e0ebeb}
+body.smart-on.atlas #theater #wire #eventTrail #recentItems button.dateline:active{background:#21555b}
+@media(max-height:540px){
+ body.smart-on.atlas #theater #wire #eventTrail #recentItems button.dateline span:not(.party-device){display:none}
+}
+@media(min-height:541px) and (max-width:659px){
+ body.smart-on.atlas #theater #wire #eventTrail:has(#playDigest:not([hidden])):has(#pastKey[hidden]) #recentItems button.dateline{
+   width:clamp(130px,calc(50% - 29px),203px);padding:2px 3px 2px 46px;gap:1px}
+ body.smart-on.atlas #theater #wire #eventTrail #recentItems button.dateline canvas{width:45px}
+ body.smart-on.atlas #theater #wire #eventTrail #recentItems button.dateline small{font-size:10px;letter-spacing:0}
+ body.smart-on.atlas #theater #wire #eventTrail #recentItems button.dateline{padding-left:46px}
+ body.smart-on.atlas #theater #wire #eventTrail #recentItems button.dateline span:not(.party-device){font-size:10.5px}
+}
+</style>
+<style>body.atlas #theater #closeup .front-watch{display:grid;grid-template-columns:minmax(76px,1fr) minmax(108px,1.65fr) minmax(76px,1fr);gap:7px;align-items:center;padding:5px 7px;background:#0c222c;border-bottom:1px solid #b29a635c}
+body.atlas #theater #closeup .front-watch button{min-height:40px;border-radius:8px;border:1px solid #8faaa6;background:#193842;font:700 12px DM,sans-serif;white-space:nowrap;padding:3px;color:#fff5d4}
+body.atlas #theater #closeup .front-watch .front-run{background:linear-gradient(#a5f7db,#52c8b6);color:#10262d}
+body.atlas #theater #closeup .front-watch .front-run[aria-pressed=true]{background:linear-gradient(#ffe4ad,#f6bb62)}
+body.atlas #closeup .front-change{display:flex;flex-direction:column;align-items:center;min-width:0}
+body.atlas #closeup .front-change small{font:700 10.5px/1.4 DM,sans-serif;color:#feedc2;white-space:pre}
+body.atlas #closeup .front-change canvas{width:100%;max-width:210px;height:23px;display:block}
+body.atlas #theater #closeup .front-sides .front-side{box-shadow:inset 0 -2px var(--team);min-width:0;padding:3px 4px}
+body.atlas #closeup .front-side div{min-width:0}
+body.atlas #closeup .front-side b{display:block}
+body.atlas #theater #wire #guideLine #frontQuick{isolation:isolate;position:relative;overflow:hidden}
+body.atlas #theater #wire #frontQuick[data-report]:after{content:"";position:absolute;bottom:0;left:0;right:0;height:3px;background:linear-gradient(90deg,#ffce81 var(--adv),#84e3da var(--adv))}
+@media(max-width:659px) and (min-height:541px){
+ body.atlas.scene-open:not(.clean) #theater:has(#closeup[data-mode=front]) :is(#minimap,#zoomRail){bottom:var(--townLift,246px)!important}
+}
+@media(max-height:565px){
+ body.atlas #theater #closeup .front-change canvas{display:none}
+ body.atlas #theater #closeup .front-watch{padding-block:2px}
+ body.atlas #theater #closeup .front-watch button{min-height:32px}
+}
+body.atlas #theater #closeup .scene-plate .front-lens{position:relative;display:block;min-height:0;width:100%;padding:0;overflow:hidden;border:1px solid #e7c586;border-radius:7px;background:#0c2730;opacity:1}
+body.atlas #theater #closeup .front-lens canvas{display:block;width:100%;height:52px;object-fit:cover}
+body.atlas #theater #closeup .front-lens b{position:absolute;inset:auto 0 0;display:block;padding:2px 0;font:700 11px DM,sans-serif;color:#ffecbf;background:#081e2bf2;text-align:center}
+body.atlas #theater #closeup .front-lens[aria-pressed=true] b{color:#a8ffeb}
+body.atlas #theater #closeup .near-clash{color:#ffdb98;background:#472f2b;font-weight:700;white-space:nowrap;border:1px solid #eab16466}
+body.atlas #theater #closeup[data-mode=front] .scene-actions button{padding-inline:3px}
+body.atlas #theater #closeup[data-mode=front] .scene-actions{gap:4px}
+body.atlas #theater #closeup .front-sides .front-side .scene-flag{width:23px}
+@media(max-width:380px){
+ body.atlas #theater #closeup .front-change small{font-size:10px;white-space:normal}
+ body.atlas #theater #closeup[data-mode=front] .scene-actions button{font-size:12px}
+}
+body.atlas #theater #closeup[data-mode=front] .scene-copy small{letter-spacing:.035em}
+</style>
+<style>body.atlas #dock button{flex:1 1 0;min-width:0}
+body.atlas #dock #navProvinces{flex-grow:1.25}
+body.atlas #dock #navPlaces{color:#e6d6b8;font:500 .875rem/1.05 var(--sans);background:transparent;gap:3px;padding:3px 0 0}
+body.atlas #dock #navPlaces svg{width:32px;height:31px;filter:drop-shadow(0 2px 1px #030d19)}
+@media(max-width:430px){body.atlas #dock button:is([data-open],#navPlaces){font-size:clamp(10.6px,3.28vw,13px);padding-inline:0}}
+@media(min-width:900px){body.atlas #dock #navPlaces{gap:10px;font-size:.96rem}}
+body.atlas dialog.campaign-dialog.gazetteer{width:min(920px,96vw)}
+body.atlas dialog.gazetteer .dialog-body.browsing{height:calc(min(92dvh,920px) - 69px);overflow:hidden;gap:8px;padding:10px}
+body.atlas .gazetteer .folio-tools{display:grid;gap:6px;min-width:0;grid-template-columns:minmax(0,1fr)}
+body.atlas .gazetteer .folio-search,.folio-status,.folio-tabs,.folio-foot,.folio-line{display:flex;align-items:center;gap:6px}
+body.atlas .gazetteer .folio-tools button{padding:5px 10px;min-height:37px;font:600 13px DM,sans-serif;flex-shrink:0;border-radius:7px}
+body.atlas .gazetteer .folio-search input{flex:auto;min-width:0;height:41px;font:400 15px DM,sans-serif;padding:0 10px}
+body.atlas .gazetteer .folio-tabs{position:relative;overflow:auto;scrollbar-width:none}
+body.atlas .gazetteer .folio-tabs::-webkit-scrollbar{display:none}
+body.atlas .gazetteer .folio-tabs button{flex:auto;flex-shrink:0;background:#173640;color:#ecedda;border-color:#77978c80}
+body.atlas .gazetteer .folio-tabs button[aria-pressed=true]{background:#a4e2cd;color:#0a2527}
+body.atlas .gazetteer .folio-status{min-height:37px;justify-content:space-between;font:600 12px DM,sans-serif;color:#b2dbd4}
+body.atlas .gazetteer .folio-status .folio-tour{background:linear-gradient(#ffe4a9,#d8b774);color:#10252b;border-color:#ffdd9b;min-width:90px}
+body.atlas .gazetteer .folio-tour[hidden]{display:none}
+body.atlas .gazetteer .folio-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:1 1 auto;min-height:0;align-content:start;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;gap:9px;padding:1px 1px 7px}
+.folio-grid>p{grid-column:1/-1}
+body.atlas .gazetteer .folio-card{background:linear-gradient(165deg,#274844,#0c242e);border:1px solid #bb9a61a3;box-shadow:0 2px 4px #05101777;border-radius:9px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+body.atlas .gazetteer .folio-card .folio-visit{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;text-align:left;flex:auto;width:100%;padding:0 0 9px;gap:0;border:0;background:transparent;border-radius:0;box-shadow:none;min-width:0}
+body.atlas .gazetteer .folio-art{width:100%;aspect-ratio:332/160;background:#3d635e;border-bottom:1px solid #e3b76e;overflow:hidden}
+body.atlas .gazetteer .folio-art canvas{display:block;width:100%;height:100%}
+body.atlas .folio-visit :is(small,strong,.folio-line){padding-inline:9px;white-space:normal;overflow-wrap:anywhere}
+body.atlas .gazetteer .folio-visit strong{font:700 23px/1.1 Cormorant,serif;color:#fff0d2;margin:3px 0 6px}
+body.atlas .gazetteer .folio-visit small{margin-top:9px;font:700 10px/1.16 DM,sans-serif;letter-spacing:.045em;color:#f3cb8a}
+body.atlas .gazetteer .folio-line{font:500 13px/1.15 DM,sans-serif;color:#c6e2db}
+body.atlas .gazetteer .folio-line i{flex:none;width:22px;display:flex}
+body.atlas .gazetteer .folio-line svg{width:100%;height:auto;box-shadow:0 1px 3px #041014}
+body.atlas .gazetteer .folio-foot{border-top:1px solid #75948d66;gap:0}
+body.atlas .gazetteer .folio-foot button{flex:1;min-height:38px;padding:4px 3px;font:600 13px DM,sans-serif;background:#102d37;border:0;border-radius:0;box-shadow:none;color:#eed6a6;white-space:nowrap}
+body.atlas .gazetteer .folio-foot .folio-replay{border-left:1px solid #75948d66;color:#bfdbdb}
+body.atlas .gazetteer .folio-foot .fresh{background:#19504d;color:#c4ffe9}
+body.atlas dialog.gazetteer .gz-scene.folio-hero{display:flex;flex-direction:column;gap:0;background:#102831;text-align:center;padding:0 0 12px;overflow:hidden;min-height:0}
+body.atlas .gazetteer .folio-hero canvas{width:100%;display:block;aspect-ratio:3;height:auto;margin-bottom:9px;border-bottom:1px solid #ddb770}
+body.atlas .gazetteer .folio-hero>div{padding-inline:10px}
+body.atlas #theater #closeup .folio-route{display:flex;gap:4px;border-top:1px solid #977b4c;padding:4px 6px;background:#0e2931}
+body.atlas #theater #closeup .folio-route button{padding:3px;min-width:42px;min-height:39px;font:600 21px DM,sans-serif;border:1px solid #89bcb477;color:#ffe6ab;background:#1d3e44}
+body.atlas #theater #closeup .folio-route button[class]{font-size:13px;flex:1}
+body.atlas #theater #closeup .folio-route .route-toggle{background:#b4e6d6;color:#0c2930;flex:1.5}
+@media(max-width:420px){
+ body.atlas .gazetteer .folio-visit strong{font-size:20px}
+ body.atlas .gazetteer .folio-line{font-size:12px}
+ body.atlas .gazetteer .folio-visit small{font-size:9px}
+ body.atlas .gazetteer .folio-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+ body.atlas .gazetteer .folio-tabs button{min-width:0;padding:4px 1px}
+}
+@media(min-width:515px){body.atlas .gazetteer .folio-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:700px){
+ body.atlas .gazetteer .folio-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+ body.atlas .gazetteer .folio-tools{grid-template-columns:minmax(0,1fr) minmax(290px,42%);gap:9px 16px}
+ body.atlas .gazetteer .folio-status{grid-area:1/2}
+ body.atlas .gazetteer .folio-tabs{grid-column:1/-1}
+}
+@media(max-height:500px){body.atlas dialog.gazetteer .dialog-body.browsing{overflow:auto;display:block}body.atlas .gazetteer .folio-grid{margin-top:8px;overflow:visible}}
+@media(hover:hover){body.atlas .gazetteer .folio-card button:hover{background-color:#296058}}
+body.atlas .gazetteer .folio-grid{grid-auto-rows:max-content}
+body.atlas .gazetteer .folio-card{min-height:max-content}
+body.atlas .gazetteer .folio-visit>*{flex-shrink:0}
+body.atlas .gazetteer .folio-foot{flex-shrink:0}
+body.atlas .gazetteer .folio-art{position:relative}
+body.atlas .gazetteer .folio-art canvas{position:absolute;inset:0}
+body.atlas #theater #closeup .folio-route button:is(:first-child,:nth-child(3)){flex:0 0 46px;font-size:21px}
+body.atlas .gazetteer .folio-visit .folio-lead{font:600 12px/1.2 DM,sans-serif;margin:9px 9px 0;white-space:normal}
+@media(max-width:514px){body.atlas .gazetteer .folio-card:only-child{grid-column:1/-1}}
+</style>
+<style>body.atlas #drawerBody #watchChronicle .wc-news li:has(.news-watch){background:linear-gradient(135deg,#1a3941,#0c202b);padding:0 0 9px;border:1px solid #b5965d77;border-radius:9px;margin:12px 0;overflow:hidden;box-shadow:0 2px 6px #05161b61}
+body.atlas #drawerBody #watchChronicle .wc-news li:has(.news-watch)::before,body.atlas #drawerBody #watchChronicle .wc-news li:has(.news-watch)::after{display:none}
+body.atlas #drawerBody #watchChronicle .wc-news li:has(.news-watch)>:not(.news-watch){margin-inline:10px;width:calc(100% - 20px)}
+body.atlas #drawerBody #watchChronicle .news-watch{position:relative;display:flex;align-items:end;justify-content:space-between;min-height:41px;padding:0;overflow:hidden;border:none;border-radius:0;border-bottom:1px solid #c9ae7e77;background:#0f2930;color:#ffebbf;width:100%;margin:0 0 8px}
+body.atlas #drawerBody #watchChronicle .news-watch:has(canvas){aspect-ratio:2.93}
+body.atlas #drawerBody #watchChronicle .news-watch canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 55%}
+body.atlas #drawerBody #watchChronicle .news-watch :is(b,span){background:#081c26e8;border:1px solid #d3b27588;padding:6px 9px;position:relative;border-radius:0 7px 0 0;font:700 18px/1 Cormorant,serif;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+body.atlas #drawerBody #watchChronicle .news-watch span{flex:none;color:#14262b;background:#ffda94;font:700 13px/1.2 DM,sans-serif;border-radius:7px 0 0 0}
+body.atlas #drawerBody #watchChronicle .wc-news .wc-byline{color:#cbe7de;font:600 12px/1.2 DM,sans-serif;display:flex;justify-content:space-between;gap:6px}
+body.atlas #drawerBody #watchChronicle .wc-news .wc-location{font:500 15px/1.28 DM,sans-serif}
+body.atlas #closeup .replay-art{display:none}
+@media(min-height:600px){
+ body.atlas #theater #closeup .scene-head:has(.replay-art){display:grid;grid-template-columns:minmax(0,1fr) 43px;gap:5px 8px;padding:0 0 5px;min-height:0}
+ body.atlas #theater #closeup .scene-head:has(.replay-art) .scene-plate{display:none}
+ body.atlas #theater #closeup .scene-head:has(.replay-art) .scene-copy{padding:3px 0 1px 10px;gap:4px}
+ body.atlas #theater #closeup .scene-head:has(.replay-art) .scene-exit{min-height:36px;width:36px}
+ body.atlas #theater #closeup .replay-art{display:block;position:relative;grid-column:1/-1;height:clamp(113px,min(37vw,19.7vh),155px);overflow:hidden;border-bottom:1px solid #f3cb85}
+ body.atlas #theater #closeup .replay-art canvas{width:100%;height:100%;display:block;object-fit:cover;object-position:center 54%}
+ body.atlas #theater #closeup .replay-art .replay-town{position:absolute;bottom:0;left:0;padding:6px 10px;min-height:34px;background:#091f28ed;color:#ffe9be;border-radius:0 8px 0 0;border:1px solid #e9c17770;font:700 19px/1 Cormorant,serif;max-width:50%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ body.atlas #theater #closeup[data-flying] .replay-art{visibility:hidden}
+}
+@media(max-width:659px) and (min-height:600px){
+ body.atlas.scene-open:not(.clean) #theater:has(.replay-art) :is(#zoomRail,#minimap){bottom:var(--townLift,280px)!important}
+}
+</style>
+<style>body.atlas #theater #focusGlass{display:block;position:absolute;z-index:2;top:0;left:0;width:calc(2 * var(--radius));height:calc(2 * var(--radius));margin-left:calc(-1 * var(--radius));margin-top:calc(-1 * var(--radius));min-width:0;min-height:0;padding:0;background:none;border:0;overflow:visible;box-shadow:none;pointer-events:none;transition:none}
+body.atlas #theater #focusGlass[hidden],body.atlas.clean #focusGlass,#focusGlass .glass-name[hidden]{display:none!important}
+#focusGlass .glass-frame{position:absolute;display:block;left:0;top:0;width:calc(2 * var(--radius));height:calc(2 * var(--radius));box-sizing:border-box;padding:4px;background:linear-gradient(142deg,#fff3bf 7%,#b68240 29%,#ffdf88 51%,#855332 72%,#fff4b7 95%);border:2px solid #13252c;border-radius:50%;box-shadow:0 4px 8px #08111db3,0 0 0 1px #ffedbc;overflow:hidden}
+#focusGlass .glass-frame canvas{display:block;box-sizing:border-box;width:100%;height:100%;border-radius:50%;object-fit:cover;object-position:50% 50%;border:2px solid #293235}
+#focusGlass .glass-frame:after{content:"";position:absolute;inset:6px;border-radius:50%;box-shadow:inset 0 0 7px 1px #2a191260;pointer-events:none}
+#focusGlass:focus-visible .glass-frame{outline:3px solid #86ffda;outline-offset:3px}
+body.atlas #focusGlass .glass-name{display:flex;align-items:center;justify-content:center;gap:7px;position:absolute;left:50%;transform:translateX(-50%);top:calc(2 * var(--radius) - 9px);padding:4px 9px;min-height:39px;width:max-content;max-width:var(--nameWidth);box-sizing:border-box;background:linear-gradient(130deg,#244649,#0a1b29 76%);color:#fff1ca;border:1px solid #f4cd81;border-radius:8px;box-shadow:0 0 0 1.5px #10252a,0 3px 7px #04142177;text-align:left;letter-spacing:0}
+#focusGlass .glass-name>span{min-width:0}
+#focusGlass .glass-name strong,#focusGlass .glass-name small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#focusGlass .glass-name strong{font:700 18px/1.04 Cormorant,Georgia,serif}
+#focusGlass .glass-name small{font:500 11px/1.14 DM,sans-serif;color:#c5eddf}
+#focusGlass .scene-flag{flex:none;display:flex;width:24px}
+#focusGlass .scene-flag svg{width:100%;height:auto;border-radius:2px;box-shadow:0 1px 2px #061621}
+#focusGlass[data-rank="Capital"] .scene-flag{position:relative;margin-top:6px}
+#focusGlass[data-rank="Capital"] .scene-flag:before{content:"";position:absolute;top:-9px;left:4px;width:16px;height:7px;background:#ffe199;clip-path:polygon(0 8%,27% 52%,50% 0,73% 52%,100% 8%,87% 100%,13% 100%)}
+@media(min-width:600px){#focusGlass .glass-name strong{font-size:20px}#focusGlass .glass-name small{font-size:12px}}
+@media(min-height:600px){body.atlas #theater #closeup[data-mode=city] .town-land{width:100%;min-width:0;max-width:100%}}
+@media(min-height:600px) and (max-width:352px){body.atlas #theater #closeup[data-mode=city] .town-land:not(.magnified){min-height:0;height:auto;aspect-ratio:3/1}}
+body.atlas #focusGlass .glass-name{padding-inline:7px;gap:5px}
+body.atlas #focusGlass .glass-name>span{flex:1 1 auto}
+#focusGlass[data-view=district]:after{content:"+";position:absolute;display:grid;place-items:center;left:calc(var(--radius)*1.71 - 12px);top:calc(var(--radius)*.29 - 14px);width:24px;height:24px;border:1px solid #ffe1a2;border-radius:50%;color:#ffe5ac;background:#142b35;box-shadow:0 0 0 2px #081824;font:600 18px/1 DM,sans-serif}
+#focusGlass[data-view=district][data-expanded=true]:after{content:"−"}
+</style><style>body.atlas #theater #closeup .front-watch button.front-change{justify-content:center;min-width:0;gap:0;padding:0;background:#102f39;border-color:#518186;min-height:43px}
+body.atlas #theater #closeup .front-watch button.front-change small{font:700 11px/1.25 DM,sans-serif;color:#ffdfa4}
+#closeup:has(.war-book)>:not(.war-book){display:none!important}
+#closeup .war-book{display:grid;gap:4px;padding:6px 8px;background:linear-gradient(145deg,#21474e,#081d29 78%);border-top:2px solid #d9b272}
+#closeup .war-book>div{display:grid;grid-template-columns:63px 1fr 63px;gap:7px;align-items:center;text-align:center}
+#closeup .war-book>div:nth-child(2){display:flex;gap:10px;text-align:left;padding:4px 0}
+#closeup .war-book>div:nth-child(3){grid-template-columns:42px 1fr 42px}
+#closeup .war-book>div>b{font:700 18px Cormorant,Georgia,serif;color:#ffe1a8}
+#closeup .war-book canvas{width:45%;border-radius:7px;border:1px solid #efce8c;max-width:214px}
+#closeup .war-book small{min-width:0;display:grid;flex:1;gap:4px;font:600 11px/1.15 DM,sans-serif;color:#d0e3e4;text-transform:none;letter-spacing:0}
+#closeup .war-book :is(small b,strong){white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+#closeup .war-book strong{color:#fff3cd;font:700 17px/1 Cormorant,Georgia,serif}
+#closeup .war-book span{display:flex;align-items:center;gap:5px;min-width:0}
+#closeup .war-book em{margin-left:auto;font-style:normal;font-size:13px}
+#closeup .war-book svg{width:22px;display:block}
+#closeup .war-book input{min-width:0;width:100%;accent-color:#f6cb81;height:36px;margin:0}
+body.atlas #theater #closeup .war-book button{min-height:37px;border:1px solid #86ada7;border-radius:7px;background:#193842;color:#ffeac0;padding:0;font:700 13px DM,sans-serif}
+body.atlas #theater #closeup .war-book button:is(.book-prev,.book-next){font-size:22px}
+body.atlas #theater #closeup .war-book button:disabled{opacity:.46}
+body.atlas #theater #closeup .war-book button.book-locate:enabled{background:#ffd88c;color:#142a35}
+body.smart-on.atlas #theater #wire #guideLine #frontQuick:not([hidden]){border:1px solid #d0ad67;background:linear-gradient(115deg,#573628,#163e42);gap:5px;padding:0 6px}
+body.atlas #theater #wire #frontQuick .scene-flag{margin:0;transform:none}
+body.atlas #theater #wire #frontQuick .scene-flag svg{width:19px}
+body.atlas #theater #wire #frontQuick span{font:700 12px/1.1 DM,sans-serif;white-space:nowrap}
+body.atlas #theater #wire #frontQuick[data-report]:after{height:2px}
+@media(max-width:370px){body.smart-on.atlas #theater #wire #guideLine #frontQuick:not([hidden]){gap:3px;padding:0 3px}body.atlas #theater #wire #frontQuick .scene-flag svg{width:16px}}
+@media(max-height:600px){#closeup .war-book canvas{max-width:150px}#closeup .war-book{padding:2px 6px;gap:0}}
+body.atlas #theater #closeup .war-book .scene-flag svg{width:20px;height:13px}
+body.atlas #theater #closeup .war-book small :is(b,strong,span){text-transform:none;letter-spacing:normal}
+body.atlas #theater #closeup .war-book small span{font-size:12px}
+body.atlas #theater #closeup .war-book small span:last-child{font-size:11px;color:#d3ebe8}
+</style><style>body.atlas .gazetteer .folio-visit .monument-name{font:700 13px/1.18 DM,sans-serif;letter-spacing:0;color:#ffdf9b;text-transform:none;overflow-wrap:normal}
+body.atlas .gazetteer .folio-card .folio-art.is-icon{aspect-ratio:1.43;position:relative;background:#315767}
+body.atlas .gazetteer .folio-card .folio-art.is-icon canvas{object-fit:cover;object-position:center 47%}
+body.atlas .gazetteer .folio-card .folio-art.is-icon:after{content:'';position:absolute;inset:4px;border:1px solid #ffe3a177;border-radius:6px;pointer-events:none}
+body.atlas #theater #closeup .town-land .town-ribbon.monument-open{
+  left:auto;right:0;top:auto;bottom:0;display:flex;align-items:center;max-width:46%;min-height:36px;
+  background:linear-gradient(#224248,#0d242b);padding:4px 8px;gap:5px;border:1px solid #e7bb78;border-radius:8px 0 0 0;
+  color:#ffe4a7;pointer-events:auto;font:700 12px/1.14 DM,sans-serif;white-space:normal;text-align:right}
+body.atlas #theater #closeup .town-land .monument-open[aria-pressed=true]{color:#17262e;background:linear-gradient(#ffe6aa,#edc177)}
+body.atlas #theater #closeup .town-land .monument-open[hidden]{display:none}
+@media(max-width:360px){body.atlas #theater #closeup .town-land .town-ribbon.monument-open{font-size:11.5px;max-width:44%;padding:3px 6px}}
+@media(max-width:420px){
+ body.atlas .gazetteer .folio-tabs:has(button:nth-child(7)){grid-template-columns:repeat(12,minmax(0,1fr))}
+ body.atlas .gazetteer .folio-tabs:has(button:nth-child(7)) button{grid-column:span 3;font-size:12px}
+ body.atlas .gazetteer .folio-tabs:has(button:nth-child(7)) button:nth-child(-n+3){grid-column:span 4}
+}
+</style><style>body.smart-on.atlas #theater #wire #eventTrail[data-story=on] #pastKey{display:none!important}
+body.smart-on.atlas #theater #wire #eventTrail #storyChain:not([hidden]){
+ display:flex;flex:0 0 min(440px,calc(100% - 90px));align-self:stretch;align-items:stretch;flex-direction:row;gap:0;overflow:hidden;
+ width:auto;padding:0;background:linear-gradient(120deg,#173640,#091e2c);border:0;cursor:pointer;isolation:isolate}
+body.smart-on.atlas #theater #wire #eventTrail #storyMore:not([hidden]){
+ display:flex;flex:0 0 32px;padding:0;align-items:center;justify-content:center;color:#ffe4a5;font:700 25px Georgia,serif;border-right:1px solid #fbdda862;background:#153945}
+body.smart-on.atlas #theater #wire #eventTrail :is(#storyMore,#storyChain):before{display:none}
+body.smart-on.atlas #theater #wire #eventTrail #storyChain[hidden]{display:none!important}
+body.smart-on.atlas #theater #wire #eventTrail #storyChain button{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1px;min-width:0;min-height:0;padding:0;position:relative;isolation:isolate;border:0;border-radius:0;overflow:hidden}
+body.smart-on.atlas #theater #wire #eventTrail #storyChain button:before{display:none}
+body.smart-on.atlas #theater #wire #eventTrail #storyChain .chain-play{flex:0 0 43px;font:700 11px DM,sans-serif;color:#122532;background:linear-gradient(#ffebbb,#e9b66b);border-right:1px solid #fff0bb}
+body.smart-on.atlas #theater #wire #eventTrail #storyChain button[data-record]{flex:1 1 0;padding:1px 6px;align-items:stretch;color:#a6ffe9;background:#10272f;border-right:1px solid #d7c78f69;text-align:left}
+body.smart-on.atlas #theater #wire #eventTrail #storyChain button[data-ink=fire]{color:#ffc39a}
+body.smart-on.atlas #theater #wire #eventTrail #storyChain button.chain-head{box-shadow:inset 0 -3px #ffcb6f;background:#284842}
+body.smart-on.atlas #theater #wire #eventTrail #storyChain button:is(:active,:focus-visible){box-shadow:inset 0 0 0 2px #ffebac}
+
+
+
+
+body.smart-on.atlas #theater #wire #eventTrail #storyChain button[data-record] small{font:700 10px/1.12 DM,sans-serif;color:inherit}
+
+body.smart-on.atlas #theater #wire #eventTrail #storyChain button[data-record] i{display:inline-block;width:18px;height:12px;margin-right:4px;vertical-align:-2px}
+body.smart-on.atlas #theater #wire #eventTrail #storyChain button[data-record] svg{width:100%;height:100%;outline:1px solid #ffd79873}
+@media(max-width:380px){body.smart-on.atlas #theater #wire #eventTrail #storyChain button[data-record]{padding-inline:4px}body.smart-on.atlas #theater #wire #eventTrail #storyChain .chain-play{flex-basis:38px;font-size:10px}}
+body.smart-on.atlas #theater #wire #eventTrail #storyChain .chain-head:after{border-bottom:3px solid #ffcb6f}
+@media(max-width:380px){
+ body.smart-on.atlas #theater #wire #eventTrail #storyChain[data-count="3"] button[data-record] em{font-size:10px;letter-spacing:-.2px}
+ body.smart-on.atlas #theater #wire #eventTrail #storyChain[data-count="3"] button[data-record] i{width:14px;height:9px;margin-right:3px;vertical-align:0}
+ body.smart-on.atlas #theater #wire #eventTrail #storyChain[data-count="3"] button[data-record]{padding-inline:2px}
+}
+body.atlas #theater #closeup .digest-track .digest-stop:has(canvas.report-mini){padding:3px 6px 4px 53px;min-height:55px;overflow:hidden;flex-basis:130px}
+body.atlas #theater #closeup .digest-track canvas.report-mini{position:absolute;inset:0 auto 0 0;width:48px;height:100%;object-fit:cover}
+body.atlas #theater #closeup .digest-stop[aria-current=true]:after{content:'';position:absolute;inset:auto 0 0;height:3px;background:var(--thread);transform-origin:left;transform:scaleX(var(--read,0))}
+body.atlas #theater #closeup[data-flying] .replay-art{visibility:visible;filter:brightness(.28)}
+body.atlas #theater #closeup[data-flying] .scene-head:after{text-shadow:0 1px 3px #05141f}
+#closeup .story-note{display:none}
+@media(min-height:740px),(min-width:650px) and (min-height:660px){
+ body.atlas #theater #closeup[data-digest] .scene-copy .story-note{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:#a7e3d8;font:500 12px/1.26 DM,sans-serif;white-space:normal}
+}
+body.atlas #theater #closeup[data-digest] .digest-track:not(:has(:nth-child(4))) .digest-stop{flex:1 1 0;min-width:0}
+body.atlas #theater #closeup .digest-stop small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:400px){
+ body.atlas #theater #closeup .digest-track:has(:nth-child(3):last-child) .digest-stop:has(.report-mini){padding-left:43px;padding-right:3px}
+ body.atlas #theater #closeup .digest-track:has(:nth-child(3):last-child) canvas.report-mini{width:39px}
+}
+</style><style>@media(max-width:420px){
+body.atlas .gazetteer .folio-tabs:has(button:nth-child(8)) button:nth-child(n){grid-column:span 3;font-size:clamp(10px,3.3vw,12px);letter-spacing:0;min-height:35px}
+}
+body.atlas .gazetteer .folio-tabs button:disabled{opacity:.54}
+body.atlas .gazetteer .folio-tabs button.in-view:not([aria-pressed=true]){color:#ffe09b;border-color:#dfa756}
+body.atlas #theater #closeup[data-mode=city] .town-land .town-caption{max-width:53%}
+body.atlas #theater #closeup[data-mode=city] .town-land .town-caption small{font:600 11px/1.2 DM,sans-serif;letter-spacing:0;text-transform:none}
+body.atlas #theater #closeup .town-land .town-ribbon.monument-open{line-height:1.12;overflow-wrap:anywhere}
+body.atlas #theater #closeup[data-mode=city] .town-land .town-caption small{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere;text-wrap:balance}
+@media(max-width:420px){
+ body.atlas #theater #closeup[data-mode=city] .town-land .town-caption i{grid-row:1}
+ body.atlas #theater #closeup[data-mode=city] .town-land .town-caption small{grid-column:1/-1}
+}
+</style><style>body.atlas #theater #counts #openWars:not(:disabled){background:linear-gradient(105deg,#592e32,#312631);color:#ffdfac;gap:4px}
+body.atlas #theater #counts #openWars:not(:disabled) svg.icon{display:inline-block;width:17px;height:17px;color:#ffbe80}
+body.atlas #drawer #drawerBody #watchChronicle .wc-war{padding:9px;border:1px solid #92714b;border-radius:12px;background:linear-gradient(151deg,#193e43,#0d2736 60%,#0b1d2a);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 5px;margin:8px 0 0}
+body.atlas #drawerBody #watchChronicle .wc-war>*{grid-column:1/-1;min-width:0;margin:0}
+body.atlas #drawerBody #watchChronicle .wc-war .wc-sides{gap:4px;grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr)}
+body.atlas #drawerBody #watchChronicle .wc-war .wc-side{min-width:0;display:flex;flex-direction:row;gap:5px;align-items:center;align-self:center;text-align:left}
+body.atlas #drawerBody #watchChronicle .wc-war .wc-side:last-child{flex-direction:row-reverse;text-align:right}
+body.atlas #drawerBody #watchChronicle .wc-war .wc-side strong{font:700 17px/1.03 Cormorant,Georgia,serif;overflow-wrap:anywhere;color:#fff0c8}
+body.atlas #drawerBody #watchChronicle .wc-war .wc-side:last-child strong{color:#9ef6df}
+body.atlas #drawerBody #watchChronicle .wc-war .wc-side svg{width:26px;height:auto;flex:none}
+body.atlas #drawerBody #watchChronicle .wc-war .wc-score{grid-column:1;text-align:left;align-self:center;font-size:12px;line-height:1.2}
+body.atlas #drawerBody #watchChronicle .wc-war .wc-meter{grid-column:2;gap:6px;font-size:11px;justify-content:flex-end}
+body.atlas #drawerBody #watchChronicle .wc-war .wc-meter span{white-space:nowrap}
+body.atlas #drawerBody #watchChronicle .wc-war button.illustrated-war{border:1px solid #b99054;border-radius:8px;display:block;background:#122630;position:relative;padding:0;overflow:hidden;width:100%;height:auto;min-height:0;box-shadow:none}
+#watchChronicle .war-inset{display:flex;width:100%;height:clamp(76px,11vh,104px);overflow:hidden;position:relative;align-items:stretch}
+#watchChronicle .war-inset canvas.war-chart{flex:1 1 0;width:0;height:100%;object-fit:cover}
+#watchChronicle .war-inset canvas.war-art,#watchChronicle .war-inset canvas.engraving{width:36%;min-width:0;flex:none;object-fit:cover;height:100%;border-left:2px solid #ddbb77}
+#watchChronicle .war-inset canvas.engraving{object-fit:contain;background:#284656}
+body.atlas #drawerBody #watchChronicle .war-location{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:4px 8px;min-height:29px;background:linear-gradient(110deg,#1a353d,#15202b)}
+body.atlas #drawerBody #watchChronicle .war-location b{font:700 16px/1.1 Cormorant,Georgia,serif;text-align:left;color:#fff0ce;min-width:0}
+body.atlas #drawerBody #watchChronicle .war-location span{color:#ffdc99;font:700 12px DM,sans-serif;flex:none}
+body.atlas #drawerBody #watchChronicle .wc-war .war-gains{display:flex;justify-content:space-between;align-items:center;gap:4px;border:0;background:linear-gradient(90deg,#f7b5502b,transparent 48%,#7ee8d724);font:600 12px DM,sans-serif;color:#f5eace;min-height:34px;width:100%;padding:3px 8px;box-shadow:none}
+body.atlas #drawerBody #watchChronicle .war-gains span{font:700 14px DM,sans-serif;color:var(--sideA)}
+body.atlas #drawerBody #watchChronicle .war-gains span:last-child{color:var(--sideB)}
+body.atlas #drawerBody #watchChronicle .wc-war-actions{padding:0}
+body.atlas #drawerBody #watchChronicle .wc-war-actions summary{padding:9px 0 4px;min-height:34px}
+body.atlas #drawerBody #watchChronicle .wc-front .war-inset canvas.war-chart{width:0;flex:1 1 0;height:100%;object-fit:fill}
+body.atlas #drawerBody #watchChronicle .wc-front .war-inset canvas:is(.war-art,.engraving){width:39%;height:100%;flex:0 0 39%}
+body.atlas #drawerBody #watchChronicle .wc-war .wc-side-flag{display:block;flex:none;width:27px;height:18px;overflow:hidden;border-radius:3px}
+body.atlas #drawerBody #watchChronicle .wc-side-flag svg{display:block;width:100%;height:100%}
+body.atlas #drawerBody #watchChronicle .wc-war .wc-side strong{font-size:clamp(15px,3.7vw,17px)}
+body.atlas #smartBand #counts #openWars{padding:5px 7px;background:#532c2c;border:1px solid #dd9e66;border-radius:7px;color:#ffdda2}
+body.atlas #smartBand #counts #openWars svg.icon{display:inline-block;width:16px;height:16px}
+body.atlas #drawerBody #watchChronicle .wc-front .war-location b{white-space:normal}
+@media(max-height:780px) and (max-width:659px){
+ body.atlas #drawer #drawerBody #watchChronicle .wc-war{gap:4px;padding:7px}
+ #watchChronicle .war-inset{height:68px}
+}
+@media(max-width:335px){
+ body.atlas #theater #counts #openWars:not(:disabled) svg.icon{width:13px}
+ body.atlas #theater #counts button{padding-inline:3px}
+}
+body.atlas #drawerBody #watchChronicle .wc-war[data-flipped=true] .wc-side:first-child{order:3;flex-direction:row-reverse;text-align:right}
+body.atlas #drawerBody #watchChronicle .wc-war[data-flipped=true] .wc-side:last-child{order:-1;flex-direction:row;text-align:left}
+body.atlas #drawerBody #watchChronicle .wc-war[data-flipped=true] .wc-side:first-child strong{color:#9ef6df}
+body.atlas #drawerBody #watchChronicle .wc-war[data-flipped=true] .wc-side:last-child strong{color:#fff0c8}
+body.atlas #drawerBody #watchChronicle .wc-front .war-inset .war-goal{position:absolute;bottom:0;left:0;background:#081d2ae8;border-radius:0 6px 0 0;padding:3px 6px;font:600 11px/1.12 DM,sans-serif;max-width:60%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#ffedc6}
+</style><style>#theater #zoomRail #atlasEvents{display:none}
+body.atlas.smart-on[data-page=""]:not(.clean,.editing,.scene-open) #theater #zoomRail #atlasEvents,
+body.atlas.smart-on:not([data-page],.clean,.editing,.scene-open) #theater #zoomRail #atlasEvents{
+ display:flex;flex-direction:column;gap:0;width:55px;background:linear-gradient(135deg,#ffe9aa,#e8b563);color:#132734;align-items:center;justify-content:center;padding:0;box-shadow:inset 0 0 0 1px #fff4bd;font:700 11px/1.1 DM,sans-serif}
+@media(min-width:660px) and (min-height:541px){
+ body.atlas.smart-on:not(.scene-open) #theater #wire{width:min(595px,calc(100% - var(--safeL) - var(--safeR) - 218px))}
+}
+@media(max-width:329px){
+ body.atlas.smart-on #theater #zoomRail button{width:37px}
+}
+@media(max-height:540px){
+ body.atlas.smart-on #theater #zoomRail #atlasEvents#atlasEvents{width:36px;font-size:9px}
+}
+body.atlas dialog.event-atlas{width:min(1000px,96vw);color:#fff2d0;background:linear-gradient(122deg,#143643,#071f2d);border:1px solid #e6be76}
+body.atlas dialog.event-atlas>header{background:linear-gradient(100deg,#0c2632,#183e43);padding:8px 13px;min-height:0}
+body.atlas dialog.event-atlas>header h2{font:700 26px/1.05 Cormorant,Georgia,serif;color:#ffdfa1}
+body.atlas dialog.event-atlas .dialog-body{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);padding:12px;gap:10px 14px;overflow:visible}
+body.atlas .event-atlas section{padding:0;margin:0;min-width:0;border:0;background:none;display:flex;flex-direction:column;gap:8px}
+.event-atlas .atlas-filters,.event-atlas .atlas-acts{display:flex;gap:6px;grid-column:1/-1}
+body.atlas .event-atlas .dialog-body button{display:flex;align-items:center;justify-content:center;min-width:0;min-height:38px;padding:4px 6px;margin:0;background:#173942;color:#e4f5ed;border:1px solid #507078;border-radius:8px;font:700 13px/1.1 DM,sans-serif}
+.event-atlas :is(.atlas-acts,.atlas-filters)>button{flex:1}
+body.atlas .event-atlas .dialog-body button[aria-pressed=true]{background:#9be7d4;color:#082831;border-color:#ccfff1}
+body.atlas .event-atlas .dialog-body .atlas-watch{background:linear-gradient(#ffe6a4,#efbb70);border-color:#ffefa4;color:#13242e}
+body.atlas .event-atlas .dialog-body button[hidden],body.atlas .event-atlas [hidden]{display:none!important}
+body.atlas .event-atlas .dialog-body button:disabled{opacity:.53}
+.event-atlas .atlas-chart{position:relative;isolation:isolate;overflow:hidden;aspect-ratio:1.56;width:100%;border:1px solid #d2ad72;border-radius:9px;background:#163444}
+.event-atlas .atlas-chart>canvas,.event-atlas .atlas-pins{position:absolute;inset:0;width:100%;height:100%}
+body.atlas .event-atlas .dialog-body .atlas-pin{position:absolute;transform:translate(-50%,-50%);width:32px;height:32px;min-height:32px;font-size:15px;border:2px solid #9decda;border-radius:50%;background:#0f333d;color:#9ff5e2;box-shadow:0 1px 4px #000b}
+body.atlas .event-atlas .dialog-body .atlas-pin[aria-pressed=true]{background:#ffce79;color:#19303b;border-color:#ffedbf;outline:2px solid #392425}
+.event-atlas .atlas-key{display:flex;justify-content:space-between;align-items:center;font:600 12px/1.16 DM,sans-serif;color:#bce4dd}
+body.atlas .event-atlas .dialog-body .atlas-more{min-height:32px;color:#ffe7ac}
+.event-atlas :is(.atlas-cities,.atlas-entries){display:flex;gap:6px;position:relative;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;padding-bottom:2px}
+body.atlas .event-atlas .dialog-body .atlas-site,body.atlas .event-atlas .dialog-body .atlas-entry{flex:0 0 auto;display:grid;grid-template-columns:auto auto;text-align:left;justify-content:start;gap:3px 6px;align-content:center;padding:6px 8px}
+body.atlas .event-atlas .atlas-site canvas.engraving{width:44px;height:44px;grid-row:1/3;object-fit:contain}
+.event-atlas .atlas-site b,.event-atlas .atlas-entry b{font:700 17px/1 Cormorant,Georgia,serif;white-space:nowrap;grid-column:2}
+.event-atlas .atlas-site small,.event-atlas .atlas-entry small{font:600 11px/1.2 DM,sans-serif;grid-column:2;color:inherit;white-space:nowrap}
+.event-atlas .atlas-entry i{grid-row:1/3;grid-column:1}
+.event-atlas .atlas-entry svg{width:25px;display:block}
+.event-atlas .atlas-illustration{border:1px solid #ad9467;border-radius:8px;overflow:hidden}
+body.atlas .event-atlas .atlas-illustration canvas{width:100%;height:clamp(100px,20vh,170px);display:block;object-fit:cover}
+.event-atlas .atlas-heading{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 10px}
+body.atlas .event-atlas .atlas-heading strong{font:700 24px/1 Cormorant,Georgia,serif;color:#ffe0a3}
+.event-atlas .atlas-heading small{font:600 12px/1.3 DM,sans-serif;color:#a5efe1}
+body.atlas .event-atlas .atlas-feature p{font:600 17px/1.14 Cormorant,Georgia,serif;color:#fff4dc;margin:0}
+@media(max-width:679px){
+ body.atlas dialog.event-atlas{width:min(96vw,502px)}
+ body.atlas dialog.event-atlas .dialog-body{grid-template-columns:minmax(0,1fr);padding:8px;gap:7px}
+ body.atlas .event-atlas section{gap:6px}
+ body.atlas .event-atlas .dialog-body .atlas-filters button{font-size:clamp(11px,3.3vw,13px);padding:2px}
+ .event-atlas .atlas-chart{aspect-ratio:1.68;max-height:29vh}
+ body.atlas .event-atlas .atlas-illustration canvas{height:clamp(78px,13vh,119px)}
+ body.atlas .event-atlas .atlas-site canvas.engraving{width:37px;height:37px}
+ body.atlas .event-atlas .atlas-feature p{font-size:16px}
+}
+body.atlas #theater #seaNote[data-away=true]{border-color:#98f6e0;box-shadow:0 0 0 1px #083941,0 3px 8px #021422aa}
+</style><style>body.atlas #theater #closeup[data-mode=city] .town-land .town-ribbon.monument-open{
+ width:auto!important;height:auto!important;min-width:0!important;min-height:39px;max-width:45%!important;
+ white-space:normal!important;overflow-wrap:anywhere;line-height:1.18;justify-content:flex-end;
+ padding:5px 9px;text-wrap:balance;box-shadow:0 -1px 5px #07192470}
+body.atlas #theater #closeup[data-mode=city] .town-land .town-ribbon.monument-open:before{
+ content:"";flex:none;width:8px;height:8px;background:#edb058;border:1px solid #fff0ac;transform:rotate(45deg);box-shadow:0 0 0 1px #362431}
+body.atlas #theater #closeup[data-mode=city] .town-land .town-ribbon.monument-open[aria-pressed=true]:before{background:#164b52;border-color:#193236}
+body.atlas #theater #focusGlass+.landmark-badge{
+ display:block;position:absolute;top:0;left:0;z-index:3;overflow:visible;transition:none;padding:2px;
+ width:40px;height:40px;min-height:40px;min-width:40px;border:2px solid #ffde8f;
+ border-radius:50%;background:linear-gradient(#23657d,#93d2c7 54%,#203642 55%,#132938);
+ box-shadow:0 0 0 2px #112434,0 2px 6px #081519a8}
+body.atlas #theater #focusGlass+.landmark-badge canvas{width:100%;height:100%;display:block;object-fit:contain;filter:drop-shadow(0 1px 1px #091521bf)}
+#focusGlass+.landmark-badge:after{content:"›";display:grid;place-content:center;position:absolute;right:-4px;bottom:-3px;width:15px;height:15px;
+ border:1px solid #172b35;border-radius:50%;background:#ffdc8a;color:#0a2433;font:700 17px/14px DM,sans-serif}
+body.atlas #theater #focusGlass[hidden]+.landmark-badge,body.atlas #theater #focusGlass+.landmark-badge[hidden],body.atlas.clean #theater .landmark-badge,body.atlas.scene-open #theater .landmark-badge{display:none!important}
+</style><style>.event-atlas .atlas-key{gap:4px;justify-content:flex-start;min-height:36px}
+.event-atlas .atlas-key>span:first-child{flex:1}
+.event-atlas .atlas-key .border-present{display:none}
+body.atlas .event-atlas .atlas-key .border-film,body.atlas .event-atlas .atlas-key .border-reset{
+ gap:6px;font:700 12px DM,sans-serif;min-height:35px;color:#ffe6ae;padding:3px 8px;border-color:#aa925f}
+.event-atlas .border-film[aria-pressed=false]:before{content:'';border:6px solid transparent;border-width:5px 0 5px 8px;border-left-color:#ffe19b}
+.event-atlas .past .atlas-key{justify-content:space-between}
+body.atlas .event-atlas section.border-reel{padding:6px 7px;gap:4px;background:#0d232b;border:1px solid #486068;border-radius:8px}
+.event-atlas .border-controls{display:grid;grid-template-columns:35px 56px minmax(0,1fr) 35px;gap:4px;align-items:center}
+body.atlas .event-atlas .border-controls button{padding:0;min-height:33px;color:#a0f4da;font-size:20px}
+body.atlas .event-atlas .border-controls button.border-play{font-size:12px;background:linear-gradient(#ffeba6,#ecb663);color:#132636}
+body.atlas .event-atlas .border-controls b{text-align:center;font:700 13px/1.15 DM,sans-serif;color:#ffe9b6}
+.event-atlas .border-reel input[type=range]{margin:0;width:100%;height:23px;accent-color:#a2efd9;touch-action:pan-y}
+.event-atlas .border-changes{display:flex;gap:9px;font:600 12px/1.2 DM,sans-serif;color:#ffefd2}
+.event-atlas .border-changes span{display:flex;flex:1;align-items:center;gap:5px;min-width:0}
+.event-atlas .border-changes i{width:10px;height:10px;transform:rotate(45deg);border:1px solid #fff4ca;flex:none;margin:2px}
+.event-atlas .border-changes em{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-style:normal}
+body.atlas .event-atlas .border-changes b{font:700 13px DM,sans-serif}
+body.atlas .event-atlas .film-legend{font:500 11px/1.24 DM,sans-serif;color:#b4d5d8}
+@media(max-width:679px){
+ body.atlas .event-atlas .atlas-key{font-size:11px}
+ body.atlas .event-atlas .atlas-key .border-film{padding:2px 6px}
+ body.atlas .event-atlas .atlas-spread.past+.atlas-feature .atlas-illustration{display:none}
+}
+@media(max-height:540px) and (min-width:680px){
+ body.atlas dialog.event-atlas>header{padding:4px 10px}
+ body.atlas dialog.event-atlas .dialog-body{padding:6px 9px;gap:5px 12px}
+ body.atlas .event-atlas .atlas-illustration{display:none}
+ body.atlas .event-atlas .atlas-chart{max-height:calc(100vh - 238px);min-height:115px}
+ body.atlas .event-atlas section{gap:4px}
+ body.atlas .event-atlas .atlas-feature p{font-size:15px}
+ body.atlas .event-atlas .atlas-site canvas.engraving{width:30px;height:30px}
+}
+.event-atlas .past .atlas-chart{cursor:crosshair}
+body.atlas .event-atlas .atlas-key .border-track{font-size:11px;min-height:35px;color:#a4ead9;padding:3px 6px}
+.event-atlas .border-trend{width:27%;height:23px;flex:none;align-self:center}
+.event-atlas .border-changes{align-items:center;min-height:23px}
+.event-atlas .border-changes b{white-space:nowrap}
+.event-atlas .border-changes span{justify-content:flex-start}
+.event-atlas .past .atlas-key{display:grid;grid-template-columns:auto 1fr auto}
+.event-atlas .past .border-film{grid-row:1;grid-column:1}
+.event-atlas .past .border-track{grid-row:1;grid-column:2}
+.event-atlas .past .border-reset{grid-row:1;grid-column:3}
+@media(max-width:430px){
+ body.atlas .event-atlas .atlas-key :is(.border-track,.border-film,.border-reset){font-size:11px;padding-inline:5px}
+}
+</style><style>body.atlas.season-art .skybar #timeGate #season:before{
+ height:1.22em;width:1.22em;vertical-align:-.22em;margin:0 .22em 0 0;transform:none;border:0;box-shadow:none;
+ background:radial-gradient(circle at center,#834825 0 11%,#ffd269 12% 21%,transparent 22%),
+ radial-gradient(ellipse at 50% 25%,#ffcde0 0 23%,transparent 24%),radial-gradient(ellipse at 75% 50%,#ff96ba 0 23%,transparent 24%),
+ radial-gradient(ellipse at 25% 50%,#ffb6c5 0 23%,transparent 24%),radial-gradient(ellipse at 50% 75%,#f88bac 0 23%,transparent 24%)}
+body.atlas.season-art .skybar #timeGate #season[data-quarter="1"]:before{background:radial-gradient(circle,#fff792 0 32%,#ffb537 33% 44%,transparent 45%),repeating-conic-gradient(#ffce71 0 12deg,transparent 12deg 36deg);border-radius:50%}
+body.atlas.season-art .skybar #timeGate #season[data-quarter="2"]:before{background:linear-gradient(135deg,#ffcf56,#e85827);clip-path:polygon(0 65%,21% 60%,13% 23%,43% 34%,60% 0,73% 36%,100% 27%,81% 60%,93% 71%,47% 78%,36% 100%,30% 96%,37% 74%)}
+body.atlas.season-art .skybar #timeGate #season[data-quarter="3"]:before{background:repeating-conic-gradient(from 21deg,#cafaff 0 15deg,transparent 15deg 60deg),radial-gradient(circle,#faffff 0 27%,transparent 29%);border-radius:50%}
+body.atlas [data-pane=layers] .atlas-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0}
+body.atlas [data-pane=layers] .atlas-pair label.setting{
+ display:flex;align-items:center;justify-content:space-between;gap:4px;padding:6px 7px;margin:0;
+ background:linear-gradient(130deg,#1a3843,#102934);border:1px solid #43606a;border-radius:9px;
+ min-height:50px;cursor:pointer;transition:background .18s,border-color .18s}
+body.atlas [data-pane=layers] .atlas-pair label.setting[hidden]{display:none!important}
+body.atlas [data-pane=layers] .atlas-pair label.setting:has(:checked){border-color:#557f78;background:linear-gradient(130deg,#204847,#0e3038)}
+body.atlas [data-pane=layers] .atlas-pair label.setting:has(:disabled){opacity:.6}
+body.atlas [data-pane=layers] .atlas-pair label.setting>span{font:600 13px/1.22 DM,sans-serif;color:#fcf3dc;letter-spacing:0;min-width:0;text-wrap:balance;overflow-wrap:anywhere}
+body.atlas [data-pane=layers] .atlas-pair label.setting input{margin:0;flex:none}
+body.atlas [data-pane=layers] .atlas-pair label.setting:has(#artSeasons:checked){border-color:#e7bf76;background:linear-gradient(115deg,#5f4631,#18313b)}
+body.atlas [data-pane=layers] .atlas-pair.stories label:last-child{grid-column:span 2}
+body.atlas [data-pane=layers] .chart-legend{padding:5px 8px;border:1px solid #867453;border-radius:10px;background:#0b212d;gap:3px}
+body.atlas [data-pane=layers] #mapKey{font-size:13px;line-height:1.35}
+@media(max-width:380px){body.atlas [data-pane=layers] .atlas-pair label.setting>span{font-size:12px}body.atlas [data-pane=layers] .atlas-pair label.setting{padding-inline:5px}}
+@media(prefers-reduced-motion:reduce){body.atlas [data-pane=layers] .atlas-pair label.setting{transition:none}}
+</style><style>#closeup .digest-stop .digest-nation{font:600 11px/1.15 DM,sans-serif;display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:#ffe6af}
+body.atlas dialog.vista[open]{position:fixed;inset:0;box-sizing:border-box;margin:auto;padding:0;width:min(100vw,1500px);height:min(100dvh,940px);max-width:none;max-height:none;background:#10272f;color:#fff1cf;overflow:hidden;display:block;border:1px solid #cea564;border-radius:12px;box-shadow:0 12px 50px #0015}
+dialog.vista::backdrop{background:#00111cdd}
+dialog.vista .vista-body{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;height:100%;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:linear-gradient(125deg,#194345,#0b2330 70%);overflow:hidden}
+.vista-body>*{min-width:0}
+.vista-head,.vista-row,.vista-strip{display:flex;align-items:center;gap:6px;padding:7px}
+.vista-head,.vista-panel{border-bottom:1px solid #cda767}
+.vista-head button,.vista-row button,.vista-strip button{min-width:0;min-height:42px;border:1px solid #80c0b45c;padding:5px 10px;background:#14343b;border-radius:8px;color:#ffe2a7;font:700 13px/1.15 DM,sans-serif}
+.vista-head button.vista-shade,.vista-row button[aria-pressed=true]{background:linear-gradient(#ffebb7,#e6b662);color:#132433;border-color:#fff3c8}
+.vista-title{flex:1;display:grid;grid-template-columns:auto minmax(0,auto);gap:2px 7px;align-items:center;justify-content:center;min-width:0}
+.vista-title i{grid-row:1/3;width:32px}
+.vista-title svg{display:block;width:100%}
+.vista-title strong{grid-column:2;font:700 clamp(22px,3vw,34px)/1 Cormorant,Georgia,serif;overflow-wrap:anywhere}
+.vista-title small{grid-column:2;font:600 12px DM,sans-serif;color:#abe2d2}
+.vista-panel{overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scrollbar-color:#dabe7e #16353e;display:flex;background:radial-gradient(ellipse,#437684,#081a25 76%);overscroll-behavior:contain;touch-action:pan-x}
+.vista-panel canvas{display:block;height:100%;width:auto;max-width:none;flex:none;margin:auto;object-fit:contain}
+.vista-panel[data-view="0"] canvas{cursor:grab;min-width:100%;object-fit:cover}
+.vista-panel:not([data-view="0"]) canvas{max-width:100%;filter:drop-shadow(0 0 8px #06232e)}
+.vista-row{justify-content:center}
+.vista-row button{flex:1;max-width:200px}
+.vista-strip{padding:4px 8px 9px;overflow-x:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.vista-strip button{flex:none;display:grid;align-items:center;grid-template-columns:auto auto;text-align:left;column-gap:6px;background:linear-gradient(120deg,#1e494b,#142d36);color:#fff2c6;padding:3px 10px 3px 4px}
+.vista-strip canvas{grid-row:1/3;width:56px;height:56px}
+.vista-strip b{font:700 18px/1 Cormorant,Georgia,serif;align-self:start}
+.vista-strip small{color:#a1dccb;align-self:end}
+@media(max-width:480px){
+.vista-head button,.vista-row button{font-size:12px;padding:4px 6px}
+.vista-title i{width:22px}
+.vista-title small{font-size:11px}
+
+.vista-body .vista-row button:last-child:nth-child(3){flex:1.4}
+}
+@media(max-height:490px){
+.vista-body .vista-strip{display:none}
+.vista-head,.vista-row{padding:3px}
+}
+.vista-panel{position:relative}
+.vista-panel canvas.vista-under{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(7px) brightness(.56);pointer-events:none}
+.vista-panel:not([data-view="0"]) canvas:not(.vista-under){position:relative;width:min(92vw,65vh);height:auto;max-height:94%;aspect-ratio:1;border-radius:50%;border:3px double #f1bd69;box-shadow:0 0 0 5px #11282a,0 0 0 6px #d8a555}
+body.atlas .vista-row button:nth-child(-n+2){white-space:nowrap;min-width:max-content;padding-inline:6px}
+body.atlas .vista-row button{font:700 12px/1.15 DM,sans-serif;overflow-wrap:anywhere}
+body.atlas .vista-head button{font:700 13px/1.15 DM,sans-serif}
+body.atlas .vista-row button:last-child:nth-child(3){max-width:330px}
+.vista-body .vista-panel,.vista-body .vista-tools{grid-area:2/1}
+.vista-tools{z-index:2;display:flex;justify-content:space-between;align-self:end;padding:8px;pointer-events:none;gap:5px}
+.vista-tools button{pointer-events:auto;min-height:39px;background:#0a222ee8;color:#ffe3a4;font:700 12px DM,sans-serif;border:1px solid #edce89;border-radius:9px;padding:5px 9px}
+.vista-tools button:last-child{margin-left:auto}
+.vista-tools button[hidden]{display:none}
+@media(max-height:490px){.vista-tools{align-self:start}}
+</style><style>#panelSize{display:none}
+body.atlas.smart-on #theater #wire #locateDispatch{display:none!important}
+body.atlas.smart-on #theater #wire #panelSize{display:flex;grid-area:1/3;align-self:stretch;align-items:center;justify-content:center;flex-direction:column;gap:4px;color:#ffdfa0;background:linear-gradient(#22444a,#102832);border:0;border-left:1px solid #fbe1a54a;font:700 11px DM,sans-serif;min-width:0;padding:0;width:51px;border-radius:0}
+body.atlas.smart-on #theater #wire #panelSize:before{display:none}
+body.atlas.smart-on #theater #wire #panelSize[aria-expanded=false]{color:#a3ffe0;background:linear-gradient(#286256,#153637)}
+#panelSize[aria-expanded=false] svg{transform:rotate(180deg)}
+body.atlas.smart-on #theater #wire[data-state=live] #dispatchTime:after{content:'';display:inline-block;width:0;height:0;margin-left:5px;border-left:6px solid currentColor;border-block:4px solid transparent;color:#88f0cf}
+body.atlas.smart-on.headline-only #theater #wire:is(#wire){padding-top:2px!important;grid-template-rows:74px!important;min-height:0!important;height:auto!important;grid-template-columns:minmax(0,1fr) auto 51px!important}
+body.atlas.smart-on.headline-only #theater #wire :is(#guideLine,#eventTrail):is(div){display:none!important}
+@media(min-height:541px) and (max-width:659px){
+ body.atlas.smart-on.headline-only:not(.scene-open):not(.no-wire)[data-page=""]{--lift:85px!important}
+}
+@media(max-height:540px){
+ body.atlas.smart-on.headline-only #theater #wire:is(#wire){grid-template-rows:60px!important}
+ body.atlas.smart-on:not(.scene-open) #theater #wire:is(#wire){width:min(710px,calc(100% - 181px - var(--safeL) - var(--safeR)))!important}
+ body.atlas.smart-on:not(.headline-only) #theater #wire:has(#eventTrail:not([hidden])){grid-template-columns:minmax(0,1fr) auto 51px 136px!important}
+ body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record]{display:none!important}
+ body.atlas.smart-on #theater #wire #eventTrail #storyChain:not([hidden]){flex:0 0 46px!important}
+ body.atlas.smart-on #theater #wire #eventTrail #storyChain .chain-play{flex:1!important}
+ body.atlas.smart-on #theater #wire #eventTrail #recentItems button.dateline{min-width:116px}
+ body.atlas.smart-on #theater #wire #dispatchText{-webkit-line-clamp:2!important}
+}
+@media(max-height:540px) and (max-width:630px){
+ body.atlas.smart-on #theater #wire #eventTrail #storyChain:not([hidden]),body.atlas.smart-on #theater #wire #eventTrail #storyMore:not([hidden]),body.atlas.smart-on #theater #wire #eventTrail #recentItems{display:none!important}
+ body.atlas.smart-on:not(.headline-only) #theater #wire:has(#eventTrail:not([hidden])){grid-template-columns:minmax(0,1fr) auto 51px 56px!important}
+}
+@media(max-width:340px){
+ body.atlas.smart-on #theater #wire[data-state=live] #readDispatch #dispatchTime:before{content:none!important}
+}
+</style><style>body.atlas .gazetteer .folio-status .wildLink{color:#a4f9e2;padding:3px 7px;border:1px solid #6fb7ab;background:#154443;min-height:36px;font:600 12px DM,sans-serif}
+body.atlas .gazetteer .folio-status:has(.wildLink)>span{flex:1;min-width:0;line-height:1.12}
+body.atlas dialog.wildView{width:min(660px,96vw);max-width:96vw;height:auto;max-height:94dvh;border:1px solid #dec58e;border-radius:15px;background:#0a222c;color:#fff0d7;padding:0;overflow:hidden}
+body.atlas dialog.wildView .dialog-body{display:block;padding:0;overflow:auto;max-height:calc(94dvh - 70px)}
+.wildArt{display:block;width:100%;height:auto;touch-action:pan-y;border-bottom:1px solid #b9965b}
+.wildPanel{padding:12px;display:grid;gap:12px;background:linear-gradient(140deg,#1c4146,#081f29)}
+.wildTop{display:grid;gap:4px}
+.wildTop strong{font:700 29px/1 Cormorant,Georgia,serif;color:#ffedc8}
+.wildTop>span{font:600 13px DM,sans-serif;display:flex;align-items:center;gap:7px;color:#cceae2}
+.wildTop svg,.wildTop i{width:24px;height:16px;display:block}
+.wildActions{display:grid;gap:6px}
+.wildActions small{color:#ffe1a5;font:700 11px DM,sans-serif;text-transform:uppercase;letter-spacing:.06em}
+.wildCities{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+body.atlas .wildView .wildCities button,body.atlas .wildView .wildNews,body.atlas .wildView .wildControls button{border:1px solid #97c2b669;color:#fff3d6;background:#081e29;padding:4px;border-radius:8px;min-width:0;font:700 15px/1.1 Cormorant,Georgia,serif}
+.wildCities canvas,.wildCities img{display:block;width:100%;height:61px;object-fit:contain}
+.wildCities span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;width:100%}
+body.atlas .wildView .wildNews{display:grid;gap:3px;padding:9px;text-align:left;background:#194642;font-size:17px}
+.wildNews span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.wildControls{display:flex;align-items:center;gap:10px;font:700 12px DM,sans-serif}
+body.atlas .wildView .wildControls button{width:50px;height:42px;color:#ffe3a8;font:24px/1 Georgia,serif}
+body.atlas .wildView .wildControls button:last-child{margin-left:auto;width:74px;font:600 13px DM,sans-serif}
+@media(min-width:880px),(max-height:540px) and (min-width:600px){
+ body.atlas dialog.wildView{width:min(1060px,96vw)}
+ body.atlas dialog.wildView .dialog-body{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(285px,1fr);align-items:center}
+ .wildCities canvas{height:49px}
+ .wildArt{border:0}
+ .wildPanel{gap:8px}
+}
+body.atlas dialog.campaign-dialog.wildView[open],body.atlas dialog.campaign-dialog.wildView .dialog-body{height:fit-content!important;min-height:0!important}
+body.atlas .wildView .wildCities button canvas.engraving{width:100%;height:55px;object-fit:contain;margin:auto}
+@media(min-width:740px) and (max-height:790px){
+ body.atlas dialog.wildView{width:min(1060px,96vw)}
+ body.atlas dialog.wildView .dialog-body{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(285px,1fr);align-items:center}
+ .wildArt{border:0}
+}
+@media(max-height:540px) and (min-width:600px){
+ body.atlas .wildView .wildCities button canvas.engraving{height:36px}
+ .wildPanel{padding:7px;gap:6px}
+ .wildTop strong{font-size:23px}
+ body.atlas .wildView .wildNews{padding:5px;font-size:15px}
+}
+</style><style>#atlasNearby{display:none}
+@media(min-height:541px){
+body.atlas.smart-on:not(.headline-only) #theater #wire[data-state=explore] #guideLine:not([hidden]):has(#atlasNearby:not([hidden])) #guidePin,body.atlas #theater #wire[data-state=explore] #guideLine:has(#atlasNearby:not([hidden])) #guideCurrent b{display:none!important}
+body.atlas #theater #wire[data-state=explore] #guideLine:has(#atlasNearby:not([hidden])) #guideCurrent{flex:0 0 auto;padding:0 5px 0 1px}
+body.atlas #theater #wire[data-state=explore] #guideLine:has(#atlasNearby:not([hidden])) #guideCurrent small{display:flex;letter-spacing:.02em;gap:3px}
+body.atlas #theater #wire[data-state=explore] #atlasNearby:not([hidden]){display:flex;flex:1;min-width:0;gap:3px}
+body.atlas #theater #wire #guideLine #atlasNearby button{flex:1 1 0;min-width:0;gap:3px;background:linear-gradient(#1c3c44,#0e232d);border:1px solid #e3c38370;border-radius:6px;padding:0 4px;overflow:hidden;font:700 15px/1 Cormorant,Georgia,serif;color:#ffeaca}
+body.atlas #theater #wire #guideLine #atlasNearby button:active{background:#92542e}
+body.atlas #theater #wire #guideLine #atlasNearby canvas.engraving{display:block;width:32px;height:32px;object-fit:contain;flex:none}
+#atlasNearby span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+@media(min-height:541px){
+body.smart-on.atlas #theater #wire #eventTrail #storyChain:not([hidden]){flex-basis:calc(100% - 94px);min-width:0}
+body.smart-on.atlas #theater #wire #eventTrail #storyChain .chain-play{flex-basis:42px}
+body.smart-on.atlas #theater #wire #eventTrail #storyMore:not([hidden]){flex-basis:36px}
+
+
+
+
+
+
+body.smart-on.atlas #theater #wire #eventTrail #storyChain button[data-record] i{margin-left:1px}
+@media(prefers-reduced-motion:no-preference){
+
+@keyframes unroll{from{opacity:.2;transform:translateX(12px)}to{opacity:1;transform:none}}
+}
+}
+</style><style>#theater #zoomRail #lightSwitch{color:#ffe299;background:linear-gradient(#1c4255,#0a2330);display:grid;place-items:center;padding:0}#lightSwitch[aria-pressed=true] .moon,#lightSwitch[aria-pressed=false] .sun{display:none}body.atlas #theater #zoomRail #lightSwitch[aria-pressed=true]{color:#fff3ba;background:linear-gradient(#51477c,#212345)}body.atlas #theater #zoomRail #lightSwitch svg{height:25px;width:25px}body.atlas.scene-open #theater #zoomRail #lightSwitch,body.atlas.editing #theater #zoomRail #lightSwitch{display:none}@media(max-height:540px),(max-width:319px){body.atlas #theater #zoomRail #lightSwitch{display:none}}@media(max-width:366px)and (min-height:541px){body.atlas.smart-on #theater #zoomRail button:not(#atlasEvents){width:clamp(36px,11.4vw,40px)}body.atlas.smart-on #theater #zoomRail #atlasEvents{width:47px}}@media(min-width:660px)and (max-width:810px){body.atlas.smart-on #theater #zoomRail button:not(#atlasEvents){width:37px}body.atlas.smart-on #theater #zoomRail #atlasEvents{width:47px}}@media(min-width:660px)and (min-height:541px){body.smart-on.atlas #theater #wire#wire{max-width:calc(100% - 272px - var(--safeL) - var(--safeR))}}@media(min-width:660px)and (max-width:810px)and (min-height:541px){body.smart-on.atlas #theater #wire#wire{max-width:calc(100% - 235px - var(--safeL) - var(--safeR))}}@media(max-width:333px)and (min-height:541px){body.smart-on.atlas #theater #minimap#minimap{width:85px;height:53px}}
+</style><style>body.atlas .gazetteer .folio-status .travelArea{min-width:0;flex:1;width:0;height:38px;padding:2px 4px;border:1px solid #bda775;border-radius:7px;background:linear-gradient(45deg,transparent 50%,#ffda8b 50%) right 12px center/5px 5px no-repeat,linear-gradient(135deg,#ffda8b 50%,transparent 50%) right 7px center/5px 5px no-repeat,#12353d;appearance:none;padding-right:18px;color:#fff2cb;font:600 12px DM,sans-serif}body.atlas .gazetteer .folio-status [hidden]{display:none!important}@media(min-width:540px) and (max-height:490px){
+body.atlas .gazetteer .folio-tools{grid-template-columns:minmax(0,1fr) minmax(283px,44%);gap:5px 8px}
+body.atlas .gazetteer .folio-status{grid-area:1/2}
+body.atlas .gazetteer .folio-tabs{grid-column:1/-1;display:flex;overflow:auto}
+body.atlas .gazetteer .folio-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+body.atlas .gazetteer .folio-card .folio-visit:has(.folio-art){display:grid;grid-template-columns:34% minmax(0,1fr);grid-auto-rows:auto;align-content:center;padding:0;min-height:89px}
+body.atlas .gazetteer .folio-card .folio-visit .folio-art{grid-column:1;grid-row:1/5;aspect-ratio:auto;min-height:84px;border:0;border-right:1px solid #ddbe89}
+body.atlas .gazetteer .folio-visit:has(.folio-art)>:not(.folio-art){grid-column:2}
+body.atlas .gazetteer .folio-card .folio-art canvas{object-fit:cover}
+body.atlas .gazetteer .folio-visit strong{font-size:19px;margin:2px 0}
+body.atlas .gazetteer .folio-visit small{font-size:12px;margin-top:6px}
+body.atlas .gazetteer .folio-visit .folio-line{font-size:11px;margin-bottom:6px}
+}
+</style><style>@media(min-height:541px){body.smart-on.atlas #theater #wire #eventTrail #storyChain button[data-record]{container-type:inline-size;background:linear-gradient(#1d3a45,#0b202e);align-items:center;gap:0;padding:0!important}body.smart-on.atlas #theater #wire #eventTrail #storyChain button[data-record].chain-head{background:linear-gradient(#28605a,#103334)}body.smart-on.atlas #theater #wire #eventTrail #storyChain button[data-record]:after,body.smart-on.atlas #theater #wire #eventTrail #storyChain button[data-record].chain-head:after{background:none}body.smart-on.atlas #theater #wire #eventTrail #storyChain button[data-record] .arms83{display:flex;align-items:center;justify-content:center;height:21px;gap:3px;flex:none;pointer-events:none}body.smart-on.atlas #theater #wire #eventTrail #storyChain button[data-record] .arms83 canvas{width:21px;height:21px;opacity:1;position:static;z-index:auto;animation:none!important}body.smart-on.atlas #theater #wire #eventTrail #storyChain button[data-record] .arms83 i{width:23px!important;height:15px!important;margin:0!important;box-shadow:0 2px 3px #03101c}body.smart-on.atlas #theater #wire #eventTrail #storyChain button[data-record] .arms83 svg{display:block}body.smart-on.atlas #theater #wire #eventTrail #storyChain button[data-record] strong,body.smart-on.atlas #theater #wire #eventTrail #storyChain button[data-record] small,body.smart-on.atlas #theater #wire #eventTrail #storyChain .place83{display:block;max-width:96%;font:700 16px/17px Cormorant,Georgia,serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff1c9;text-align:center}body.smart-on.atlas #theater #wire #eventTrail #storyChain button[data-record] small,body.smart-on.atlas #theater #wire #eventTrail #storyChain .place83{font:700 11px/14px DM,sans-serif;color:inherit}body.smart-on.atlas #theater #wire #eventTrail #storyChain .place83{display:none}@container(max-width:88px){body.smart-on.atlas #theater #wire #eventTrail #storyChain button[data-record] .arms83{gap:1px}body.smart-on.atlas #theater #wire #eventTrail #storyChain button[data-record] .arms83 i{width:17px!important;height:11px!important}body.smart-on.atlas #theater #wire #eventTrail #storyChain button[data-record] strong{font-size:14px}body.smart-on.atlas #theater #wire #eventTrail #storyChain button[data-record] small{font-size:10px}}@container(min-width:142px){body.smart-on.atlas #theater #wire #eventTrail #storyChain button[data-record] .arms83{position:absolute;left:3%;top:3px;flex-direction:column;height:49px;gap:0}body.smart-on.atlas #theater #wire #eventTrail #storyChain button[data-record] .arms83 canvas{height:19px}body.smart-on.atlas #theater #wire #eventTrail #storyChain button[data-record] :is(strong,small,.place83){display:block;width:calc(94% - 33px);text-align:left;margin-left:31px}body.smart-on.atlas #theater #wire #eventTrail #storyChain button[data-record] .place83{color:#f7ebd4;font-weight:500}body.smart-on.atlas #theater #wire #eventTrail #storyChain button[data-record] strong{font-size:17px;line-height:19px}}@media(prefers-reduced-motion:no-preference){body:has(#showMotion:checked) #wire[data-state=live] #storyChain .chain-head .arms83 i:first-child{animation:meet83 .48s ease-out}body:has(#showMotion:checked) #wire[data-state=live] #storyChain .chain-head .arms83 i:last-child{animation:meet83 .48s ease-out reverse both;animation-name:join83}@keyframes meet83{from{opacity:.4;transform:translateX(-9px)}}@keyframes join83{to{opacity:.4;transform:translateX(9px)}}}}body.smart-on.atlas #theater #wire #eventTrail #recentItems button.dateline{container-type:inline-size}body.smart-on.atlas #theater #wire #eventTrail #recentItems button.dateline .short83{display:none!important}@media(min-height:541px){@container(max-width:117px){body.smart-on.atlas #theater #wire #eventTrail #recentItems button.dateline .pair83{display:none!important}body.smart-on.atlas #theater #wire #eventTrail #recentItems button.dateline .short83{display:block!important}}}@media(min-height:651px) and (max-width:420px){body.atlas.smart-on #theater #wire #readDispatch #dispatchText{-webkit-line-clamp:3!important;line-height:1.05;font-size:16px}body.atlas.smart-on #theater #wire #readDispatch .bulletin{gap:2px}}</style><style>body.atlas #closeup .outskirts{position:absolute;left:80px;top:6px;z-index:3;display:flex;align-items:center;justify-content:center;border:1px solid #e9bf78;border-radius:8px;padding:3px 6px;font:700 12px/1.1 DM,sans-serif;color:#fff3c5;background:linear-gradient(#205056,#0b252c);min-height:36px;box-shadow:0 2px 5px #0004}
+body.atlas #closeup .outskirts[aria-pressed=true]{background:linear-gradient(#ffe4a5,#d8a351);color:#11282e}
+body.atlas #closeup .town-tour[aria-pressed=true]{max-width:68px;padding:2px;font-size:11px}
+.folio-art.is-icon.rural-card canvas{object-position:center 44%}
+@media(max-width:420px) and (min-height:501px){
+body.atlas .gazetteer .folio-tabs:has(button:nth-child(9)) button:nth-child(n){grid-column:span 4;font-size:12px}
+}
+@media(max-width:395px){
+body.atlas #closeup .outskirts{left:72px;max-width:calc(100% - 210px);font-size:11px;padding:2px 4px}
+body.atlas #closeup .town-tour[aria-pressed=true]{max-width:61px}
+body.atlas dialog.vista .vista-row:has(button:nth-child(4)) button:nth-child(n){min-width:0;padding:3px;font-size:11px;white-space:normal;text-wrap:balance}
+}
+body.atlas .gazetteer .folio-art.is-icon.rural-card{aspect-ratio:1.23}
+body.atlas .gazetteer .folio-art.rural-card canvas{object-position:center 36%}
+@media(max-height:500px){body.atlas .gazetteer .folio-art.is-icon.rural-card{aspect-ratio:auto}}
+</style><style>#visits87{display:none}
+body.atlas #streetVisit canvas{object-position:50% 50%}
+@media(min-height:541px){
+body.smart-on.atlas:not(.headline-only) #theater #wire[data-state=moving]:has(#nextDispatch[hidden]) #streetVisit:not([hidden]){display:block;grid-area:1/1;position:relative;z-index:1;align-self:center;justify-self:start;width:var(--picture);height:62px;margin-left:7px;padding:0;min-height:0;min-width:0;overflow:hidden;background:#153641;border:1px solid #eeba67;border-radius:8px;box-shadow:0 2px 6px #0016}
+body.smart-on.atlas:not(.headline-only) #theater #wire[data-state=moving]:has(#nextDispatch[hidden]):has(#streetVisit:not([hidden])) #readDispatch[data-notice]::before,body.smart-on.atlas:not(.headline-only) #theater #wire[data-state=moving]:has(#nextDispatch[hidden]):has(#streetVisit:not([hidden])) #readDispatch[data-notice]::after{left:calc(var(--picture) + 16px)}
+}
+@media(min-height:541px)and (min-width:310px){
+body.atlas.smart-on:not(.headline-only) #theater #wire[data-state=explore]:has(#atlasNearby:not([hidden])) #visits87:not([hidden]){display:flex;grid-area:1/1;margin:5px 4px 5px 56px;gap:4px;position:relative;z-index:2;min-width:0}
+body.atlas.smart-on:not(.headline-only) #theater #wire[data-state=explore]:has(#atlasNearby:not([hidden])):has(#visits87:not([hidden])) #readDispatch{justify-self:start;width:55px;min-width:0;padding:0}
+body.atlas.smart-on:not(.headline-only) #theater #wire[data-state=explore]:has(#atlasNearby:not([hidden])):has(#visits87:not([hidden])) #readDispatch[data-notice]:before{inset:12px 0 auto;content:"↶";color:#ffe5a5;font:26px/1 sans-serif;text-align:center}
+body.atlas.smart-on:not(.headline-only) #theater #wire[data-state=explore]:has(#atlasNearby:not([hidden])):has(#visits87:not([hidden])) #readDispatch[data-notice]:after{inset:43px 0 auto;justify-content:center;font:700 11px/1.25 DM,sans-serif;content:"Follow"}
+body.atlas #theater #wire #visits87 button{display:block;position:relative;flex:1;min-width:0;min-height:0;padding:0;overflow:hidden;border:1px solid #d2b479;border-radius:8px;background:#0e2533;box-shadow:0 1px 4px #031920}
+body.atlas #visits87 button:active{filter:brightness(1.3)}
+body.atlas #visits87 canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 56%}
+body.atlas #visits87 span{position:absolute;inset:auto 0 0;display:block;overflow:hidden;text-overflow:ellipsis;padding:10px 2px 3px;font:700 clamp(11px,1.6vw,13px)/1.2 DM,sans-serif;white-space:nowrap;background:linear-gradient(transparent,#081d2aec 45%);color:#fff3cf;text-shadow:0 1px 2px black}
+body.atlas #theater #wire[data-state=explore]:has(#visits87:not([hidden])) #guideLine #atlasNearby button:first-child{border-color:#ffcf79;color:#ffdf98;background:linear-gradient(#57432e,#352b26)}
+}
+#nearPoint87{display:none}
+@media(min-height:541px)and (min-width:310px){
+body.atlas.smart-on:not(.headline-only,.clean,.scene-open,.no-wire,.editing) #theater:has(#wire[data-state=explore] #visits87:not([hidden])):has(#guideLine:not([hidden]) #atlasNearby:not([hidden])) #nearPoint87:not([hidden]){display:block;position:absolute;top:0;left:0;pointer-events:none;z-index:1;filter:drop-shadow(0 1px 1px #071d29)}
+#nearPoint87:before,#nearPoint87:after{content:"";position:absolute;inset:0;box-sizing:border-box;border:2px solid #ffe59e;border-radius:33%;clip-path:polygon(0 0,30% 0,30% 100%,0 100%,0 0,70% 0,100% 0,100% 100%,70% 100%,70% 0)}
+#nearPoint87:after{border:1px solid #092030;inset:-1px}
+body.atlas #theater #visits87 span{white-space:normal;line-height:1.08;overflow-wrap:anywhere;max-height:36px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+body.atlas #theater #visits87 button:first-child{border-color:#ffcf79}
+}
+@media(min-height:541px) and (min-width:520px){
+body.atlas #theater #wire #visits87 button:not(:first-child){display:flex;align-items:center;background:linear-gradient(115deg,#1c4348,#0d242e)}
+body.atlas #theater #visits87 button:not(:first-child) canvas{position:static;width:47%;height:100%;flex:none;object-position:50% 54%;border-right:1px solid #ffeab655}
+body.atlas #theater #visits87 button:not(:first-child) span{position:static;background:none;padding:0 3px;flex:1;font:700 14px/1.04 Cormorant,Georgia,serif;max-height:47px;-webkit-line-clamp:3}
+}
+@media(max-width:519px) {
+body.atlas #theater #wire #visits87 button[data-long]{flex:1.32}
+body.atlas #theater #wire #visits87 button[data-long] span{letter-spacing:-.04em;font-size:11px}
+}
+body.atlas #theater #wire #visits87 span{text-wrap:balance}
+</style><style>#storyChain .view88{display:none}
+@media(min-height:541px){
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record]:has(.view88){position:relative;isolation:isolate;overflow:hidden}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record]:has(.view88) .view88{display:block!important;position:absolute!important;inset:0!important;z-index:-1!important;width:100%!important;height:84%!important;max-width:none!important;max-height:none!important;opacity:1!important;object-fit:cover;object-position:50% 52%;pointer-events:none;mask-image:linear-gradient(#000 0 39%,transparent 79%)}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record]:has(.view88) .arms83{height:23px!important;width:100%;justify-content:space-between!important;padding:0 3px}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record]:has(.view88) .arms83 i{box-shadow:0 0 0 1px #101420,0 1px 4px #051426!important}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record]:has(.view88) .arms83 canvas{background:#0d2432d9;border-radius:50%;border:1px solid #ffda89}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record]:has(.view88) :is(strong,small,.place83){text-shadow:0 1px 2px #051724,0 0 3px #051724}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record]:has(.view88).chain-head{box-shadow:inset 0 -3px #ffc85d}
+@container(min-width:142px){
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record]:has(.view88) .view88{width:34%!important;height:100%!important;mask-image:linear-gradient(to right,#000 0 82%,transparent)}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record]:has(.view88) .arms83{height:49px!important;flex-direction:column!important;gap:0!important;width:26px!important;left:30%!important;justify-content:center!important;padding:0}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record]:has(.view88) :is(strong,small,.place83){align-self:flex-end!important;margin:0 2px 0 0!important;width:calc(70% - 31px)!important}
+}
+}
+</style><style>@media(min-height:600px){body.atlas #theater #closeup[data-mode=city] .town-land:is(div,.magnified){height:auto!important;min-height:0;aspect-ratio:auto!important;display:block;background:#0c2630}body.atlas #theater #closeup[data-mode=city] .town-land .city89{display:flex;align-items:center;min-height:47px;padding:3px 52px 3px 9px;gap:6px;background:linear-gradient(120deg,#21464a,#0a1f29);border-bottom:1px solid #d4a65b}body.atlas #theater #closeup[data-mode=city] .town-land .city89 .town-caption{position:static;max-width:none;min-width:0;flex:1;background:none;padding:0;border:0}body.atlas #theater #closeup[data-mode=city] .town-land .city89 .town-caption strong{font-size:20px;line-height:1.05}body.atlas #theater #closeup[data-mode=city] .town-land .city89 .town-caption small{display:block;white-space:nowrap;font-weight:500;color:#a4e3d4}body.atlas #theater #closeup[data-mode=city] .town-land .city89 .town-tour{position:static;flex:0 0 auto;width:auto;min-width:60px;min-height:36px;background:#13333c;border:1px solid #698a82;padding:3px 6px}body.atlas #theater #closeup[data-mode=city] .town-land .crop89{position:relative;overflow:hidden;aspect-ratio:3;background:#102b34}body.atlas #theater #closeup[data-mode=city] .town-land.magnified .crop89{aspect-ratio:auto;height:clamp(212px,calc(56vh - 185px),292px)}body.atlas #theater #closeup[data-mode=city] .town-land .crop89 canvas.inset89{width:auto;height:calc(100% - 6px);border-radius:50%;inset:3px auto auto 50%;transform:translateX(-50%);pointer-events:none;border:2px solid #ffe4a4;box-shadow:0 0 0 2px #10202a,0 2px 10px #071620aa}body.atlas #theater #closeup[data-mode=city] .town-land .crop89 canvas.inset89[hidden]{display:none}body.atlas #theater #closeup[data-mode=city] .town-land .crop89:has(.inset89:not([hidden])) .town-pan{opacity:.55}@media(min-width:660px) and (max-width:1010px){body.atlas #theater #closeup[data-mode=city]:has(.crop89){width:clamp(352px,53vw,530px)!important}}@media(max-width:372px){body.atlas #theater #closeup[data-mode=city] .town-land.magnified .crop89{height:clamp(149px,calc(58vh - 245px),258px)}}body.atlas #theater #closeup[data-mode=city] .town-land .links89{display:flex;align-items:stretch;gap:1px;background:#587573;border-block:1px solid #b79868}body.atlas #theater #closeup[data-mode=city] .town-land .links89 :is(.town-ribbon,.town-ribbon.monument-open,.town-lens,.outskirts){position:static;display:flex;justify-content:center;align-items:center;gap:6px;flex:1 1 auto;max-width:none!important;min-height:40px;border:0;border-radius:0;box-shadow:none;text-align:center;font:700 12px/1.15 DM,sans-serif;color:#ffe1a5;background:linear-gradient(#1d4047,#112d38);padding:3px 6px;overflow-wrap:anywhere}body.atlas #theater #closeup[data-mode=city] .town-land .links89 .town-lens{flex:0 0 48px;font-size:0!important;gap:0!important;min-width:0}body.atlas #theater #closeup[data-mode=city] .town-land .links89 .town-lens:before{content:"";display:block;width:20px;height:16px;background:linear-gradient(#ffe2a8 0 0) left top,linear-gradient(#ffe2a8 0 0) right top,linear-gradient(#ffe2a8 0 0) left bottom,linear-gradient(#ffe2a8 0 0) right bottom;background-size:7px 6px;background-repeat:no-repeat;mask:linear-gradient(black 0 0) left/2px 100%,linear-gradient(black 0 0) right/2px 100%,linear-gradient(black 0 0) top/100% 2px,linear-gradient(black 0 0) bottom/100% 2px;mask-repeat:no-repeat}body.atlas #theater #closeup[data-mode=city] .town-land .links89 .tile89{position:relative;display:flex;flex:1 1 auto;min-width:0}body.atlas #theater #closeup[data-mode=city] .town-land .links89 .tile89 button:is(.monument-open,.outskirts){flex:1 1 auto;min-width:0!important;padding:3px 4px 3px 47px;min-height:45px}body.atlas #theater #closeup[data-mode=city] .town-land .links89 .tile89 .monument-open:before{display:none}body.atlas #theater #closeup[data-mode=city] .town-land .links89 .tile89 i{position:absolute;z-index:4;left:4px;top:50%;transform:translateY(-50%);width:38px;aspect-ratio:1;border-radius:50%;border:1px solid #ebc67f;overflow:hidden;pointer-events:none}body.atlas #theater #closeup[data-mode=city] .town-land .links89 .outskirts{color:#9be9d6}body.atlas #theater #closeup[data-mode=city] .town-land .links89 .tile89:has(.outskirts) i{border-color:#7cddbf}body.atlas #theater #closeup[data-mode=city] .town-land .links89 .tile89:has([aria-pressed=true]) button{background:linear-gradient(#ffeba9,#d9a55f);color:#122833}@media(max-width:372px){body.atlas #theater #closeup[data-mode=city] .town-land .links89 .tile89 button:is(.monument-open,.outskirts){padding-left:39px;font-size:11.5px}body.atlas #theater #closeup[data-mode=city] .town-land .links89 .tile89 i{width:32px}body.atlas #theater #closeup[data-mode=city] .town-land .links89 .town-lens{flex-basis:42px;min-width:42px}}body.atlas #theater #closeup[data-mode=city] .town-land .links89 [aria-pressed=true],body.atlas #theater #closeup[data-mode=city] .town-land .city89 [aria-pressed=true]{background:linear-gradient(#ffeba9,#d9a55f);color:#122833}body.atlas #theater #closeup[data-mode=city] .town-land .links89 button:active{filter:brightness(1.3)}}body.atlas #theater #closeup[data-mode=city] .town-moment:has(.print89){position:relative;flex-basis:min(168px,49vw);padding:4px 4px 4px 60px;gap:3px;min-height:56px}body.atlas #theater #closeup[data-mode=city] .town-moment b{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.05}.print89{position:absolute;left:5px;top:50%;transform:translateY(-50%);width:50px;height:44px;border:1px solid #b18d53;border-radius:6px;background:#15353b;overflow:hidden;pointer-events:none}body.atlas .print89 canvas.report-print{display:block;width:100%;height:100%;position:static;object-fit:cover;object-position:50% 50%;border:0}.atlas .gazetteer .gz-log button:has(.print89){position:relative;padding:10px;gap:4px 10px;grid-template-columns:clamp(77px,23vw,153px) 1fr;align-items:center}.atlas .gazetteer .gz-log .print89{position:static;grid-row:1/3;width:100%;height:100%;min-height:68px;transform:none}.atlas .gazetteer .gz-log .print89 canvas{position:absolute;inset:0}.atlas .gazetteer .gz-log .print89{position:relative;left:0;top:0}.atlas .gazetteer .gz-log button time{align-self:end}.atlas .gazetteer .gz-log button span{align-self:start}@media(min-width:680px){body.atlas dialog.gazetteer .dialog-body:has(.gz-log){display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);grid-template-rows:auto auto auto auto;align-content:start;gap:10px 16px}body.atlas dialog.gazetteer .gz-turn{grid-column:1/-1}body.atlas dialog.gazetteer .gz-log{grid-column:2;grid-row:2/5;min-height:0;max-height:clamp(250px,55dvh,440px);overflow-y:auto;scrollbar-width:thin}body.atlas dialog.gazetteer .gz-log button:has(.print89){grid-template-columns:30% 1fr;font-size:14px;padding:7px}body.atlas dialog.gazetteer .gz-log h4{margin-top:0}}@media(max-width:335px){body.atlas #theater #closeup[data-mode=city] .town-land .links89 .tile89 button:is(.monument-open,.outskirts){font-size:11px;padding-right:2px;padding-left:36px}body.atlas #theater #closeup[data-mode=city] .town-moment small{font-size:9px;letter-spacing:0}}</style><style>#seaNote .dispatch91{display:flex;position:absolute;inset:0;z-index:2;border-radius:10px;overflow:hidden;border:1.5px solid var(--ink91);box-shadow:inset 0 0 0 2px #122631;background:linear-gradient(152deg,#254651,#071c29 78%);pointer-events:none;font:700 11px/1 DM,sans-serif;color:#fff4d6;text-shadow:0 1px 2px #050d13;text-align:center;flex-flow:column;align-items:stretch}
+#seaNote .dispatch91 .art91{display:block;position:relative;flex:1;overflow:hidden;min-width:0;min-height:0;border-bottom:1px solid #ddb56e8a}
+#seaNote .dispatch91 .art91 canvas{display:block;width:100%!important;height:100%!important;position:absolute;inset:0;object-fit:cover;border:0;border-radius:0;max-width:none;max-height:none;opacity:1}
+#seaNote .dispatch91 .words91{display:flex;flex-direction:column;justify-content:center;padding:1px 3px 2px;min-width:0}
+#seaNote .dispatch91 :is(b,strong,em,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0;color:var(--ink91);font:700 10.5px/1.08 DM,sans-serif;letter-spacing:0}
+#seaNote .dispatch91 strong{font:700 16px/1.03 Cormorant,Georgia,serif;color:#fff6df}
+#seaNote .dispatch91 b{text-transform:uppercase;order:-1}
+#seaNote .dispatch91 small,.jump91{position:absolute;top:0;background:#071c2be8}
+#seaNote .dispatch91 small{left:0;padding:3px 5px;border-radius:0 0 6px 0}
+#seaNote .dispatch91 .jump91{right:0;display:grid;place-items:center;height:19px;width:19px;border-radius:0 0 0 8px;color:var(--ink91);font:700 19px/16px DM}
+#seaNote .dispatch91.tiny91 strong{font-size:14px}
+#seaNote .dispatch91.tiny91 b{font-size:10px}
+#seaNote .dispatch91.wide91{flex-direction:row;text-align:left}
+#seaNote .dispatch91.wide91 .art91{flex:0 0 42%;border:0;border-right:1px solid #ccb27a}
+#seaNote .dispatch91.wide91 .words91{padding:0 4px 0 6px;gap:2px;flex:1}
+#seaNote .dispatch91.wide91 small{position:static;padding:0;background:none;font-size:10px}
+#seaNote .dispatch91.wide91 strong{font-size:clamp(15px,2.3vw,20px)}
+#seaNote .dispatch91.wide91 b{order:0;color:#ffe49c}
+#seaNote .dispatch91.wide91 em{font-weight:500;color:#eee8db;text-transform:none}
+#seaNote .dispatch91.wide91 .jump91{left:0;right:auto;border-radius:0 0 8px 0}
+body #wire #guideLine #frontQuick{position:relative;gap:4px;padding:0 5px 2px;min-width:88px;background:linear-gradient(#1c4146,#0a202d);border-color:#a39069}
+body #wire #frontQuick:after,body #wire #frontQuick:before{display:none}
+body #wire #guideLine #frontQuick.gained91:before,body #wire #guideLine #frontQuick.gained91:after{content:"";display:block;position:absolute;inset:auto 0 0 0;height:3px;background:#77e5d2;width:100%;opacity:1;transform:none}
+body #wire #guideLine #frontQuick.gained91:after{background:#ffce81;width:var(--ratio91);transition:width .36s ease-out}
+#frontQuick .read91{display:flex;align-items:center;gap:4px;font:700 12px/1.1 DM,sans-serif}
+#frontQuick .read91 small{color:#fff0d2;font:600 11px/1 DM,sans-serif}
+#frontQuick .read91 b:first-child{color:#ffd184}
+#frontQuick .read91 b:last-child{color:#8af1d9}
+#closeup .war-book>div:last-child{display:grid;grid-template-columns:42px 60px minmax(0,1fr) 42px;gap:6px}
+#closeup .war-book>div:last-child input{width:100%;min-width:0;margin:0}
+#closeup .war-book .run91{width:100%;background:#87ddcc;color:#10262c;font:700 12px DM,sans-serif;padding:0 3px}
+#closeup .war-book .run91[aria-pressed=true]{background:#ffda93}
+@media(prefers-reduced-motion:reduce){body #wire #guideLine #frontQuick.gained91:after{transition:none}}
+body #wire #guideLine #frontQuick.gained91{padding:0 4px 3px!important;gap:4px!important}
+body #wire #guideLine #frontQuick.gained91:before,body #wire #guideLine #frontQuick.gained91:after{display:block!important;height:4px!important;bottom:0!important}
+#frontQuick .read91 small{font-size:10px}
+body #wire #frontQuick .read91{gap:3px;white-space:nowrap}
+#seaNote .jump91 svg{display:block;width:16px;height:16px;flex-shrink:0}
+#seaNote .dispatch91.wide91 .words91 em{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere;line-height:1.17;font-size:11px;text-wrap:balance}
+body:has(#showMotion:not(:checked)) #wire #guideLine #frontQuick.gained91:after{transition:none}
+</style><style>.wildStrip{position:relative;display:flex;gap:5px;max-width:100%;min-width:0;overflow:auto;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:#ccad6c #112a31;padding:1px 0 3px}
+.wildView .wildStrip button{min-height:42px;flex:0 0 62px;border-radius:6px;padding:0;background:linear-gradient(165deg,#618990,#314e54 60%,#71633d);border:1px solid #739393}
+.wildView .wildStrip button[aria-pressed=true]{border-color:#ffe598;box-shadow:inset 0 0 0 1.5px #ffd576;background:linear-gradient(150deg,#c6decb,#84b2ae 55%,#a68446)}
+.wildStrip canvas{display:block;width:60px;height:40px;pointer-events:none}
+.wildView .wildPanel{min-width:0}
+.wildLink::after{content:attr(data-count);color:#ffe198;font-size:11px}
+@media(max-height:480px){.wildStrip{display:none}}
+@media(max-width:580px){.wildView .wildStrip.few92 button{flex:1 1 56px;max-width:72px;min-width:42px;min-height:43px}.wildStrip.few92 canvas{width:100%;height:auto}}
+</style><style>body.atlas #theater #wire[data-state=moving] #readDispatch[data-notice]>.bulletin{visibility:visible!important;min-width:0}
+body.atlas #theater #wire[data-state=moving] #readDispatch[data-notice]::before{display:none!important}
+body.atlas #theater #wire[data-state=moving] #readDispatch[data-notice]::after{content:""!important;display:block!important;inset:auto 6px 1px 6px!important;height:2px;pointer-events:none;background:linear-gradient(90deg,#5e988d00,#f6dc88,#6cf3df,#5e988d00);background-size:55% 100%;background-repeat:no-repeat;background-position:50% 0}
+@keyframes moving93{from{background-position:-120% 0}to{background-position:220% 0}}
+@media(prefers-reduced-motion:no-preference){body.atlas:has(#showMotion:checked) #theater #wire[data-state=moving] #readDispatch[data-notice]::after{animation:moving93 1.65s linear infinite}}
+body.atlas #theater #wire[data-state=moving] #dispatchTime{color:#9ef1d8}
+.story93{max-width:100%;min-width:0;margin-bottom:10px;background:#09232c;border:1px solid #967c50;border-radius:10px;overflow:hidden;box-shadow:0 3px 9px #0004}
+.story93 .top93{display:flex;align-items:center;gap:4px;padding:4px 5px 4px 10px;color:#ffe9bd;background:linear-gradient(110deg,#1d4045,#102833)}
+.story93 .top93 strong{font:700 19px/1 Cormorant,Georgia,serif;flex:1}
+.story93 .top93 small{font:700 11px DM,sans-serif;text-align:center;min-width:39px}
+.story93 button,.history-list button.link93{margin:0;min-height:0;min-width:0;box-shadow:none;text-transform:none;letter-spacing:0}
+.story93 .top93 button{color:#ffdea4;width:38px;height:38px;padding:0;border-radius:6px;font:600 24px/1 Georgia;background:#10252ec9;border:1px solid #76938c69}
+.story93 .top93 .find93{width:auto;padding:0 7px;font:700 12px DM,sans-serif;color:#a8ead6}
+.story93 .play93{display:block;padding:0;width:100%;border:0;border-radius:0;background:linear-gradient(135deg,#153740,#10242f);text-align:left;color:#fff3d3;touch-action:pan-y}
+.story93 .image93{display:block;position:relative;overflow:hidden}
+.story93 .picture93{display:block;width:100%;height:auto;max-height:145px;object-fit:cover}
+.story93 .badge93{position:absolute;bottom:5px;right:7px;border:1px solid #d0ae75;border-radius:5px;padding:4px 7px;background:#10232eeb;color:#ffe7aa;font:700 12px DM,sans-serif}
+.story93 .words93{display:block;padding:8px 10px 10px}
+.story93 .title93{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font:700 18px/1.06 Cormorant,Georgia,serif}
+.story93 .when93{display:block;font:700 11px/1.3 DM,sans-serif;color:#9ee7d3;margin-bottom:4px}
+.story93 .tabs93{display:flex;overflow:auto;gap:3px;padding:3px;background:#061a23}
+.story93 .tab93{flex:1 0 auto;font:600 11px DM,sans-serif;padding:0 6px;min-height:37px;border:0;border-radius:5px;color:#cde6df;background:#133039}
+.story93 .tab93[aria-pressed=true]{color:#172535;background:#edcb8d}
+.story93 .plain93 .image93{float:right;margin:12px 8px}
+.story93 .plain93 .badge93{position:static;display:block}
+.history-list li:has(.link93){display:block;padding:0}
+.history-list button.link93{display:grid;grid-template-columns:1fr auto;gap:4px;padding:9px 10px;width:100%;border:0;background:#16343e;text-align:left;color:#fff1d4;white-space:normal}
+.link93 span,.link93 time{grid-column:1}
+.link93 time{font:600 12px DM,sans-serif;color:#a3e2cf}
+.link93 span{font:600 16px/1.15 Cormorant,Georgia,serif}
+.link93:after{content:'▶';color:#f4cf86;align-self:center;grid-area:1/2/3/3;padding:5px}
+.story93[hidden],.story93 .tabs93[hidden]{display:none!important}
+@media(max-height:490px){.story93 .picture93{height:78px}.story93 .top93 strong{font-size:16px}}
+.history-list .link93:after{content:'›';font-size:22px}
+.history-list button.link93:has(.mini93){grid-template-columns:clamp(66px,20vw,100px) 1fr auto;column-gap:8px}
+.link93:has(.mini93) span,.link93:has(.mini93) time{grid-column:2}
+.link93:has(.mini93):after{grid-column:3;padding:0}
+.link93 .mini93{grid-area:1/1/3/2;align-self:center;position:relative;border:1px solid #99815b;display:block;overflow:hidden;border-radius:5px;aspect-ratio:1.45;background:#19303b}
+.mini93 canvas{display:block;width:100%;height:100%}
+.history-list .link93 .mini93:after{position:absolute;bottom:2px;left:2px;content:'▷';font:700 14px/16px Georgia;color:#ffefb4;text-align:center;width:17px;background:#071a25e8;border-radius:4px}
+</style><style>#seaNote .dispatch91.folio94 .words91 em.sub94{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;text-wrap:pretty;white-space:normal;font:500 11px/1.15 DM,sans-serif;color:#fff4d5;text-transform:none;margin:2px 0}
+#seaNote .dispatch91.folio94:not(.wide91) .words91 em.sub94{-webkit-line-clamp:2}
+#seaNote .dispatch91.folio94.wide91 .art91{flex-basis:37%}
+#seaNote .dispatch91.pin94 .jump91{width:14px;height:15px;font-size:15px}
+#seaNote .dispatch91.pin94 small{font-size:10px;padding:2px 3px}
+#seaNote .dispatch91.pin94 b{letter-spacing:-.2px;text-transform:none}
+#seaNote .dispatch91.pin94 .words91{padding-inline:1px}
+@media(max-width:410px){
+body.smart-on.atlas #theater #wire #eventTrail #storyChain[data-count="3"] button[data-record]{padding-inline:1px;gap:0}
+body.smart-on.atlas #theater #wire #eventTrail #storyChain[data-count="3"] button[data-record] strong{font-size:13px!important;letter-spacing:-.18px}
+body.smart-on.atlas #theater #wire #eventTrail #storyChain[data-count="3"] button[data-record] small{font-size:10px!important}
+}
+body.smart-on.atlas:not(.headline-only) #theater #wire:is([data-state=moving],[data-state=live]):has(#nextDispatch[hidden]):has(#streetVisit:not([hidden])) #readDispatch{
+ padding-left:calc(var(--picture) + 16px)!important;transition-property:background-color,color,opacity!important
+}
+body.smart-on.atlas:not(.headline-only) #theater #wire:is([data-state=moving],[data-state=live]):has(#nextDispatch[hidden]):has(#streetVisit:not([hidden])) #dispatchFlag{display:none!important}
+body.smart-on.atlas:not(.headline-only) #theater #wire[data-state=moving]:has(#nextDispatch[hidden]):has(#streetVisit:not([hidden])) #readDispatch[data-notice]::after{left:calc(var(--picture) + 16px)!important}
+</style><style>body.atlas dialog.vista .vista-row button .plate95{display:none}
+@media(min-height:510px){
+ body.atlas dialog.vista .vista-row{gap:5px;padding:6px}
+ body.atlas dialog.vista .vista-row button:nth-child(n){display:flex;flex-flow:column;justify-content:flex-start;align-items:stretch;gap:4px;overflow:hidden;padding:0 0 4px;white-space:normal;min-width:0;letter-spacing:0;text-align:center;line-height:1.13;overflow-wrap:anywhere}
+ body.atlas dialog.vista .vista-row button .plate95{display:block;border-bottom:1px solid #f8cb7e85;width:100%;height:clamp(33px,6vh,60px);object-fit:cover}
+ body.atlas dialog.vista .vista-row button[aria-pressed=true]{box-shadow:0 0 0 1px #ffeab5,0 3px 7px #020e19}
+ body.atlas dialog.vista .vista-row button[aria-pressed=false]{background:linear-gradient(#183b4c,#0e2634)}
+}
+@media(min-height:510px) and (max-width:499px){
+ body.atlas dialog.vista .vista-row:has(button:nth-child(4)) button:nth-child(n){padding:0 0 4px;font-size:11px;line-height:1.1}
+ body.atlas dialog.vista .vista-row:has(button:nth-child(4)) button:nth-child(3){flex:1.32}
+}
+@media(min-height:510px){
+ body.atlas dialog.vista .vista-row{align-items:stretch}
+ body.atlas dialog.vista .vista-row button .plate95{flex:none}
+}
+body.atlas dialog.vista .vista-head button.vista-shade,
+body.atlas dialog.vista .vista-row button[aria-pressed=true]{color:#142431!important;text-shadow:none!important}
+</style><style>@media(min-height:541px){
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96{--metal96:#ffe29c;--ink96:#453329;position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(var(--ink96),#0a202b 92%)!important}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96[data-seal=ember]{--metal96:#ffbb94;--ink96:#562733}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96[data-seal=jade]{--metal96:#94f5d9;--ink96:#154f52}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96.chain-head{box-shadow:inset 0 -3px #ffcb62,inset 0 0 0 1px #ffdb82!important}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96 .view88{height:46%!important;mask-image:linear-gradient(#000 0 63%,transparent)!important}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96 .arms83{position:relative;height:24px!important;width:100%!important;justify-content:space-between!important;padding:0 4px!important;gap:0!important;box-sizing:border-box}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96 .arms83 i{width:clamp(13px,21cqw,24px)!important;height:auto!important;aspect-ratio:1.5;box-shadow:0 0 0 1px #101720,0 1px 4px #061929!important}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96 .arms83 svg{width:100%!important;height:100%!important}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96 .arms83 canvas{width:24px!important;height:24px!important;position:absolute!important;left:50%!important;top:50%!important;transform:translate(-50%,-50%)!important;border:0!important;background:none!important}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96 strong{font-size:clamp(13px,16cqw,16px)!important;line-height:16px!important;color:#fff3d6!important}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96 small{font-size:clamp(10px,13cqw,11px)!important;line-height:14px!important;color:var(--metal96)!important}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96 .arms83:after{content:"";position:absolute;left:50%;top:50%;width:21px;height:21px;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
+@media(prefers-reduced-motion:no-preference){
+body:has(#showMotion:checked).atlas.smart-on #theater #wire[data-state=live] #eventTrail #storyChain button.crest96.chain-head .arms83:after{animation:shine96 3.2s ease-in-out infinite}
+}
+@keyframes shine96{0%,72%,100%{box-shadow:none}85%{box-shadow:0 0 6px 1px var(--metal96),inset 0 0 3px #fff2bf}}
+@container(min-width:142px){
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96 .view88{height:100%!important;width:41%!important;mask-image:linear-gradient(to right,#000 0 61%,transparent)!important}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96 .arms83{position:absolute!important;top:1px!important;left:28%!important;height:calc(100% - 4px)!important;width:28px!important;flex-direction:column!important;justify-content:space-between!important;padding:0!important}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96 .arms83 i{width:21px!important;height:14px!important}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96 .arms83 canvas{width:28px!important;height:28px!important}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96 .arms83:after{width:26px;height:26px}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96 :is(strong,small,.place83){width:calc(72% - 35px)!important;align-self:flex-end!important;text-align:left!important;margin:0 3px 0 0!important}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96 small{line-height:15px!important}
+}
+}
+</style><style>body.atlas #theater #zoomRail #atlasEvents[data-away97]{position:relative;overflow:visible}
+body.atlas #theater #zoomRail #atlasEvents[data-away97]::after{content:attr(data-away97);position:absolute;display:grid;place-content:center;inset:-5px -3px auto auto;min-width:19px;height:19px;border-radius:14px;background:#113a40;color:#c5fff1;border:1.5px solid #a4f8df;box-shadow:0 1px 4px #071b25;font:800 11px DM,sans-serif;padding:0 3px;pointer-events:none}
+body.atlas dialog.event-atlas .atlas-pins .atlas-pin.placard97{position:absolute;box-sizing:border-box;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;gap:3px;padding:2px 5px 2px 2px;min-width:0;min-height:0;max-width:none;max-height:none;border:1px solid #a0eee3;background:linear-gradient(#17404b,#091e2d);border-radius:8px;box-shadow:0 0 0 1px #102130,0 3px 6px #071928ab;color:#fff3cd;overflow:visible;line-height:1;transition:background .2s}
+body.atlas dialog.event-atlas .atlas-pin.placard97[aria-pressed=true]{background:linear-gradient(#634129,#311e22);box-shadow:0 0 0 1px #201527,0 0 0 2px #ffe09a,0 4px 9px #091429af;border-color:#ffc266;z-index:3}
+body.atlas dialog.event-atlas .placard97[hidden]{display:none!important}
+body.atlas dialog.event-atlas .placard97>canvas.engraving{position:static;display:block;flex:0 0 auto;width:31px!important;height:31px!important;object-fit:contain;pointer-events:none;filter:drop-shadow(0 2px 1px #061524)}
+body.atlas dialog.event-atlas .placard97>i{display:grid;place-content:center;position:absolute;left:-3px;top:-3px;font:800 10px DM,sans-serif;background:#aff3df;color:#081f2b;border:1px solid #0a1c2c;width:16px;height:16px;border-radius:50%;box-sizing:border-box}
+body.atlas dialog.event-atlas .placard97[aria-pressed=true]>i{background:#ffdb83}
+body.atlas dialog.event-atlas .placard97 .type97{display:block;min-width:0;text-align:left;flex:1;overflow:hidden}
+body.atlas dialog.event-atlas .placard97 .type97>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.atlas dialog.event-atlas .placard97 b{font:700 12px/17px DM,sans-serif;color:#fff7de}
+body.atlas dialog.event-atlas .placard97 .caption97{font:700 10px/14px DM,sans-serif;color:#a2f8de}
+body.atlas dialog.event-atlas .placard97[data-tone=fire] .caption97{color:#ffc19c}
+body.atlas dialog.event-atlas .atlas-pins .placard97.compact97{padding:0;border-radius:50%}
+body.atlas dialog.event-atlas .placard97.compact97 .type97{display:none}
+body.atlas dialog.event-atlas .atlas-pins .atlas-pin.placard97:not(.compact97):not(:has(canvas)){padding-left:19px}
+body.atlas dialog.event-atlas .placard97.compact97:not(:has(canvas)) i{inset:0;width:100%;height:100%;font-size:14px}
+body.atlas dialog.event-atlas .atlas-acts:has(.visit97:not([hidden])){display:grid;grid-template-columns:1.15fr .83fr 1.25fr;gap:5px}
+body.atlas dialog.event-atlas .atlas-acts:has(.atlas-tour[hidden]){grid-template-columns:1fr 1fr}
+body.atlas dialog.event-atlas .atlas-acts button{min-width:0;padding:4px 2px;font-size:12px;line-height:1.12;min-height:40px}
+body.atlas dialog.event-atlas .atlas-acts button.visit97{background:linear-gradient(#a7f3db,#67cdbd);color:#0b2d33;border:1px solid #bbfae0;font-weight:bold}
+body.atlas dialog.event-atlas .atlas-acts button[hidden]{display:none!important}
+@media(max-width:360px){body.atlas dialog.event-atlas .atlas-acts button{font-size:11px}}
+</style><style>@media(min-height:620px){
+body.atlas.smart-on:not(.scene-open) #theater #wire:not(.headline-only):has(#panelSize[aria-expanded=true]):has(#storyChain:not([hidden]) .frame98){
+ grid-template-rows:74px 80px!important;height:auto!important;
+}
+body.atlas.smart-on #theater #wire #eventTrail:has(#storyChain:not([hidden]) .frame98){
+ height:80px!important;max-height:none!important;
+}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain:not([hidden]):has(.frame98),
+body.atlas.smart-on #theater #wire #eventTrail #storyChain:has(.frame98)>button,
+body.atlas.smart-on #theater #wire #eventTrail:has(#storyChain:not([hidden]) .frame98)>button{
+ height:100%!important;max-height:none!important;
+}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98){display:flex!important;flex-direction:column!important;justify-content:flex-end!important;gap:0!important;padding:0 0 3px!important;border-right:1px solid #557276!important;background:linear-gradient(#102531,var(--ink96))!important;overflow:hidden}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98) .view88.frame98{display:block!important;position:absolute!important;inset:0 0 auto 0!important;width:100%!important;height:calc(100% - 32px)!important;mask-image:linear-gradient(black 85%,transparent)!important;object-fit:cover!important;object-position:center 54%!important;opacity:1!important;transform:none!important;z-index:0!important;filter:none!important}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98) .arms83{position:absolute!important;inset:auto auto 18px 4px!important;width:18px!important;height:14px!important;z-index:2;display:block!important;padding:0!important}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98) .arms83 i,body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98) .arms83 canvas,body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98) .arms83:after,body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98) .place83{display:none!important}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98) .arms83 i.speaker98{display:block!important;width:17px!important;height:12px!important;margin:0!important}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98) strong,body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98) small{display:block!important;position:relative!important;align-self:stretch!important;text-align:left!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;width:auto!important;max-width:none!important;min-height:0!important;margin:0 4px!important;z-index:1;letter-spacing:0!important;text-transform:none!important}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98) strong{font:700 12px/16px DM,sans-serif!important;color:#fff8dc!important}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98):has(.speaker98) strong{margin-left:25px!important}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98) small{font:700 11px/14px DM,sans-serif!important;color:var(--metal96)!important}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98).chain-head{box-shadow:inset 0 -3px #ffcf70!important}
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98).chain-head:after{content:'';position:absolute;inset:0;box-shadow:inset 0 0 0 1.5px #f7d387;pointer-events:none;z-index:4}
+@container (max-width:94px){
+ body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98) .arms83{visibility:hidden!important}
+ body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98):has(.speaker98) strong{margin:0 3px!important}
+ body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98) strong,body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98) small{text-align:center!important}
+ body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98) small{font-size:10px!important}
+}
+@container (min-width:125px){
+ body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98) .arms83 canvas{display:block!important;position:absolute!important;left:12px!important;top:-30px!important;width:27px!important;height:27px!important}
+ body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98) strong{font-size:13px!important}
+}
+}
+@media(prefers-reduced-motion:no-preference) and (min-height:620px){
+body:has(#showMotion:checked).smart-on #wire[data-state=live] .frame98{animation:reveal98 .45s ease-out}
+@keyframes reveal98{from{clip-path:inset(0 30% 0 30%);filter:brightness(.7)}to{clip-path:inset(0)}}
+}
+@media(max-width:659px) and (min-height:620px){
+ body.atlas.smart-on:not(.scene-open):not(.clean):not(.no-wire) #theater:has(#wire #panelSize[aria-expanded=true]):has(#storyChain:not([hidden]) .frame98) :is(#minimap,#zoomRail){margin-bottom:22px!important}
+}
+@media(min-height:620px){
+body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98) .town98{display:none!important}
+@container(min-width:119px){
+ body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98) .town98{display:block!important;position:absolute;right:5px;bottom:3px;max-width:42%;color:#fff0c9;font:600 11px/14px DM,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98):has(.town98) small{margin-right:45%!important}
+ body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98) .arms83 canvas{display:none!important}
+}
+}
+@media(max-height:619px){
+ #storyChain .town98{display:none!important}
+}
+@media(min-height:620px){
+ @container(min-width:119px){
+  body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98) .arms83{width:27px!important;height:23px!important;bottom:5px!important;left:4px!important}
+  body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98) .arms83 i{display:block!important;position:absolute!important;width:19px!important;height:13px!important;right:0!important;top:9px!important;margin:0!important;border-radius:2px}
+  body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98) .arms83 i.speaker98{inset:0 auto auto 0!important;z-index:1}
+  body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98):has(.speaker98) strong,body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98):has(.speaker98) small{margin-left:36px!important}
+  body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98):has(.town98) small{margin-right:4px!important;font-size:11px!important}
+  body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98) .town98{max-width:44%;font-size:10px}
+  body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98):has(.town98) small{max-width:calc(100% - 43px)!important}
+  body.atlas.smart-on #theater #wire #eventTrail #storyChain button[data-record].crest96:has(.frame98) .town98{bottom:32px!important;right:2px;background:#10242ee8;padding:2px 5px;border-radius:5px 5px 0 0;max-width:75%}
+ }
+}
+</style><style>body.atlas #theater #focusGlass+.landmark-badge.plaque99:not([hidden]){
+ display:flex;align-items:center;gap:5px;justify-content:flex-start;box-sizing:border-box;
+ border-radius:10px 12px 12px 10px;height:41px;min-height:41px;
+ background:linear-gradient(103deg,#397b78 0%,#123642 34%,#0d2431 78%,#24454b 100%);
+ border:1px solid #f8d483;
+ box-shadow:inset 0 0 0 2px #0c202a,inset 0 0 0 3px #ecce8154,0 0 0 1px #101a29,0 3px 5px #09151baa;
+ padding:2px 15px 2px 3px;color:#ffeac1;text-align:left;overflow:hidden;
+}
+body.atlas #theater #focusGlass+.plaque99 canvas{flex:0 0 37px;width:37px;height:36px;border-radius:7px;background:radial-gradient(ellipse at 50% 65%,#ffdd92,#93c7be 52%,#3d6e77 85%);padding:1px;box-sizing:border-box}
+body.atlas #theater #focusGlass+.plaque99 .legend99{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-overflow:ellipsis;min-width:0;white-space:normal;text-wrap:balance;overflow-wrap:anywhere;font:700 13px/1.1 DM,sans-serif;text-shadow:0 1px 2px #000}
+body.atlas #theater #focusGlass+.plaque99[data-length=mid] .legend99{font-size:12px}
+body.atlas #theater #focusGlass+.plaque99[data-length=long] .legend99{font-size:11px}
+body.atlas #theater #focusGlass+.plaque99:after{content:'›';font:700 19px/1 DM,sans-serif;color:#ffcf72;background:none;border:none;right:3px;top:9px;height:20px;width:12px}
+body.atlas #theater #focusGlass+.plaque99:active{filter:brightness(1.28)}
+body.atlas #theater #wire #storyChain.depart99>*{visibility:hidden!important}
+body.atlas #theater #wire #storyChain.depart99{position:relative}
+body.atlas #theater #wire #storyChain.depart99::before{position:absolute;inset:0;content:'';background:linear-gradient(to right,transparent,#e5c787,transparent) center center / 85% 1px no-repeat}
+body.atlas #theater #wire[data-state=moving] #streetVisit span{background:#133e47;color:#fff0b5}
+@media (prefers-reduced-motion:no-preference){
+ body.atlas:has(#showMotion:checked) #theater #focusGlass+.plaque99:not([hidden]) .legend99{animation:unroll99 .31s ease-out both}
+ @keyframes unroll99{from{opacity:.65;translate:-3px 0}to{opacity:1;translate:0 0}}
+}
+body.atlas.clean #theater #focusGlass+.landmark-badge.plaque99:not([hidden]),body.atlas.scene-open #theater #focusGlass+.landmark-badge.plaque99:not([hidden]),body.atlas #theater #focusGlass[hidden]+.landmark-badge.plaque99:not([hidden]){display:none!important}
+body.atlas #theater #focusGlass+.plaque99:not([hidden]){container-type:inline-size;container-name:site99}
+@container site99 (max-width:127px){
+ body.atlas #theater #focusGlass+.plaque99 canvas{display:none!important}
+ body.atlas #theater #focusGlass+.plaque99 .legend99{flex:1;text-align:center;padding-left:3px}
+}
+</style><style>#seaNote .dispatch91.tiny91 .words91{padding:1px 1px 2px}
+#seaNote .dispatch91.tiny91 strong{letter-spacing:-.12px;line-height:1.1}
+#seaNote .dispatch91.tiny91 b{letter-spacing:0;text-transform:none}
+</style><style>body.smart-on.atlas #theater #wire #guideLine #frontQuick.atlas101:not([hidden]){
+ height:36px!important;min-height:36px!important;align-self:center;gap:3px!important;padding:0 3px 3px!important;
+ overflow:hidden;background:linear-gradient(105deg,#633f28,#142938 46%,#144847);border:1px solid #edc578;border-radius:8px;
+}
+body.atlas #theater #wire #guideLine #frontQuick.atlas101 .side101{display:flex;align-items:center;flex-direction:column;gap:2px;min-width:19px;color:#ffda8c}
+body.atlas #theater #wire #guideLine #frontQuick.atlas101 .side101:nth-child(3){color:#9ff3e4}
+body.atlas #theater #wire #guideLine #frontQuick.atlas101 .side101 b{font:700 12px/12px DM,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.35px}
+body.atlas #theater #wire #guideLine #frontQuick.atlas101 .sector101{position:relative;display:block;height:29px;width:56px;overflow:hidden;border-radius:4px;box-shadow:0 0 0 1px #10212e}
+#frontQuick .sector101 canvas{display:block;width:100%;height:100%}
+#frontQuick .pulse101{position:absolute;width:9px;height:9px;border:1.6px solid;border-radius:50%;box-shadow:0 0 0 1.4px #182332, inset 0 0 0 1px #182332;transform:translate(-50%,-50%)}
+body.atlas #theater #wire #guideLine #frontQuick.atlas101 .key101{display:none}
+body #wire #guideLine #frontQuick.atlas101.gained91:after,body #wire #guideLine #frontQuick.atlas101.gained91:before{height:3px!important}
+@media(min-width:500px) and (min-height:430px){
+ body.atlas #theater #wire #guideLine #frontQuick.atlas101 .key101{display:grid;justify-items:start;padding:0 4px;border-left:1px solid #ffffff4d}
+ #frontQuick .key101 b{font:700 12px/15px DM,sans-serif;max-width:83px;overflow:hidden;text-overflow:ellipsis;color:#fff3d6}
+ #frontQuick .key101 small{color:#9df0dd;font:700 11px/13px DM,sans-serif}
+}
+@media(prefers-reduced-motion:no-preference){
+ body:has(#showMotion:checked) #frontQuick .moving101{animation:sonar101 1.75s ease-out infinite}
+ @keyframes sonar101{from{transform:translate(-50%,-50%) scale(.7)}65%,100%{transform:translate(-50%,-50%) scale(1.48);opacity:.55}}
+}
+body.atlas #theater #wire #guideLine #frontQuick.atlas101:not([hidden]):not(:disabled) .side101:nth-child(3){margin-right:6px}
+body.atlas #theater #wire #guideLine #frontQuick.atlas101:not([hidden]):not(:disabled) .sector101::after{content:'';position:absolute;inset:0;box-shadow:inset 0 0 3px #091824cc}
+@media(max-width:499px),(max-height:429px){
+ body.atlas #theater #wire #guideLine #frontQuick.atlas101:not([hidden]) .side101:nth-child(3)::after{content:'›';position:absolute;right:1px;top:6px;font:bold 17px/18px DM;color:#ffdc89}
+}
+</style><style>body.atlas .gazetteer .folio-card .visit102{
+ background:linear-gradient(115deg,#443626,#241f22);
+ border:none;border-top:1px solid #9b7446;border-bottom:1px solid #9b7446;
+ min-height:40px;height:auto;width:100%;padding:5px 17px 5px 9px;
+ font:700 13px/1.16 DM,sans-serif;color:#ffe2a6;
+ position:relative;text-align:left;white-space:normal;flex-shrink:0;border-radius:0;
+ overflow-wrap:anywhere;letter-spacing:0
+}
+body.atlas .gazetteer .visit102:after{content:'›';position:absolute;right:6px;top:50%;transform:translateY(-50%);font-size:21px}
+body.atlas .gazetteer .visit102:active,body.atlas .gazetteer .visit102:focus-visible{background:#70492e}
+body.atlas .gazetteer .folio-card .folio-visit small:not(.monument-name){font-size:11px;margin-top:6px;line-height:1.15;letter-spacing:.25px}
+body.atlas .gazetteer .folio-card .folio-line{margin-top:3px;margin-bottom:1px}
+body.atlas .gazetteer .folio-card .folio-visit strong{line-height:1.06}
+@media(max-width:499px) and (min-height:520px){
+body.atlas .gazetteer .folio-card .folio-visit:has(.folio-art:not(.is-icon)){padding-bottom:6px}
+body.atlas .gazetteer .folio-card .folio-visit .folio-art:not(.is-icon){aspect-ratio:1.79}
+body.atlas .gazetteer .folio-card .folio-visit .folio-art canvas{object-fit:cover}
+}
+body.atlas #theater #closeup .folio-route>button.route-back:only-child{flex:1;font-size:14px}
+@media(max-width:599px) and (min-height:510px){
+body.atlas dialog.gazetteer:has(.browsing)>header{height:58px;min-height:58px;padding-inline:9px}
+body.atlas dialog.gazetteer:has(.browsing)>header h2{font-size:20px}
+body.atlas dialog.gazetteer:has(.browsing)>header button{padding-inline:8px;min-width:53px}
+body.atlas dialog.gazetteer .dialog-body.browsing{height:calc(min(92dvh,920px) - 59px);padding:7px;gap:6px}
+body.atlas dialog.gazetteer .folio-search{position:absolute;top:8px;left:66px;right:77px;height:41px;z-index:1;gap:3px}
+body.atlas dialog.gazetteer .folio-search .folio-clear{padding:0 4px;font-size:12px;min-width:40px}
+body.atlas dialog.gazetteer .folio-search input{font-size:14px;padding:0 5px;width:100%}
+body.atlas dialog.gazetteer .folio-search .folio-clear:disabled{display:none}
+}
+body.atlas dialog.gazetteer:not(:has(.browsing))>header .folio-search{display:none}
+body.atlas dialog.gazetteer>header .folio-search .folio-clear{min-height:40px;line-height:1;color:#ffdd94}
+</style><style>body.atlas.smart-on #theater #wire #page103[hidden]{display:none!important}
+body.atlas.smart-on #theater #wire #eventTrail.pages103{scroll-snap-type:x mandatory;scroll-padding:0 40px 0 0;overscroll-behavior-inline:contain;gap:0}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 #storyMore{display:none!important}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 #storyChain:not([hidden]){flex:0 0 var(--story103,calc(100% - 98px))!important;max-width:none!important}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 #recentItems>button{width:var(--slot103,148px)!important;flex:0 0 var(--slot103,148px)!important;min-width:0!important;max-width:none!important;scroll-snap-align:none;height:100%!important;max-height:none!important}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#recentItems>button,#storyChain,#pastKey,#playDigest).snap103{scroll-snap-align:start!important}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 + #page103:not([hidden]){display:flex!important;align-items:center;justify-content:center;flex-direction:column;flex:0 0 40px!important;position:absolute!important;right:0;bottom:0;align-self:stretch;width:40px!important;max-height:none!important;min-width:0!important;border:0;border-left:1px solid #cc9c60;z-index:9;padding:0;gap:1px;box-shadow:-3px 0 6px #0c151f55;background:linear-gradient(150deg,#244953,#10252e);color:#ffe4a1}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 + #page103:before{display:none}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 + #page103 span{font:600 29px/24px DM,sans-serif;color:#ffe4a1;display:block}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 + #page103 small{font:700 11px/16px DM,sans-serif;color:#b9e8dc;letter-spacing:0}
+@media(min-height:620px){
+body.atlas.smart-on:not(.scene-open) #theater #wire:not(.headline-only):has(#panelSize[aria-expanded=true]):has(#eventTrail:not([hidden]) .dateline){grid-template-rows:74px 80px!important;height:auto!important}
+body.atlas.smart-on #theater #wire #eventTrail:has(.dateline){height:80px!important;max-height:none!important}
+body.atlas.smart-on #theater #wire #eventTrail:has(.dateline)>button{height:100%!important;max-height:none!important}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 #recentItems button.dateline{display:flex!important;flex-direction:column;align-items:flex-start;justify-content:flex-end;padding:0 5px 4px!important;gap:0!important;isolation:isolate;background:linear-gradient(#213d48,#0c232e);border-right:1px solid #a1845f;overflow:hidden}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 #recentItems button.dateline[data-ink=hot]{background:linear-gradient(#302934,#361e25)}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 #recentItems button.dateline>canvas{position:absolute;inset:0;width:100%!important;height:calc(100% - 30px)!important;max-width:none;mask-image:linear-gradient(#000 83%,transparent);object-position:center 52%;object-fit:cover;transform:none;z-index:-1}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 #recentItems button.dateline .party-device{left:auto!important;right:4px!important;top:3px!important;bottom:auto!important;transform-origin:top right!important;transform:scale(.72)!important}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 #recentItems button.dateline .party-device i{top:0!important}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 #recentItems button.dateline>small{font:700 10px/13px DM,sans-serif;letter-spacing:.18px;order:2}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 #recentItems button.dateline>b{font:700 14px/16px DM,sans-serif;order:1}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 #recentItems button.dateline>span:not(.party-device){display:none!important}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 #recentItems button.dateline.room103:not(.field103)>span:last-child:not(.party-device){display:block!important;position:absolute;left:4px;top:4px;right:auto;bottom:auto;color:#fff2c7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:2px 4px;background:#0b212ee0;border-radius:3px;max-width:calc(100% - 62px)!important;font:600 11px/14px DM,sans-serif}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 #storyChain .chain-head{box-shadow:inset 0 0 0 2px #ffd77e,inset 0 -5px 0 #ffd77e!important}
+}
+@media(max-width:659px) and (min-height:620px){
+body.atlas.smart-on:not(.scene-open):not(.clean):not(.no-wire) #theater:has(#wire #panelSize[aria-expanded=true]):has(#eventTrail:not([hidden]) .dateline) :is(#minimap,#zoomRail){margin-bottom:22px!important}
+}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 button{scroll-snap-align:none!important}
+body.atlas.smart-on #theater #wire #eventTrail.pages103.more103::after{display:block;content:'';flex:0 0 40px;width:40px}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 #pastKey.wide103:not([hidden]){width:var(--wide103)!important;max-width:none!important;flex:0 0 var(--wide103)!important}
+body.atlas.smart-on #theater #wire:has(#panelSize[aria-expanded=false]) #page103,body.atlas #theater #wire #eventTrail[hidden]+#page103{display:none!important}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 #recentItems button.dateline>span.party-device{width:57px;transform-origin:top right!important}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 #recentItems button.field103>b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.atlas.smart-on #theater #wire #eventTrail.pages103.more103{touch-action:pan-y}
+body.atlas.smart-on #theater #wire #eventTrail.pages103.drag103{scroll-snap-type:none!important;scroll-behavior:auto!important}
+</style><style></style><style></style><style>.panel106{display:none}
+@media(min-height:620px){
+body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106{container-type:inline-size;position:relative!important;padding:0!important;overflow:hidden!important;isolation:isolate;--edge106:#ffda8a;--bg106:#30251b}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106[data-tint106=red]{--edge106:#ffbf8c;--bg106:#311c25}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106[data-tint106=green]{--edge106:#91f3d4;--bg106:#072e30}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106>:not(canvas):not(.panel106){display:none!important}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106>canvas{position:absolute!important;inset:0!important;width:100%!important;top:15px!important;height:calc(100% - 43px)!important;object-fit:cover!important;object-position:50% 52%!important;opacity:1!important;mask-image:none!important;transform:none!important;z-index:0!important}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106 .panel106{pointer-events:none;position:absolute;inset:0;z-index:5;display:flex;flex-flow:column;justify-content:flex-end;align-items:stretch;gap:0;padding:0 0 2px;background:linear-gradient(transparent calc(100% - 43px),var(--bg106) calc(100% - 32px));text-align:left;text-shadow:0 1px 1px #061424;color:#fff6e0;font:700 12px/15px DM,sans-serif;letter-spacing:0;text-transform:none}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106 .mast106,body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106 .row106{display:flex;align-items:center;gap:4px;min-width:0;justify-content:flex-start;padding:0 5px;height:15px}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106 .row106+.row106{color:#f7e8d1}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106 .badge106{width:17px;height:11px;flex:none;box-shadow:0 0 0 1px #ffe6ba85,1px 1px 3px #020b13;border-radius:1px;overflow:hidden}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106 .badge106 svg{display:block!important;width:100%!important;height:100%!important;outline:none!important}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106 .name106,body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106 .kind106,body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106 .city106{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106 .mast106{position:absolute;top:0;left:0;right:0;height:17px;justify-content:space-between;font:700 11px/16px DM,sans-serif;background:linear-gradient(90deg,var(--bg106),#081722d9);color:var(--edge106);border-bottom:1px solid #ffe5a756}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106 .year106{flex:none;color:#ffefcf;font-size:10px}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106 .city106{position:absolute;bottom:33px;right:2px;max-width:95%;font:600 10px/13px DM,sans-serif;color:#fff8d5;background:#081b28e8;border-radius:3px 3px 0 0;padding:0 4px}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106.chain-head .panel106{box-shadow:inset 0 0 0 2px #ffc969;outline:1px solid #fff1c8;outline-offset:-1px}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106.chain-head .mast106{background:linear-gradient(100deg,#ffeab4,#e7aa58);color:#311e22;text-shadow:none}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106.chain-head .year106{color:#311e22}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106 .abbr106{display:none}
+@container(max-width:112px){
+ body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106 .abbr106{display:block}
+ body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106 .long106{display:none}
+}
+@container(max-width:79px){
+ body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106 .name106{flex-shrink:0;width:calc(116% - 20px);transform-origin:left center;transform:scaleX(.86);letter-spacing:-.2px}
+}
+@container(max-width:64px){
+ body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106 .name106{font-size:10.5px;width:calc(120% - 16px);transform:scaleX(.80)}
+}
+body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106:active .panel106{filter:brightness(1.3)}
+@container(max-width:93px){
+ body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106 .panel106{font-size:11px}
+ body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106 .row106,body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106 .mast106{padding:0 3px;gap:3px}
+ body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106 .badge106{width:14px;height:9px}
+ body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106 .city106{display:none}
+}
+@container(min-width:144px){
+ body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106 .panel106{font-size:13px}
+ body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106 .badge106{width:19px;height:13px}
+ body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106 .city106{font-size:11px;line-height:15px}
+ body.atlas.smart-on #theater #wire #eventTrail.pages103 :is(#storyChain,#recentItems) button.pair106.pair106.pair106.pair106 .mast106{font-size:12px}
+}
+}
+#seaNote .arms106{display:flex;position:absolute;gap:3px;bottom:3px;left:3px;pointer-events:none}
+#seaNote .arms106 svg{display:block;width:18px;height:12px;outline:1px solid #ffe3a2;box-shadow:0 1px 4px 1px #092030}
+#seaNote .tiny91 .arms106 svg{width:15px;height:10px}
+@media(max-width:339px) and (min-height:620px){
+body.atlas.smart-on #theater #wire #eventTrail.pages103[data-story=on]:has(.pair106) #playDigest:not([hidden]){flex:0 0 43px!important;width:43px!important;min-width:43px!important;padding-inline:0!important;font-size:10px!important}
+}
+</style><style>body.atlas #theater #closeup .replay-art .lens109{
+ position:absolute;right:5px;bottom:5px;min-height:36px;min-width:40px;display:flex;align-items:center;justify-content:center;
+ gap:4px;border:1px solid #f6cf83;border-radius:9px;background:linear-gradient(#163e47ef,#081d2bf7);
+ color:#ffe6a8;font:700 12px/1 DM,sans-serif;padding:6px 8px;box-shadow:0 2px 4px #0613218a;z-index:2
+}
+body.atlas #theater #closeup .replay-art .lens109[aria-pressed=true]{background:#ffe09f;color:#162632}
+body.atlas #theater #closeup .replay-art .replay-town{z-index:2}
+body.atlas #theater #closeup .replay-art canvas.fade109{position:absolute;inset:0;pointer-events:none;z-index:1}
+body.atlas #theater #closeup .replay-art canvas[data-view109]{object-position:50% 14%}
+</style></head>
+<body class="atlas at-title" data-page="">
+  <div id="foyer" aria-label="Common Atlas">
+    <div id="oilLandscape" aria-hidden="true"></div><div id="shade" aria-hidden="true"></div><div id="dust" aria-hidden="true"></div>
+    <div id="foyerBody"><div class="loadingTitle">Common Atlas</div></div>
+  </div>
+  <svg class="symbol-bank" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><defs>
+    <linearGradient id="bronze" x1="0" x2=".3" y1="0" y2="1"><stop stop-color="#fff4b8"/><stop offset=".55" stop-color="#f1bd60"/><stop offset="1" stop-color="#a66227"/></linearGradient>
+    <linearGradient id="aqua" x1="0" x2=".3" y1="0" y2="1"><stop stop-color="#a7f8e2"/><stop offset=".55" stop-color="#3ab8af"/><stop offset="1" stop-color="#116571"/></linearGradient>
+    <linearGradient id="pageLeaf" x1="0" x2=".3" y1="0" y2="1"><stop stop-color="#fff8d5"/><stop offset=".55" stop-color="#ecd19a"/><stop offset="1" stop-color="#bb844b"/></linearGradient>
+    <linearGradient id="iris" x1="0" x2=".3" y1="0" y2="1"><stop stop-color="#e3d8ff"/><stop offset=".55" stop-color="#a18fce"/><stop offset="1" stop-color="#685288"/></linearGradient>
+    <linearGradient id="vermilion" x1="0" x2=".3" y1="0" y2="1"><stop stop-color="#ff9666"/><stop offset=".55" stop-color="#df4743"/><stop offset="1" stop-color="#862431"/></linearGradient>
+    <symbol id="i-camera" viewBox="0 0 32 32"><g stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M3 11V5h7m12 0h7v6m0 10v6h-7m-12 0H3v-6" stroke-width="2.4"/><circle cx="16" cy="16" r="8.5" fill="#193446" stroke="#ffda98"/><path d="M16 8a8 8 0 0 1 7 12l-5-5zm7 12a8 8 0 0 1-14 0l8 1zM9 20a8 8 0 0 1 7-12l-5 5z" fill="url(#aqua)" stroke="none"/><circle cx="16" cy="16" r="3.6" fill="#76e6db" stroke="#e7ffed"/></g></symbol>
+    <symbol id="i-audio" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3ZM16 8q4 4 0 8M19 5q7 7 0 14"/></symbol>
+    <symbol id="i-mark" viewBox="0 0 32 32"><g stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round" fill="none"><circle cx="16" cy="16" r="14.4" fill="#092134" stroke="url(#bronze)" stroke-width="1.6"/><circle cx="16" cy="16" r="11.8" stroke-dasharray=".1 2.96" stroke="#eac477" stroke-width="1.3"/><path fill="#597b85" stroke="none" d="M8 8l8 5 8-5-5 8 5 8-8-5-8 5 5-8z"/><path fill="#ffedb5" stroke="#785128" stroke-width=".5" d="M16 1l3 12 11 3-11 3-3 11-3-11-11-3 11-3z"/><path fill="#b96a3b" stroke="none" d="M16 1v15l3-3zM2 16h14l-3 3z"/><path fill="#218c92" stroke="none" d="M16 30V16l-3 3zM30 16H16l3-3z"/><circle cx="16" cy="16" r="2" fill="#16334b" stroke="#efcc82"/></g></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M4 4h13l3 3v13H4z"/><path d="M7 4v6h9V4M8 20v-6h8v6"/></symbol>
+    <symbol id="i-load" viewBox="0 0 24 24"><path d="M3 18V5h7l2 3h7v3M3 18l3-7h15l-3 8H3z"/></symbol>
+    <symbol id="i-files" viewBox="0 0 24 24"><path d="M7 4h10l3 3v13H7zM4 16V3m6 9h7m-7 4h6"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .2c0 1.7-2.5 2-2.5 4m0 2.8v.3"/></symbol>
+    <symbol id="i-bank" viewBox="0 0 24 24"><path d="m3 9 9-6 9 6zm2 12h14M7 12v6m5-6v6m5-6v6"/></symbol>
+    <symbol id="i-atlas" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18M5 6.5c4 2.3 10 2.3 14 0M5 17.5c4-2.3 10-2.3 14 0"/></symbol>
+    <symbol id="i-god" viewBox="0 0 24 24"><path d="m13 2-8 12h6l-1 8 9-13h-7z"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 32 32"><g stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="m2 21 14 7 14-7-14-7Z" fill="#c28349" stroke="#ffe4a5"/><path d="m2 15 14 7 14-7-14-7Z" fill="#638bc4" stroke="#c9e9ff"/><path d="m2 9 14 7 14-7-14-7Z" fill="url(#aqua)" stroke="#b4ffdf"/><path d="m8 9 4-2 5 3 5-2" stroke="#fff4bc"/></g></symbol>
+    <symbol id="i-map" viewBox="0 0 32 32"><g stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="m2 7 9-4 10 4 9-4v22l-9 4-10-4-9 4z" fill="#82bcce" stroke="#ffeab9"/><path d="m11 4 10 4v20l-10-4z" stroke="none" fill="#42768a"/><path d="m3 14 3 2 4-2 3 3-3 4-7 3zm17 6 5-4 4 2v6l-8 4z" fill="#83c199" stroke="#30566b" stroke-width="1"/><path d="M11 4v20m10-8v12" stroke="#fff3c4" opacity=".8" stroke-width="1"/><path d="M6 22q1-10 10-2t9-1" stroke="#15364b" stroke-dasharray="1 3" stroke-width="1.9"/><path d="M27 8q0 4-6 10-6-6-6-10a6 6 0 1 1 12 0Z" fill="url(#vermilion)" stroke="#ffe7aa"/><circle cx="21" cy="8" r="2.4" fill="#fff2c8" stroke="none"/></g></symbol>
+    <symbol id="i-fit" viewBox="0 0 32 32"><g stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M3 11V4h7m12 0h7v7m0 10v7h-7m-12 0H3v-7" stroke-width="2.4"/><circle cx="16" cy="16" r="7.8" fill="url(#aqua)" stroke="#b9ebda"/><path d="M9 16h14M16 8q-7 8 0 16 7-8 0-16z" stroke="#0e4052" stroke-width="1.5"/></g></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></symbol>
+    <symbol id="i-book" viewBox="0 0 32 32"><g stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="m2 7 12 2q2 1 4 0l12-2v20l-12 1-2 2-2-2-12-1z" fill="url(#vermilion)" stroke="#ffcb80"/><path d="M4 4Q10 2 16 7 22 2 28 4v19q-6-2-12 3-6-5-12-3Z" fill="url(#pageLeaf)" stroke="#ffe2ab"/><path d="M16 7v18M7 9l6 1.2m-6 3 6 1.3m-6 3 5 1.2" stroke="#92562e" stroke-width="1.3"/><path d="m20 21 2-10 5-6 4-3-1 8-3 1 2 1-2 4z" fill="#59bcb4" stroke="#155362"/><path d="M18 25 28 8" stroke="#154455" stroke-width="1.3"/></g></symbol>
+    <symbol id="i-flag" viewBox="0 0 32 32"><g stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M5 27V5" stroke="#ffe5a3" stroke-width="2.5"/><path d="M6 6C14-2 19 13 29 5l-3 8 3 6C19 26 15 13 6 20z" fill="url(#vermilion)" stroke="#ffdc92"/><path d="M7 18c8-6 13 7 21-1M20 9q-2 5 0 10" stroke="#ffce75" stroke-width="1.1"/><path d="m13 6.5 1.3 3 3.4.9-2.5 2.2.3 3.1-2.8-1.8-3 1.3.9-3.2-2.2-2.4 3.2-.2Z" fill="#fff0ad" stroke="none"/><path d="M2 29h9" stroke="#eec27c" stroke-width="2"/><circle cx="5" cy="3.5" r="2" fill="url(#bronze)" stroke="#ffe3a8"/></g></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 32 32"><g stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M7 7h22M3 16h26M8 25h21" stroke="url(#bronze)" stroke-width="3.4"/><path d="m3 4 3 3-3 3-3-3zm0 18 3 3-3 3-3-3z" fill="#80e1cc" stroke="none"/></g></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+    <symbol id="i-signal" viewBox="0 0 32 32"><g stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="m8 28 6-12 7 12m-7-10v8" stroke="#e3b16a" stroke-width="2.4"/><path d="M2 18l7-4 2 4-7 3z" fill="#c88543" stroke="#ffda83"/><path d="m7 13 10-6 4 9-11 3z" fill="url(#bronze)" stroke="#ffecae"/><path d="M14 8 25 2l5 12-12 3z" fill="url(#aqua)" stroke="#9defde"/><path d="m16.5 7 4 9M24 3l5 11" stroke="#ffeab0" stroke-width="2"/><circle cx="14" cy="18" r="3.2" fill="#6b4625" stroke="#f7d296"/><circle cx="14" cy="18" r="1.2" fill="#ffe0a5" stroke="none"/><path d="m6 2 1.1 3.5L11 7 7.1 8.3 6 12 4.7 8.3 1 7l3.7-1.5z" fill="#cefff5" stroke="none"/></g></symbol>
+    <symbol id="i-adjust" viewBox="0 0 32 32"><g stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M14 3h4l1 3 3 1 3-1 3 4-2 2 1 3 3 1-1 5-3 .3-2 3 .4 3-4 2-2-2h-4l-2 2-4-2 .4-3-2-3-3-.4-1-5 3-1 1-3-2-2 3-4 3 1 3-1z" fill="url(#iris)" stroke="#e7dcff"/><circle cx="16" cy="16" r="7.5" fill="#132e45" stroke="#cec8ec"/><path d="m10 25 6-16 7 16m-11-5h9" stroke="#ffda89" stroke-width="2.4"/><circle cx="16" cy="9" r="3.2" fill="#84522d" stroke="#ffecaf"/></g></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></symbol>
+    <symbol id="i-step" viewBox="0 0 24 24"><path d="M6 5v14l10-7zM19 5v14"/></symbol>
+    <symbol id="i-wars" viewBox="0 0 32 32"><g stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M12 5 22 2l7 4v9q0 8-13 15Q3 23 3 15V6l7-4Z" fill="url(#vermilion)" stroke="#ffd396"/><path d="M10 9 22 22M22 9 10 22" stroke="#ffeebd" stroke-width="2.9"/><path d="m7 18 6 6m12-6-6 6" stroke="#fff6db" stroke-width="1.7"/></g></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M5 9l7-6 7 6M5 15l7 6 7-6"/></symbol>
+    <symbol id="i-shrink" viewBox="0 0 24 24"><path d="M5 3l7 6 7-6M5 21l7-6 7 6"/></symbol>
+    <symbol id="i-replay" viewBox="0 0 24 24"><path d="M4 5v5h5M4 10a8.5 8.5 0 1 1 .9 6.2M11 9v6l5-3z"/></symbol>
+    <symbol id="i-crown" viewBox="0 0 32 32"><g stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M3 9l7 6 6-10 6 10 7-6-3 14H6zM6 26h20" fill="url(#bronze)" stroke="#ffe9ad" stroke-width="1.8"/><path d="m16 13 3 5-3 3-3-3Z" fill="#19666e" stroke="#633b2b"/><g fill="#ffedb6" stroke="none"><circle cx="16" cy="4" r="2.5"/><circle cx="3.5" cy="8" r="2.2"/><circle cx="28.5" cy="8" r="2.2"/></g></g></symbol>
+    <symbol id="i-pen" viewBox="0 0 32 32"><g stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M5 6h17v21H5q-4-2-2-5h2z" fill="url(#pageLeaf)" stroke="#ffebbf"/><path d="M7 11h8m-8 4h4M5 22h13" stroke="#95693b"/><path d="M11 22 17 7q7-5 13-5l-4 11-5 2 2 1-8 4Z" fill="url(#aqua)" stroke="#96f9de"/><path d="M9 25 24 8" stroke="#1e4656" stroke-width="1.7"/><circle cx="22" cy="24" r="5" fill="url(#vermilion)" stroke="#ffca8b"/><path d="m20 24 2 2 3-4" stroke="#ffefb0"/></g></symbol>
+    <symbol id="i-eyes" viewBox="0 0 32 32"><g stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M2 16q14-22 28 0-14 22-28 0Z" fill="#20485c" stroke="#fcdaa8" stroke-width="2"/><circle cx="16" cy="16" r="7.2" fill="url(#aqua)" stroke="#9bffef"/><circle cx="16" cy="16" r="3.8" fill="#061e34" stroke="none"/><circle cx="18" cy="14" r="1.7" fill="white" stroke="none"/></g></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M4 12h16"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><path d="M16 16l5 5M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 19V9h4v10zM10 19V4h4v15zM16 19v-7h4v7z"/></symbol>
+    <symbol id="i-screen" viewBox="0 0 24 24"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m6 0h6v-6"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M3 6h1m-1 6h1m-1 6h1"/></symbol>
+  </defs></svg>
+  <a class="skip" href="#watchChronicle" data-open="live">Skip to the live chronicle</a>
+  <header class="skybar">
+    <button type="button" id="chooseWorld" title="Choose a world" aria-label="Worlds">
+      <svg class="icon" aria-hidden="true"><use href="#i-mark"/></svg><span><small><span>Common </span>Atlas</small><b id="mapTitle">Europe</b></span>
+    </button>
+    <button type="button" class="bar-time" id="timeGate" title="Watch territory through time" aria-label="Open border timeline"><small id="season">Spring</small><strong id="year">Year 1</strong><i aria-hidden="true"></i></button>
+    <button type="button" id="pause" aria-label="Pause simulation" title="Pause or resume">
+      <svg class="icon" aria-hidden="true"><use href="#i-pause"/></svg><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg><span class="sr-only" data-pause-label>Pause</span>
+    </button>
+    <label class="tempo"><span id="currentSpeed">2×</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg><select id="speed" aria-label="Simulation speed"><option value="smart">Smart adaptive</option><option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option><option value="25">25×</option><option value="50">50×</option></select></label>
+    <button type="button" id="menu" data-open="menu" aria-label="Game menu" aria-controls="drawer" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg></button>
+  </header>
+  <main id="playfield" aria-label="World observer">
+    <section id="theater" aria-label="Live political map">
+      <div id="atlasMap"></div><canvas id="motions" aria-hidden="true"></canvas><button type="button" id="focusGlass" hidden></button>
+      <section id="closeup" aria-label="Map focus" data-map-overlay hidden></section>
+      <div id="filmBar" hidden role="group" aria-label="Recording controls">
+        <button type="button" id="filmPlay">Pause</button>
+        <button type="button" id="filmRead">Read</button>
+        <button type="button" id="filmClip">Record</button>
+        <button type="button" id="filmExit">Exit</button>
+      </div>
+      <div id="filmStatus" hidden>REC 0:00</div>
+      <div id="filmCaption" class="sr-only" role="status"></div>
+      <button type="button" id="smartQuick" class="inlay" data-map-overlay aria-pressed="false" title="Enable Smart Mode">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg><span>Smart</span>
+      </button>
+      <div id="counts" class="inlay" data-map-overlay>
+        <button type="button" id="openRanks" data-open="nations"><svg class="icon" aria-hidden="true"><use href="#i-flag"/></svg><span id="nationCount">Nations</span></button>
+        <button type="button" id="openWars"><svg class="icon" aria-hidden="true"><use href="#i-wars"/></svg><span id="warCount">Wars</span></button>
+      </div>
+      <button id="tracking" class="inlay" type="button" hidden data-map-overlay><svg class="icon" aria-hidden="true"><use href="#i-eyes"/></svg><span id="session"></span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+      <button type="button" class="inlay" id="cameraQuick" data-map-overlay aria-label="Auto camera" aria-pressed="false" title="Auto camera"><svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg><span id="cameraLabel">Free</span></button>
+      <button type="button" class="inlay" id="mapOptions" data-open="layers" aria-label="Map layers" title="Map layers" aria-expanded="false" data-map-overlay><svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg></button>
+      <div id="zoomRail" role="group" class="inlay" aria-label="Camera" data-map-overlay>
+        <button type="button" id="zoomIn" title="Zoom in" aria-label="Zoom in"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+        <button type="button" id="zoomOut" title="Zoom out" aria-label="Zoom out"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
+        <button type="button" id="lightSwitch" title="Night atlas" aria-label="Night atlas" aria-pressed="false">
+<svg class="moon" viewBox="0 0 32 32" aria-hidden="true" fill="currentColor"><path d="M18 2A14 14 0 1 0 30 21Q11 24 18 2Z"/><path d="M24 3l1.6 5 5 1.6-5 1.6-1.6 5-1.6-5-5-1.6 5-1.6Z"/></svg>
+<svg class="sun" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="7" fill="currentColor"/><path stroke="currentColor" stroke-width="2.3" stroke-linecap="round" d="M16 2v4m0 20v4M2 16h4m20 0h4M6 6l3 3m14 14 3 3M26 6l-3 3M9 23l-3 3"/></svg></button>
+<button type="button" id="fit" title="Fit whole map" aria-label="Fit map"><svg class="icon" aria-hidden="true"><use href="#i-fit"/></svg></button>
+      </div>
+      <canvas id="minimap" class="inlay" width="192" height="126" data-map-overlay aria-label="Overview map"></canvas>
+      <div id="wire" class="inlay" data-map-overlay>
+        <i id="smartRead" hidden aria-hidden="true"></i>
+        <div id="guideLine" hidden><button id="frontQuick" type="button" hidden></button><button id="guideCurrent" type="button" aria-label="Open story guide"><small></small><b></b></button><div id="atlasNearby" role="group" aria-label="Visit visible towns" hidden></div><button type="button" id="guidePin">Stay here</button></div>
+        <div id="eventTrail" role="group" aria-label="Recent history"></div>
+        <button type="button" id="readDispatch"><span id="dispatchFlag" aria-hidden="true"></span><span class="bulletin"><small id="dispatchTime">Live chronicle</small><strong id="dispatchText">Watching Europe</strong></span></button>
+        <button type="button" id="nextDispatch" aria-label="Next dispatch this season" aria-controls="readDispatch" hidden><span id="dispatchCount"></span><span class="wire-next">Next</span></button>
+        <button type="button" id="locateDispatch" title="Locate event" aria-label="Locate event on map" hidden><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg></button>
+      </div>
+      <div id="toolBanner" class="inlay" hidden data-map-overlay><span id="mapHint"></span><button type="button" id="mapToolCancel" hidden>Done</button></div>
+      <button id="restoreHUD" type="button" class="inlay" aria-label="Show controls" hidden data-map-overlay><svg class="icon" aria-hidden="true"><use href="#i-screen"/></svg></button>
+    </section>
+    <aside id="drawer" hidden aria-label="Observer panel">
+      <header id="panelHead">
+        <button type="button" id="backPage" aria-label="Back" hidden><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
+        <span class="heading-icon" id="panelIcon"></span><h2 id="panelTitle">Live chronicle</h2>
+        <div id="watchState"><span class="watch-light"></span><span id="broadcastStatus">On air</span></div>
+        <button type="button" id="expandPage" aria-label="Expand panel"><svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg><svg class="icon" aria-hidden="true"><use href="#i-shrink"/></svg></button>
+        <button type="button" id="dismiss" aria-label="Close panel"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </header>
+      <div id="drawerBody">
+        <section data-pane="live" hidden><div id="watchChronicle"></div></section>
+        <section data-pane="government" hidden><div id="governmentDesk"></div></section>
+        <section data-pane="provinces" hidden>
+          <div id="provinceSummary"></div>
+          <div class="list-search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input id="findProvince" type="search" placeholder="Province, city or nation" aria-label="Find a province, city or nation" autocomplete="off"></div>
+          <div class="pv-tabs" id="provinceFilters" aria-label="Province filters">
+            <button type="button" data-filter="all" aria-pressed="true">All</button>
+            <button type="button" data-filter="split" aria-pressed="false">Divided</button>
+            <button type="button" data-filter="occupied" aria-pressed="false">Occupied</button>
+          </div>
+          <div id="provinceRows"></div>
+        </section>
+        <section data-pane="province" hidden>
+          <div id="provinceLayers" class="pv-tabs" role="group" aria-label="Compare province borders">
+            <button type="button" id="pvControl" aria-pressed="true">Control</button>
+            <button type="button" id="pvTreaty" aria-pressed="false">Treaty borders</button>
+          </div>
+          <div id="provinceProfile"></div>
+        </section>
+        <section data-pane="formations" hidden><div id="formationWatch"></div></section>
+        <section data-pane="nations" hidden>
+          <button type="button" id="cityIndex" class="indexStrip"><span><small>Illustrated gazetteer</small><b>Cities &amp; towns</b><em></em></span></button>
+          <button type="button" data-open="formations" class="menu-entry"><svg class="icon" aria-hidden="true"><use href="#i-flag"/></svg><span><b>Formation watch</b><small>Councils, shared claims and new nations</small></span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          <button type="button" id="pactMenu" class="menu-entry"><svg class="icon" aria-hidden="true"><use href="#i-pen"/></svg><span><b>Pacts &amp; unions</b><small id="pactSummary">Trade, defense and union votes</small></span></button>
+          <button type="button" id="governments" class="menu-entry"><svg class="icon" aria-hidden="true"><use href="#i-crown"/></svg><span><b>Governments</b><small>Elections, heirs and reforms</small></span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          <div class="list-search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input id="findNation" type="search" placeholder="Find a nation" aria-label="Find a nation" autocomplete="off"></div>
+          <div class="table-label"><b>Rank by land</b><span>Cells held</span></div>
+          <div id="roster"></div><p id="emptyRanks" hidden>No nations match your search.</p>
+        </section>
+        <section data-pane="nation" id="panelNation" hidden>
+          <div class="nation-identity" id="seatView"><button type="button" id="inspectPlace" aria-label="Explore this settlement"><canvas aria-hidden="true" id="seatDrawing" class="engraving"></canvas><span></span></button><div id="flagMark"></div><div><h2 id="nationName">Nation</h2><p id="nationMeta"></p></div></div>
+          <button id="localProvince" class="menu-entry" type="button"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span><b id="provinceName"></b><small>Province &amp; local history</small></span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          <button type="button" id="courtCard" class="archive-feature"></button>
+          <button type="button" id="seatGovernment" class="menu-entry"><svg class="icon" aria-hidden="true"><use href="#i-crown"/></svg><span><b>Government</b><small>Who could take power next?</small></span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          <div class="nation-actions"><button type="button" id="followHere"><svg class="icon" aria-hidden="true"><use href="#i-eyes"/></svg> Follow</button><button type="button" id="locateNation"><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg> Locate</button></div>
+          <div class="nation-situation" id="situation"></div>
+          <div id="aiGoal" hidden><small id="ambitionLabel"></small><b id="aiTitle"></b><progress id="aiMeter" max="1" value="0" aria-label="Charter progress"></progress><p id="aiDetail"></p><button id="reviewGoal" type="button">View requirements</button></div>
+          <div id="intentBlock" hidden><small>Council decision</small><p id="intent"></p></div>
+          <dl id="nationStats" class="stat-board"></dl>
+          <div id="survey"><canvas id="localSurvey" width="90" height="42" aria-hidden="true" hidden></canvas><div><b id="cellName"></b><p id="cellInfo"></p></div></div>
+          <button id="journeyCard" type="button" hidden></button>
+          <label class="field"><span>Inspect another nation</span><select id="nationSelect"></select></label>
+          <button type="button" id="formMenu" class="primary-wide"><svg class="icon" aria-hidden="true"><use href="#i-flag"/></svg> Formation planner</button>
+          <button id="possess" class="brass primary-wide" type="button">Take command</button>
+          <div id="orders">
+            <section class="control-section"><h3>Front orders</h3><div class="paired"><label class="field"><span>Stance</span><select id="stance"><option value="balanced">Balanced</option><option value="push">Push</option><option value="hold">Hold</option></select></label><button type="button" id="target">Set target</button></div><div class="front-target"><span>Objective</span><strong id="currentTarget"></strong><button id="clearTarget" type="button">Clear</button></div><div class="field brush-field"><span><label for="effort">Effort toward objective</label><output id="effortNumber" for="effort">65%</output></span><input type="range" id="effort" min="20" max="85" value="65"></div></section>
+            <section class="control-section"><h3>Diplomacy</h3><label class="field"><span>Counterpart</span><select id="foreignNation"></select></label><div class="paired"><label class="field"><span>Proposal</span><select id="nationAction"><option value="war">Declare war</option><option value="peace">Offer peace</option><option value="ally">Propose alliance</option><option value="subsidy">Send subsidy</option></select></label><button type="button" id="applyForeign">Send</button></div><p class="control-note" id="warReadout"></p></section>
+            <section class="control-section"><h3>Treasury</h3><div class="button-grid"><button type="button" id="upgrade">Train · 20 g</button><button type="button" id="core">Core city · 18 g</button><button type="button" id="fort">Fort · 10 g</button></div></section>
+          </div>
+
+        </section>
+        <section data-pane="history" hidden>
+          <button type="button" id="liveStories" class="menu-entry"><svg class="icon" aria-hidden="true"><use href="#i-pen"/></svg><span><b>Live stories</b><small>Follow two courts through war and peace</small></span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          <button type="button" id="historyGovernment" class="menu-entry"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg><span><b>Political history</b><small>Results and changes of power</small></span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          <button type="button" id="libraryGate" class="archive-feature"></button>
+          <div id="era" class="chapter"><small id="eraName"></small><strong id="eraDate"></strong><p id="eraStats"></p></div>
+          <button type="button" id="replay" class="menu-entry"><svg class="icon" aria-hidden="true"><use href="#i-replay"/></svg><span><b>Territory replay</b><small>Play back border changes</small></span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          <button type="button" id="history" class="menu-entry"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg><span><b>World history</b><small>Search every recorded event</small></span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          <h3 class="subheading">Recent milestones</h3>
+          <ol id="milestones"></ol>
+        </section>
+        <section data-pane="tools" hidden>
+          <button type="button" id="allSettlements" class="menu-entry"><span><b>Cities &amp; towns</b><small>Find a settlement and read its local records</small></span></button>
+          <button type="button" id="filmTools" class="menu-entry"><svg class="icon" aria-hidden="true"><use href="#i-signal"/></svg><span><b>Recording mode</b><small>Watch a world write its history</small></span></button>
+          <button type="button" id="commanding" class="menu-entry"><svg class="icon" aria-hidden="true"><use href="#i-crown"/></svg><span><b>Your nation</b><small>Orders and diplomacy</small></span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          <button type="button" id="studio" class="menu-entry"><svg class="icon" aria-hidden="true"><use href="#i-pen"/></svg><span><b>Nation studio</b><small>Design a flag, culture and homeland</small></span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          <button type="button" id="formations" class="menu-entry"><svg class="icon" aria-hidden="true"><use href="#i-flag"/></svg><span><b>Formation planner</b><small>Explore charters and requirements</small></span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          <button type="button" id="sandbox" data-open="god" class="menu-entry"><svg class="icon" aria-hidden="true"><use href="#i-god"/></svg><span><b>God mode</b><small>Edit borders, cities and terrain</small></span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          <button type="button" id="missions" data-open="campaign" class="menu-entry"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span><b>Formation campaigns</b><small>Select a campaign or track your goal</small></span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          <button type="button" id="newWorld" class="menu-entry"><svg class="icon" aria-hidden="true"><use href="#i-atlas"/></svg><span><b>Choose a world</b><small>Map, seed and formation rules</small></span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+        </section>
+        <section data-pane="campaign" hidden>
+          <section id="campaignStrip" class="campaign-strip" aria-label="Formation campaign">
+      <div class="campaign-insignia" id="campaignFlag"></div>
+      <div class="campaign-summary"><span class="campaign-label" id="campaignLabel">Formation campaigns</span><h2 id="campaignTitle">Choose a nation to form</h2><p id="campaignText">Follow an authored campaign or choose a charter in this world.</p><progress id="campaignProgress" max="1" value="0" hidden aria-label="Campaign progress"></progress></div>
+      <div class="campaign-actions"><button id="campaignAct" class="brass" type="button">Choose campaign</button><button id="campaignPlan" type="button">Browse charters</button></div>
+    </section>
+
+          <button type="button" id="scenarioMenu" class="primary-wide">All starting scenarios</button>
+        </section>
+        <section data-pane="god" id="panelGod" hidden>
+          <label class="field"><span>Intervention</span><select id="godTool"><option value="paint">Paint territory</option><option value="city">Found a city</option><option value="revolt">Spawn a revolt</option><option value="nuke">Nuclear strike</option><option value="terrain">Paint terrain</option></select></label>
+          <label class="field" id="terrainField" hidden><span>Terrain</span><select id="terrainType"><option value="1">Lowland</option><option value="2">Woodland</option><option value="3">Mountain</option><option value="4">River</option><option value="5">Desert</option><option value="0">Sea</option></select></label><label class="field"><span>Nation</span><select id="godOwner"></select></label>
+          <label class="field brush-field"><span>Brush radius <output id="brushValue" for="brush">2</output></span><input type="range" min="1" max="8" value="2" id="brush"></label>
+          <button type="button" id="godActivate" class="brass primary-wide">Use on map</button>
+        </section>
+
+        <section data-pane="layers" hidden>
+          <label class="field"><span>Map layer</span><select id="layer" aria-label="Map layer"><option value="political">Political map</option><option value="terrain">Terrain</option><option value="supply">Supply</option><option value="regions">Provinces</option><option value="title">Treaty borders</option></select></label>
+          
+          
+          <div class="atlas-pair scenery"><label class="setting"><span>Night atlas</span><input type="checkbox" id="nightAtlas"></label><label class="setting"><span>Illustrated landscapes</span><input id="artLand" type="checkbox" checked></label><label class="setting"><span>Seasonal scenery</span><input id="artSeasons" type="checkbox" checked></label><label class="setting"><span>Illustrated settlements</span><input id="artTowns" type="checkbox" checked></label><label class="setting"><span>Zoomed town portraits</span><input id="focusPortrait" type="checkbox" checked></label><label class="setting"><span>Map animations</span><input id="showMotion" type="checkbox" checked></label><label class="setting"><span>Frontline soldiers</span><input id="showArmies" type="checkbox" checked></label></div><div id="inkOptions">
+            <div class="chart-legend" aria-label="Political map symbols">
+              <span><canvas class="engraving" aria-hidden="true" id="legend0"></canvas>Capital</span>
+              <span><canvas class="engraving" aria-hidden="true" id="legend1"></canvas>Town</span>
+              <span><i class="legend-front"></i>War front</span><span><i class="legend-pick"></i>Selection</span>
+            </div>
+            <label class="field brush-field"><span>Paint detail <output id="detailLevel" for="oilDetail">85%</output></span>
+              <input id="oilDetail" type="range" min="0" max="100" step="5" value="85" aria-label="Paint detail">
+            </label>
+          </div>
+          <p id="mapKey"></p><div class="atlas-pair survey"><label class="setting"><span>Smooth borders</span><input id="smoothBorders" type="checkbox" checked></label><label class="setting"><span>Internal province borders</span><input id="showProvinces" type="checkbox" checked></label><label class="setting"><span>Place names</span><input id="labels" type="checkbox" checked></label><label class="setting"><span>Overview map</span><input id="showMini" type="checkbox" checked></label><label class="setting" id="goalToggle" hidden><span>Formation objectives</span><input id="goalDisplay" type="checkbox" checked></label></div><div class="atlas-pair stories"><label class="setting"><span>Live headline</span><input id="showWire" type="checkbox" checked></label><label class="setting"><span>Smart history cards</span><input id="showContext" type="checkbox" checked></label><label class="setting"><span>Event pins on map</span><input id="showPlaces" type="checkbox" checked></label></div><button type="button" id="activateSmart">Start Smart Mode</button>
+          <section id="atlasPriority"><label for="atlasInterest">Smart Mode priorities</label>
+            <div><input id="atlasInterest" maxlength="96" autocomplete="off" placeholder="Wars, peace talks, Paris…" aria-describedby="priorityHint"><button type="button" id="clearInterest" disabled>Clear</button></div>
+            <small id="priorityHint">Favor a topic, nation or city in this world.</small>
+            <small>Tap a card on the water or in the history strip to replay it. On the overview map, gold marks the camera subject and mint marks a separate history location.</small></section>
+          <button type="button" id="resetCamera" class="menu-entry"><svg class="icon" aria-hidden="true"><use href="#i-fit"/></svg><span><b>Fill screen</b></span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          <button type="button" id="cleanMap" class="menu-entry"><svg class="icon" aria-hidden="true"><use href="#i-screen"/></svg><span><b>Hide controls</b><small>Tap the corner icon to bring them back</small></span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+        </section>
+        <section data-pane="menu" hidden>
+          <button type="button" id="filmSetup" class="menu-entry"><svg class="icon" aria-hidden="true"><use href="#i-signal"/></svg><span><b>Recording mode</b><small>Auto camera · Live history · Video clips</small></span></button>
+          <div id="gameInfo"><small>Common Atlas · 2.09.0</small><p id="worldCounts"></p><label id="seedCard"><span id="seedSource">World seed</span><input id="playedSeed" readonly aria-label="World seed"></label></div>
+          <button type="button" id="returnTitle" class="menu-entry"><svg class="icon" aria-hidden="true"><use href="#i-mark"/></svg><span><b>Main menu</b><small>Pause here and choose another world</small></span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          <button type="button" id="audioSettings" class="menu-entry"><svg class="icon" aria-hidden="true"><use href="#i-audio"/></svg><span><b>Sound &amp; music</b><small>Score, landscape and events</small></span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          <button type="button" id="nextSeason" class="menu-entry"><svg class="icon" aria-hidden="true"><use href="#i-step"/></svg><span><b>Next season</b><small>Advance once and pause</small></span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          <div class="menu-pair"><button id="save" type="button"><svg class="icon" aria-hidden="true"><use href="#i-save"/></svg> Quick save</button><button id="load" type="button"><svg class="icon" aria-hidden="true"><use href="#i-load"/></svg> Load save</button></div>
+          <button type="button" id="fileMenu" class="menu-entry"><svg class="icon" aria-hidden="true"><use href="#i-files"/></svg><span><b>Campaign files</b><small>Import, export or restore a world</small></span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          <button type="button" id="cameraSettings" class="menu-entry"><svg class="icon" aria-hidden="true"><use href="#i-eyes"/></svg><span><b>Observer settings</b><small>Automatic camera and pauses</small></span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          <button type="button" id="help" class="menu-entry"><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg><span><b>Field guide</b></span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          <div class="world-links"><a href="./conquest.html">Turn-based campaigns <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a><a href="./gorge.html">Gorge scenario <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a><a id="androidDownload" href="./Common-Atlas.apk" download>Android APK <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a></div>
+        </section>
+      </div>
+    </aside>
+  </main>
+  <nav id="dock" aria-label="Observer sections">
+    <button id="navLive" type="button" data-open="live" aria-controls="drawer" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-signal"/></svg><span>Live</span></button>
+<button id="navPlaces" type="button" aria-haspopup="dialog"><svg viewBox="0 0 36 34" aria-hidden="true"><g stroke-linejoin="round" stroke="#35251e" stroke-width="1.5"><path fill="#ebcf96" d="M1 29l5-14 8 2 9-4 8 3 4 14-10-2-10 4z"/><path fill="#75ab91" d="M6 17l6 2-1 6-7 2zM24 17l6 1 3 10-8-3z"/><path fill="#b35137" stroke="#ffda86" d="M18 25Q8 15 8 10a10 9 0 1 1 20 0q0 5-10 15Z"/><circle cx="18" cy="10" r="4.3" fill="#ffe9b5"/></g></svg><span>Places</span></button>
+<button id="navNations" type="button" data-open="nations" aria-controls="drawer" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-flag"/></svg><span>Nations</span></button>
+<button id="navProvinces" type="button" data-open="provinces" aria-controls="drawer" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span>Provinces</span></button>
+<button id="navHistory" type="button" data-open="history" aria-controls="drawer" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg><span>History</span></button>
+<button id="navTools" type="button" data-open="tools" aria-controls="drawer" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-adjust"/></svg><span>Tools</span></button>
+
+  </nav>
+  <div id="feedback" class="feedback" role="status" aria-live="polite" hidden></div>
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>

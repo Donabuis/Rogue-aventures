@@ -1,0 +1,3 @@
+# The game's modules ship minified; keep them byte-exact.
+app/** -text
+android/prebuilt/** binary

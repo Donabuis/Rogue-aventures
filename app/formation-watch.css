@@ -1,0 +1,112 @@
+#formationWatch {overflow-wrap:anywhere;color:var(--oil-text)}
+#formationWatch :is(.fw-row,.fw-back) {
+  display:flex;gap:12px;align-items:center;width:100%;min-height:48px;
+  padding:10px 4px;text-align:left;border:0;border-bottom:1px solid var(--oil-fine);
+  border-radius:0;background:none;box-shadow:none;color:inherit;white-space:normal;
+}
+#formationWatch .fw-back {
+  color:var(--oil-light);font:500 .92rem var(--sans);padding:0 0 7px;
+  min-height:44px;justify-content:flex-start;border:0
+}
+#formationWatch .fw-row:hover {background:#f3c97910}
+#formationWatch .fw-name {display:block;flex:1;min-width:0}
+#formationWatch .fw-name b {display:block;font:700 1.25rem/1.12 var(--serif)}
+#formationWatch small {display:block;font:400 .875rem/1.35 var(--sans);color:var(--oil-muted);margin-top:4px}
+#formationWatch .fw-cover {
+  display:flex;gap:14px;align-items:center;padding:18px 14px;min-height:102px;border-radius:5px;
+  border:1px solid var(--oil-edge);box-shadow:inset 0 0 0 3px #1a171952;
+  background:linear-gradient(80deg,#07191eef,#0d222ab0 70%,#0d222a42),var(--plate,var(--gallery-art)) center 55%/cover;
+  color:#fffbe5;text-shadow:0 2px 4px #000
+}
+#formationWatch .fw-cover b {font:700 2rem/.98 var(--serif)}
+#formationWatch .fw-cover small {color:#ffedc2}
+#formationWatch .fw-cover .pv-flag {width:54px;height:36px;box-shadow:0 3px 9px #0008}
+#formationWatch .fw-count,#formationWatch .fw-need {
+  display:block;font:600 .88rem/1.2 var(--sans);color:var(--oil-green);font-variant-numeric:tabular-nums
+}
+#formationWatch .fw-need,#formationWatch .fw-record strong {color:var(--oil-light)}
+#formationWatch .fw-bid {
+  display:grid;grid-template-columns:36px minmax(0,1fr) auto;
+  padding:10px 12px;gap:7px 10px;border:1px solid transparent;border-radius:5px
+}
+#formationWatch .fw-bid[aria-pressed=true] {background:#c8984321;border-color:var(--oil-edge)}
+#formationWatch .fw-track {display:block;grid-column:2/4;height:5px;background:#051518;border-radius:3px;overflow:hidden}
+#formationWatch .fw-track i {display:block;height:100%;background:linear-gradient(90deg,#319580,#9be0b7)}
+#formationWatch .fw-note {font:400 .97rem/1.45 var(--sans);margin:12px 2px;color:var(--oil-soft)}
+#formationWatch .fw-route {
+  margin:10px 0 4px;padding:11px 12px;border:1px solid #799b8b80;border-left:4px solid #79c2a0;
+  border-radius:8px;background:linear-gradient(110deg,#183338d9,#10262ce8);box-shadow:inset 0 1px #ffffff0a
+}
+#formationWatch .fw-route strong {font:700 1.05rem var(--serif);color:#d9f1d7}
+#formationWatch .fw-route .fw-note {margin:4px 0 0;font-size:.91rem;line-height:1.4}
+#formationWatch .fw-route:is([data-kind="war"],[data-kind="unavailable"],[data-kind="refused"]) {border-left-color:#e2916e}
+#formationWatch .fw-route:is([data-kind="war"],[data-kind="unavailable"],[data-kind="refused"]) strong {color:#ffd0b4}
+#formationWatch .fw-route:is([data-kind="unilateral"],[data-kind="elsewhere"],[data-kind="competing"]) {border-left-color:#d8ad60}
+#formationWatch .fw-route:is([data-kind="unilateral"],[data-kind="elsewhere"],[data-kind="competing"]) strong {color:#ffe0a3}
+#formationWatch .fw-letter {
+  padding:12px 16px;background:linear-gradient(90deg,#dcba6b19,transparent);
+  border-left:2px solid var(--oil-light);font:600 1.25rem/1.23 var(--serif);color:#ffefc9
+}
+#formationWatch .fw-letter small {margin-top:8px;color:var(--oil-light)}
+#formationWatch .fw-share {display:flex;justify-content:space-between;gap:12px;padding:8px 2px;font:.95rem var(--sans)}
+#formationWatch .fw-share strong {text-align:right;flex-shrink:0}
+#formationWatch .primary-wide {margin-top:16px}
+#formationWatch .pv-tabs button {min-height:44px;min-width:0;white-space:normal;line-height:1.2}
+#formationWatch .pv-tabs button:first-child {flex-grow:1.22}
+#formationWatch .fw-callout {
+  background:linear-gradient(115deg,#e2af4427,#d99c2e07);border-left:3px solid var(--oil-light);padding:10px
+}
+#formationWatch .fw-pact {--thread:#8ebcd9;border-bottom:1px solid var(--oil-fine);padding:0 9px}
+#formationWatch .fw-pact[data-kind=trade] {--thread:var(--oil-light)}
+#formationWatch .fw-pact[data-kind=coalition] {--thread:#ffb598}
+#formationWatch .fw-pact[data-kind=protectorate] {--thread:#d7b8fa}
+#formationWatch .fw-pact .fw-row {border:0;padding-inline:0}
+#formationWatch .fw-pact .fw-row[aria-expanded=true] {padding-bottom:5px}
+#formationWatch .fw-pact:has([aria-expanded=true]) {background:#183739c9;box-shadow:inset 2px 0 var(--thread);padding-bottom:10px}
+#formationWatch .fw-pact .fw-row small,#formationWatch .fw-toggle {color:var(--thread)}
+#formationWatch .fw-toggle {font:600 1.35rem var(--sans)}
+#formationWatch .fw-pair {display:flex;flex-direction:column;gap:3px}
+#formationWatch .fw-pair .pv-flag {height:17px;width:26px}
+#formationWatch .fw-pair .pv-flag:last-child {margin-left:6px}
+#formationWatch .fw-pact .fw-note {margin:4px 0 8px}
+#formationWatch .fw-vote>small {margin:0 0 4px}
+#formationWatch .fw-vote .fw-row {padding:0;border:0}
+#formationWatch :is(.fw-pact,.fw-vote) .fw-orders {margin-top:9px}
+#formationWatch .fw-orders button {white-space:normal;overflow-wrap:anywhere;min-width:0}
+#formationWatch .fw-sea {
+  display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:6px 8px;
+  padding:14px 12px 9px;border-bottom:1px solid var(--oil-edge);
+  background:linear-gradient(132deg,#2767774a,#05232c87);
+  font:400 1rem/1.35 var(--sans)
+}
+#formationWatch .fw-sea>:nth-child(n+3){grid-column:1/-1}
+#formationWatch .fw-sea small {margin:0;font-size:.875rem}
+#formationWatch .fw-sea .fw-note {margin:2px 0}
+#formationWatch .fw-tide {font:700 1.34rem/1.08 var(--serif);color:var(--oil-light)}
+#formationWatch .fw-sea[data-state="signed"] .fw-tide {color:var(--oil-green)}
+#formationWatch .fw-sea:is([data-state="refused"],[data-state="recalled"]) .fw-tide{color:#ffb594}
+#formationWatch .fw-due {font-size:.94rem;color:var(--oil-light)}
+#formationWatch .fw-ports,#formationWatch .fw-sea .fw-track {display:flex;justify-content:space-between}
+#formationWatch .fw-ports {gap:10px;margin-top:4px;font-size:.89rem;color:var(--oil-light)}
+#formationWatch .fw-ports b:last-child {text-align:right;color:var(--oil-green)}
+#formationWatch .fw-sea .fw-track {height:6px;gap:2px;background:#0007}
+#formationWatch .fw-sea .fw-track i:first-child {background:linear-gradient(90deg,#d59647,#ffe2a4)}
+#formationWatch .fw-distance{text-align:center}
+#formationWatch .fw-orders{display:flex;gap:6px;align-items:stretch;grid-row:2}
+#formationWatch .fw-sea .fw-due{grid-row:3}
+#formationWatch .fw-sea .fw-orders button {
+  flex:1 1 auto;min-width:0;min-height:44px;background:#061e24b0;color:var(--oil-text);
+  font:600 .91rem/1.15 var(--sans);border:1px solid var(--oil-edge);border-radius:5px;
+  padding:6px;white-space:normal;box-shadow:none
+}
+#formationWatch .fw-orders [data-fw="season"]{background:#edcb8d;color:#172c2e}
+#formationWatch .fw-orders button:hover {filter:brightness(1.2)}
+@media(max-width:520px){
+  #formationWatch .fw-sea .fw-orders button {font-size:.875rem;padding:5px 4px;min-height:44px}
+  #formationWatch .fw-sea {padding:10px;gap:5px 8px}
+  #formationWatch .fw-cover {min-height:76px;padding:10px 12px}
+  #formationWatch .fw-cover b {font-size:1.6rem}
+  #formationWatch .fw-bid {padding:7px}
+  #formationWatch .fw-back {padding-bottom:4px}
+  #formationWatch h4.pv-cap {margin-top:12px}
+}

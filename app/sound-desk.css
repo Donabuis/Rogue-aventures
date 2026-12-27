@@ -1,0 +1,50 @@
+/* A single mixer in the foyer, Watch, the turn-based campaign and the Gorge. */
+:is(#foyer,body) .sound-desk {
+  max-width:540px; margin:0 auto; background:#0d2226; color:#fff5d9;
+  border:1px solid #b29c68a6; box-shadow:0 12px 26px #020e1340;
+  font:400 15px/1.35 system-ui,sans-serif; text-align:left;
+  --gold:#ebca8a; --line:#d6c18e38;
+}
+:is(#foyer,body) .sound-desk .sd-player {
+  position:relative; isolation:isolate; overflow:hidden; padding:18px 20px 14px;
+  background:radial-gradient(ellipse at 88% 50%,#6260403d,transparent 60%),linear-gradient(118deg,#273f3b,#1f3231 75%);
+  border-bottom:1px solid var(--line);
+}
+:is(#foyer,body) .sd-player .sd-scenery {position:absolute; bottom:0; right:-5px; width:53%;color:var(--gold);opacity:.39;z-index:-1}
+:is(#foyer,body) .sd-by {font:600 13px/1.3 system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--gold);white-space:pre-wrap}
+:is(#foyer,body) .sd-title {font:normal clamp(22px,4vw,28px)/1.12 Georgia,serif;margin:6px 0 5px;max-width:92%;color:#fff4d7;text-shadow:1px 2px 5px #0a1617}
+:is(#foyer,body) .sd-ed {font-size:14px;color:#d2dfd7}
+:is(#foyer,body) .sd-transport {display:flex;align-items:center;gap:10px;margin-top:13px}
+:is(#foyer,body) .sound-desk button {display:flex;align-items:center;justify-content:center;gap:8px;font:500 14px/1.15 system-ui,sans-serif;color:#ffedc6;background:transparent;cursor:pointer;letter-spacing:normal;text-transform:none;min-height:44px;padding:0;box-shadow:none;border:0;border-radius:0;width:auto;margin:0}
+:is(#foyer,body) .sound-desk button[aria-pressed=false] {color:#9fb3b4}
+:is(#foyer,body) .sound-desk button svg {flex:none;display:block;color:var(--gold);width:20px;height:20px;stroke:currentColor;stroke-width:1.7px;fill:none}
+:is(#foyer,body) .sound-desk .sd-transport button {border:1px solid #dcbf7a88;width:44px;min-width:44px;border-radius:50%;background:#112520}
+:is(#foyer,body) .sd-transport button:first-child svg {stroke-width:2.6}
+:is(#foyer,body) .sd-state {font-size:14px;color:#fff2d6;text-shadow:0 2px 4px #02191b}
+:is(#foyer,body) .sd-controls {display:block;padding:5px 16px}
+:is(#foyer,body) .sd-row {display:grid;grid-template-columns:110px minmax(0,1fr) 42px;gap:8px;align-items:center;min-height:48px}
+:is(#foyer,body) .sd-row + .sd-row {border-top:1px solid var(--line)}
+:is(#foyer,body) .sound-desk .sd-row button {justify-content:start}
+:is(#foyer,body) .sd-row span {font-size:14px;text-align:right;color:var(--gold);font-variant-numeric:tabular-nums}
+:is(#foyer,body) .sound-desk .sd-row input[type=range] {display:block;appearance:auto;accent-color:#e4bc6f;margin:0;padding:0;min-width:0;width:100%;height:44px;cursor:pointer;background:none;border:0;touch-action:pan-y}
+:is(#foyer,body) .sd-preview {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line);background:#172f30}
+:is(#foyer,body) .sound-desk .sd-preview button {padding:12px 0;display:flex;flex-direction:column;gap:5px}
+:is(#foyer,body) .sd-preview button + button {border-left:1px solid var(--line)}
+:is(#foyer,body) .sound-desk button:not(:disabled):hover {background-color:#f1cf881c}
+:is(#foyer,body) .sound-desk button:disabled {opacity:.46;cursor:default}
+:is(#foyer,body) .sound-desk :focus-visible {outline:2px solid var(--gold);outline-offset:0}
+#foyer .actions .audio-open {padding:0;min-width:44px}
+#foyer .actions button {padding:0 6px}
+#foyer .actions .audio-open svg {width:22px}
+#foyer .actions {gap:2px}
+@media (max-width:380px),(orientation:landscape) and (max-height:595px) {
+  #foyer .actions button {gap:4px;padding:0 3px;font-size:13px}
+  :is(#foyer,body) .sd-controls {padding:4px 9px}
+  :is(#foyer,body) .sd-row {grid-template-columns:101px minmax(0,1fr) 38px;gap:5px}
+}
+@media (max-width:330px),(orientation:landscape) and (max-width:745px) and (max-height:595px) {
+  #foyer .actions button:not(.audio-open) svg {display:none}
+}
+#soundGorge {padding:12px;width:min(94vw,566px);color:#fff1c5;background:#0d2226;border:1px solid #b29c68a6}
+#soundGorge::backdrop {background:#06171bbb}
+#soundGorge form {display:flex;justify-content:flex-end;margin-bottom:8px}

@@ -1,0 +1,36 @@
+.watch-replay{display:grid;gap:.65rem;min-width:0;color:var(--ink,#f1eadb)}
+.replay-heading,.replay-controls,.replay-inspect,.replay-selection{display:flex;align-items:center;gap:.5rem}
+.replay-heading,.replay-inspect{justify-content:space-between}.replay-heading strong{font:600 1.2rem Georgia,serif}.replay-heading span{font-size:.8rem;opacity:.82}
+.replay-map{display:block;width:100%;height:auto;margin-inline:auto;background:#1f3d48;border:1px solid #536a61;border-radius:.3rem;image-rendering:pixelated;touch-action:manipulation}
+.replay-ruler{width:100%;min-height:34px;margin:0;accent-color:#c8a869}.replay-controls button{flex:1;min-height:42px}
+.replay-dispatch{margin:0;padding:.65rem .8rem;border-inline-start:3px solid #c8a869;background:#76938a12}
+.replay-inspect{flex-wrap:wrap}.replay-inspect select{min-width:0;max-width:100%}
+.replay-selection{margin:0;font-size:.85rem}.replay-swatch{width:.83rem;height:.83rem;border-radius:2px;border:1px solid #8b9a89;flex-shrink:0}
+/* A date describes one sampled map. The dispatch has its own historical date. */
+.watch-replay .replay-note,.watch-replay .replay-detail{
+  margin:0;color:var(--ad-muted,#b7cadb);font:400 12px/1.4 var(--sans,Arial,sans-serif);
+  overflow-wrap:anywhere;
+}
+.watch-replay .replay-note{grid-row:3;text-align:center}
+.watch-replay .replay-actors{
+  grid-row:7;display:flex;flex-wrap:wrap;align-items:center;gap:6px;
+  font-size:.78rem;color:var(--ad-muted,#b7cadb)
+}
+.watch-replay .replay-actors[hidden],.watch-replay .replay-detail[hidden]{display:none}
+.watch-replay .replay-actors>span{margin-right:2px}
+dialog.campaign-dialog .watch-replay .replay-actors button{
+  min-height:38px;max-width:100%;min-width:0;padding:6px 10px;font-size:.81rem;
+  overflow-wrap:anywhere;line-height:1.25
+}
+dialog.campaign-dialog .watch-replay .replay-actors button[aria-pressed=true]{
+  color:#ffe4ae;border-color:#e0be82;box-shadow:inset 0 -2px #e0be82
+}
+.watch-replay .replay-selection{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.watch-replay .replay-dispatch{overflow-wrap:anywhere;font-size:.88rem;line-height:1.45}
+.watch-replay .replay-ruler{display:block;max-width:100%;min-width:0}
+.watch-replay .replay-detail{padding:0 0 6px 1.33rem}
+.watch-replay .replay-map{cursor:pointer}
+@media(max-width:380px){
+  .watch-replay .replay-inspect select{width:100%}
+  dialog.campaign-dialog .watch-replay .replay-inspect select{flex-basis:100%}
+}

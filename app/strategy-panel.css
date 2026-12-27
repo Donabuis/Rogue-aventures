@@ -1,0 +1,14 @@
+dialog.strategy-panel .str-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+dialog.strategy-panel .str-nav button{padding-inline:3px}
+dialog.strategy-panel .str-nav button[aria-pressed=true]{background:#30445a;color:var(--ad-brass);border-color:#b59d72}
+dialog.strategy-panel .str-content,dialog.strategy-panel article{display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
+dialog.strategy-panel article{border:1px solid var(--ad-line);background:var(--ad-card);padding:12px;border-radius:7px}
+dialog.strategy-panel .str-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+dialog.strategy-panel .str-row output{color:var(--ad-mint);font-size:16px;font-weight:bold}
+dialog.strategy-panel .str-row span{color:var(--ad-muted);font-size:13px}
+dialog.strategy-panel .str-row button{flex:none}
+dialog.strategy-panel input[type=range]{width:100%;margin:0;min-height:36px;accent-color:var(--ad-brass)}
+dialog.strategy-panel .str-content select{width:100%;min-width:0;max-width:100%;text-overflow:ellipsis}
+dialog.strategy-panel h3{color:var(--ad-brass);font:600 18px/1.22 var(--serif);margin:8px 0 0}
+dialog.strategy-panel .dialog-note:empty{display:none}
+dialog.strategy-panel p[role=status]{color:var(--ad-brass)}
