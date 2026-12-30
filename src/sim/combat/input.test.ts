@@ -88,6 +88,42 @@ describe('player input', () => {
     expect(sounds.some((s) => s.name === 'ui_error')).toBe(false);
   });
 
+  it('melee from the loadout goes where the character faces; attack turns to the camera heading', () => {
+    const { game, p } = createRig('shade');
+    const ahead = spawnDummy(game, 0.5, -1.6, { hp: 5000 });
+    const left = spawnDummy(game, -1.6, 0.5, { hp: 5000 });
+    // The camera looks west while the character still faces north.
+    aimAlong(game, p, -1, 0);
+    tap(game, 'ability1');
+    runUntilIdle(game, p);
+    expect(lost(ahead)).toBeGreaterThan(0);
+    expect(lost(left)).toBe(0);
+    expect(p.yaw).toBeCloseTo(0, 6);
+
+    refill(ahead);
+    game.input.held.attack = true;
+    tap(game, 'attack');
+    game.run(ticks(0.3));
+    game.input.held.attack = false;
+    runUntilIdle(game, p);
+    expect(lost(left)).toBeGreaterThan(0);
+    expect(lost(ahead)).toBe(0);
+    expect(p.yaw).toBeCloseTo(Math.PI / 2, 2);
+  });
+
+  it('a mobile self-buff does not lock the facing', () => {
+    const { game, p } = createRig('runeweaver');
+    p.player!.loadout = ['runeweaver_surge', null, null, null];
+    game.input.moveX = 1;
+    game.run(ticks(0.5));
+    const yaw = p.yaw;
+    game.input.moveX = -1;
+    tap(game, 'ability1');
+    game.run(ticks(0.3));
+    expect(p.combat!.action).not.toBeNull();
+    expect(Math.abs(p.yaw - yaw)).toBeGreaterThan(1);
+  });
+
   it('remembers a press made during recovery for a quarter of a second', () => {
     const { game, p } = createRig('vanguard');
     const log = started(game);

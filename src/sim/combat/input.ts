@@ -33,6 +33,7 @@ export function installInput(ctx: Ctx): { update(dt: number): void } {
   let heldBy: Action | null = null;
   /** The action the buttons started. Only that one follows the crosshair; abilities started through the API keep their aim. */
   let own: ActiveAction | null = null;
+  let ownButton: Action = 'attack';
   let soundGap = 0;
   let toastGap = 0;
   // Result of the last `aim` call.
@@ -101,13 +102,15 @@ export function installInput(ctx: Ctx): { update(dt: number): void } {
 
   /**
    * Work out where an ability used now would go. Ranged abilities aim at the point under the crosshair
-   * (terrain or an enemy, up to AIM_RANGE) and fly there from the character's chest; melee follows the camera.
+   * (terrain or an enemy, up to AIM_RANGE) and fly there from the character's chest. Everything else goes
+   * where the character faces: for attack and special that is the camera's heading, which the player
+   * controller turns the character to while those buttons are held.
    */
-  function aim(p: Entity, def: AbilityDef): void {
+  function aim(p: Entity, def: AbilityDef, button: Action): void {
     aimHasPoint = false;
     aimTarget = null;
     if (!ranged(def)) {
-      const f = forwardFromYaw(input.cameraYaw);
+      const f = forwardFromYaw(button === 'attack' || button === 'special' ? input.cameraYaw : p.yaw);
       aimDir.x = f.x;
       aimDir.y = 0;
       aimDir.z = f.z;
@@ -190,18 +193,19 @@ export function installInput(ctx: Ctx): { update(dt: number): void } {
     if (!def) return 'none';
     const blocker = ctx.useBlocker(p, def);
     if (blocker) return blocker;
-    aim(p, def);
+    aim(p, def, button);
     if (aimTarget === null && def.tags && def.tags.includes('target')) return 'disabled';
     const holdable = def.charge !== undefined || def.hold !== undefined;
     if (!ctx.startAbility(p, def, aimDir, aimTarget, aimHasPoint ? aimPoint : null, holdable ? true : undefined)) return 'busy';
     own = p.combat ? p.combat.action : null;
+    ownButton = button;
     if (holdable) heldBy = button;
     return null;
   }
 
   /** Keep an action that is still winding up (or a held stance) pointed where the player is looking. */
   function track(p: Entity, a: ActiveAction, def: AbilityDef): void {
-    aim(p, def);
+    aim(p, def, ownButton);
     a.aim.x = aimDir.x;
     a.aim.y = aimDir.y;
     a.aim.z = aimDir.z;

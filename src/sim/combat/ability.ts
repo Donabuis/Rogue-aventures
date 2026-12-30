@@ -72,6 +72,15 @@ export function installAbilities(ctx: Ctx): Pick<CombatApi, 'useAbility' | 'useA
     return false;
   }
 
+  /** Abilities that go somewhere: the user turns to the aim for these. Mobile self-buffs leave the facing alone. */
+  function directional(def: AbilityDef): boolean {
+    if (!def.mobile || def.hold) return true;
+    for (const e of def.effects) {
+      if (e.type === 'melee' || e.type === 'projectile' || e.type === 'dash' || e.type === 'blink' || e.type === 'leap' || (e.type === 'aoe' && e.at !== 'self')) return true;
+    }
+    return false;
+  }
+
   const silenced = (def: AbilityDef): boolean =>
     def.kind === 'active' || def.kind === 'ultimate' || def.kind === 'special' || (def.tags !== undefined && def.tags.includes('spell'));
 
@@ -694,7 +703,7 @@ export function installAbilities(ctx: Ctx): Pick<CombatApi, 'useAbility' | 'useA
     if (def.invulnerable) c.iframes = Math.max(c.iframes, dt * 2);
 
     // Face the aim, and stand still unless the ability allows moving.
-    if (a.aim.x !== 0 || a.aim.z !== 0) {
+    if ((a.aim.x !== 0 || a.aim.z !== 0) && directional(def)) {
       const yaw = yawFromDir(a.aim.x, a.aim.z);
       if (user.intent) user.intent.faceYaw = yaw;
       else user.yaw = wrapAngle(approachAngle(user.yaw, yaw, TURN_RATE * dt));

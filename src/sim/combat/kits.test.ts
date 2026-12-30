@@ -34,7 +34,7 @@ function effectStatuses(e: AbilityEffect): string[] {
 }
 
 const damaging = (def: AbilityDef): boolean =>
-  def.effects.some((e) => ((e.type === 'melee' || e.type === 'projectile') && true) || ((e.type === 'aoe' || e.type === 'dash') && e.damage !== undefined) || (e.type === 'leap' && e.landing !== undefined));
+  def.effects.some((e) => e.type === 'melee' || e.type === 'projectile' || ((e.type === 'aoe' || e.type === 'dash') && e.damage !== undefined) || (e.type === 'leap' && e.landing !== undefined));
 
 /** Use an ability on a point (and target) and run until the character is free again. */
 function cast(game: Game, p: Entity, key: string, at?: Entity): void {
