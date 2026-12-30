@@ -30,6 +30,12 @@ const PAD_PROBE = 0.5;
 
 type Device = 'mouse' | 'gamepad' | 'touch';
 
+/**
+ * Client input. Keyboard, mouse buttons, gamepad buttons and touch buttons all feed one button tracker as codes;
+ * the binding table says which codes drive which action, and once per frame the result is written to `game.input`
+ * together with movement, the camera angles and the device's aim-assist scale. The mouse turns the camera through
+ * pointer lock, or by dragging where the browser will not grant it.
+ */
 export function createInput(client: Client): InputApi {
   const canvas = client.canvas;
   const buttons = new ButtonTracker();

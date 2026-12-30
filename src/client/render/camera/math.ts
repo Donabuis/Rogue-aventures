@@ -62,7 +62,7 @@ export const shoulderOffset = (zoom: number): number => lerp(SHOULDER_MIN, SHOUL
 export const liftOffset = (zoom: number): number => lerp(LIFT_MIN, LIFT_MAX, zoomT(zoom));
 
 /** Trauma lost per second. */
-export const SHAKE_DECAY = 1.5;
+export const SHAKE_DECAY = 1.2;
 /** Largest shake rotations (radians) and offset (blocks), reached at full trauma. */
 export const SHAKE_YAW = 0.035;
 export const SHAKE_PITCH = 0.03;

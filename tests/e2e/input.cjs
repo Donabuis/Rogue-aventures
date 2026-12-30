@@ -268,24 +268,26 @@ function installHelpers() {
 
     // --- camera shake: the API, a heavy hit, and the setting that turns it off ---
     const roll = () => t.eval(() => Math.abs(window.__client.render.ctx.camera.rotation.z));
-    const rollPeak = async (ms) => {
+    /** Largest roll over the next frames, sampled once per rendered frame in the page. */
+    const rollPeak = (frames) => t.eval(async (n) => {
+      const cam = window.__client.render.ctx.camera;
       let peak = 0;
-      for (let i = 0; i < ms / 60; i++) {
-        peak = Math.max(peak, await roll());
-        await t.wait(60);
+      for (let i = 0; i < n; i++) {
+        await new Promise((r) => requestAnimationFrame(r));
+        peak = Math.max(peak, Math.abs(cam.rotation.z));
       }
       return peak;
-    };
+    }, frames);
     check((await roll()) === 0, 'the camera is level at rest');
     await t.eval(() => window.__client.render.getLayer('camera').shake(0.9));
-    const apiShake = await rollPeak(360);
+    const apiShake = await rollPeak(6);
     await t.wait(1200);
     check(apiShake > 0.004 && (await roll()) === 0, `CameraApi.shake() shakes the view and the trauma decays (peak roll ${apiShake.toFixed(4)} rad)`);
     await t.eval(() => {
       const g = window.__client.game;
       g.combat.dealDamage(null, g.player, { amount: g.player.stats.final.maxHp * 0.3, type: 'true', canCrit: false });
     });
-    const hitShake = await rollPeak(300);
+    const hitShake = await rollPeak(6);
     check(hitShake > 0.002, `a hit for 30% of the player's health shakes the camera (peak roll ${hitShake.toFixed(4)} rad)`);
     await t.wait(1200);
     await t.eval(() => {
@@ -293,7 +295,7 @@ function installHelpers() {
       c.settings.cameraShake = false;
       c.render.getLayer('camera').shake(1);
     });
-    const offShake = await rollPeak(240);
+    const offShake = await rollPeak(5);
     check(offShake === 0, 'with the camera shake setting off nothing shakes');
     await t.eval(() => {
       const c = window.__client;
@@ -617,6 +619,25 @@ function installHelpers() {
     }
     check(overlap.length === 0, `buttons do not overlap${overlap.length ? ': ' + overlap.join(', ') : ''}`);
     check(controls.boxes.attack && controls.boxes.attack.w > controls.boxes.jump.w * 1.3, 'attack is the large button');
+    /** Touch buttons that leave the screen or cover a HUD action slot. */
+    const misplaced = () => page.evaluate(() => {
+      const bad = [];
+      const slots = [...document.querySelectorAll('.ra-slot-box')].map((e) => e.getBoundingClientRect()).filter((q) => q.width > 0);
+      for (const b of document.querySelectorAll('.ra-tb:not([hidden])')) {
+        const q = b.getBoundingClientRect();
+        if (q.left < 0 || q.top < 0 || q.right > innerWidth || q.bottom > innerHeight) bad.push(`${b.getAttribute('aria-label')} off screen`);
+        if (slots.some((r) => q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top)) bad.push(`${b.getAttribute('aria-label')} over the action bar`);
+      }
+      return bad;
+    });
+    const upright = await misplaced();
+    check(upright.length === 0, `upright phone: every button is on screen and clear of the action bar${upright.length ? ' - ' + upright.join(', ') : ''}`);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.waitForTimeout(600);
+    const sideways = await misplaced();
+    check(sideways.length === 0, `sideways phone (844x390): the same${sideways.length ? ' - ' + sideways.join(', ') : ''}`);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(600);
     check(controls.boxes.interact === null, 'interact is hidden while nothing is in focus');
 
     const cdp = await context.newCDPSession(page);
