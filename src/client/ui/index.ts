@@ -1,58 +1,266 @@
-import type { Game } from '../../core/game';
-import type { Client } from '../app';
-import type { UiApi } from './types';
-
 /**
- * PLACEHOLDER UI: a debug read-out and a loading label; the "main menu" starts a game immediately.
- * The UI module owns and replaces this file and everything under src/client/ui/.
+ * User interface shell: title flow, HUD, window manager, settings and notifications.
+ * Later modules add their windows with `client.ui.registerPanel(...)` (see PanelDef in ./types) and can
+ * reuse `iconSvg` (./icons), `attachTooltip` (./tooltip), the DOM helpers (./dom) and the CSS custom
+ * properties and component classes defined in ./ui.css.
  */
-export function createUi(client: Client): UiApi {
-  const root = client.uiRoot;
-  const debug = document.createElement('div');
-  debug.style.cssText = 'position:absolute;left:8px;top:8px;font:12px monospace;color:#fff;text-shadow:0 1px 2px #000;white-space:pre;pointer-events:none';
-  const loading = document.createElement('div');
-  loading.style.cssText = 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;font:20px sans-serif;color:#fff;background:#10131c';
-  root.append(debug, loading);
-  let game: Game | null = null;
-  let acc = 0;
+import './ui.css';
+import type { ToastKind } from '../../core/event-types';
+import type { Game } from '../../core/game';
+import { biomes } from '../../content';
+import type { Client } from '../app';
+import type { UiContext } from './context';
+import { createDeathScreen } from './death';
+import { h, isTyping } from './dom';
+import { levelTone, titleCase } from './format';
+import { createHud } from './hud';
+import { createLoadingScreen } from './loading';
+import { createNotices } from './notices';
+import { helpPanel } from './panels/help';
+import { pausePanel } from './panels/pause';
+import { settingsPanel } from './panels/settings';
+import { COMPACT_WIDTH, computeUiScale, loadPrefs, savePrefs } from './prefs';
+import { createTitleFlow } from './title';
+import { hideTooltip, initTooltip } from './tooltip';
+import type { BannerKind, PanelDef, SaveSource, UiApi } from './types';
+import { createWindows } from './windows';
 
-  return {
-    showMainMenu(): void {
-      const seed = Number(client.params.get('seed')) || Math.floor(Math.random() * 2 ** 31);
-      client.startGame({ seed, character: { name: 'Kindler', classKey: client.params.get('class') ?? 'vanguard' } });
+export { ICON_IDS, iconSvg } from './icons';
+export { attachTooltip } from './tooltip';
+
+/** Escape presses this soon after the browser released the pointer are the same key press. */
+const AUTO_PAUSE_GUARD_MS = 300;
+
+export function createUi(client: Client): UiApi {
+  const host = client.uiRoot;
+  host.classList.add('ra-host');
+  const root = h('div', 'ra-ui');
+  // The page gives every child of #ui pointer events; the shell only wants them on its interactive parts.
+  root.style.pointerEvents = 'none';
+  host.append(root);
+
+  const prefs = loadPrefs();
+  function applyScale(): void {
+    const scale = computeUiScale(innerWidth, innerHeight, prefs.uiScale);
+    host.style.setProperty('--u', `${Math.round(scale * 1000) / 1000}px`);
+    root.classList.toggle('ra-compact', innerWidth / scale < COMPACT_WIDTH);
+  }
+  applyScale();
+
+  const ui: UiContext = {
+    client,
+    root,
+    prefs,
+    applyPrefs(): void {
+      savePrefs(prefs);
+      applyScale();
     },
-    onGameStart(g: Game): void {
-      game = g;
+    get api(): UiApi {
+      return api;
     },
-    onGameEnd(): void {
-      game = null;
-    },
-    update(dt: number): void {
-      acc += dt;
-      if (acc < 0.25) return;
-      acc = 0;
-      const p = game?.player;
-      if (!game || !p) {
-        debug.textContent = '';
-        return;
-      }
-      const zone = game.world.generator.zoneAt(p.pos.x, p.pos.z);
-      debug.textContent =
-        `${client.fps.toFixed(0)} fps  seed ${game.seed}\n` +
-        `pos ${p.pos.x.toFixed(1)} ${p.pos.y.toFixed(1)} ${p.pos.z.toFixed(1)}\n` +
-        `${zone.name} (lv ${zone.level})  ${game.world.generator.biomeAt(p.pos.x, p.pos.z)}`;
-    },
-    isBlocking: () => false,
-    setLoading(visible: boolean, progress = 0, text = 'Loading'): void {
-      loading.style.display = visible ? 'flex' : 'none';
-      loading.textContent = `${text} ${Math.round(progress * 100)}%`;
-    },
-    toast(text: string): void {
-      console.info('[toast]', text);
-    },
-    dispose(): void {
-      debug.remove();
-      loading.remove();
+    sfx(name): void {
+      // The audio module is constructed after the UI; sounds only play once it exists.
+      (client.audio as Client['audio'] | undefined)?.play(name);
     },
   };
+
+  const hud = createHud(ui);
+  const notices = createNotices(ui);
+  const title = createTitleFlow(ui);
+  const windows = createWindows(ui);
+  const loading = createLoadingScreen(ui);
+  const disposeTooltip = initTooltip(root);
+
+  let unsubs: Array<() => void> = [];
+  let wasBlocking = false;
+  let relock = false;
+  let pausedByUi = false;
+  let hadPointerLock = false;
+  let autoPauseAt = -Infinity;
+  const warnedPanels = new Set<string>();
+
+  const quitToTitle = (): void => {
+    client.stopGame();
+    api.showMainMenu();
+  };
+  const death = createDeathScreen(ui, quitToTitle);
+
+  const playing = (): boolean => client.game !== null && client.state === 'playing';
+  const modalUp = (): boolean => title.visible || death.visible || windows.isBlocking();
+
+  /** Keep the simulation pause flag and the pointer lock in step with what is on screen. */
+  function sync(): void {
+    const game = client.game;
+    const pause = windows.isPausing();
+    if (game && pause !== pausedByUi) game.paused = pause;
+    pausedByUi = pause;
+
+    const blocking = modalUp();
+    if (blocking && !wasBlocking) {
+      relock = client.input.pointerLocked;
+      client.input.exitPointerLock();
+      hideTooltip();
+    } else if (!blocking && wasBlocking) {
+      if (relock && playing()) client.input.requestPointerLock();
+      relock = false;
+    }
+    wasBlocking = blocking;
+  }
+
+  const offKey = client.input.onKey((code, ev) => {
+    if (loading.visible) return;
+    if (code === 'Escape') {
+      if (isTyping(ev.target)) {
+        (ev.target as HTMLElement).blur();
+        return;
+      }
+      if (performance.now() - autoPauseAt < AUTO_PAUSE_GUARD_MS) return;
+      if (!windows.escape(playing() && !death.visible && !title.visible)) title.back();
+      sync();
+      return;
+    }
+    if (isTyping(ev.target) || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (playing() && !death.visible && windows.hotkey(code)) sync();
+  });
+
+  // Browsers release the pointer on Escape without always delivering the key press: treat losing the lock as "pause".
+  const onLockChange = (): void => {
+    if (document.pointerLockElement) {
+      hadPointerLock = true;
+      hideTooltip();
+      return;
+    }
+    if (!hadPointerLock) return;
+    hadPointerLock = false;
+    if (!playing() || modalUp()) return;
+    if (windows.open('pause')) autoPauseAt = performance.now();
+    sync();
+  };
+  document.addEventListener('pointerlockchange', onLockChange);
+  globalThis.addEventListener('resize', applyScale);
+
+  function bindGame(game: Game): void {
+    const ev = game.events;
+    unsubs = [
+      ev.on('ui:toast', (e) => notices.toast(e.text, e.kind, e.icon)),
+      ev.on('ui:banner', (e) => notices.banner(e.title, e.subtitle, e.kind)),
+      ev.on('ui:open', (e) => {
+        if (api.openPanel(e.panel, e.data) || windows.has(e.panel) || warnedPanels.has(e.panel)) return;
+        warnedPanels.add(e.panel);
+        console.warn(`[ui] 'ui:open' asked for panel "${e.panel}", which is not registered`);
+      }),
+      ev.on('player:zoneEntered', (e) => {
+        if (e.player !== game.player) return;
+        const level = h('span', 'ra-tone', String(e.zone.level));
+        level.style.setProperty('--tone', `var(--ra-tone-${levelTone(e.zone.level, e.player.player?.level ?? 1)})`);
+        const biome = biomes.find(e.zone.biome)?.name ?? titleCase(e.zone.biome);
+        notices.banner(e.zone.name, [biome, e.zone.safe ? '  ·  Safe haven  ·  Level ' : '  ·  Recommended level ', level], 'zone');
+      }),
+      ev.on('player:levelUp', (e) => {
+        if (e.player === game.player) notices.banner(`Level ${e.level}`, 'Your strength grows, here and in every land.', 'level');
+      }),
+      ev.on('player:died', (e) => {
+        if (e.player !== game.player) return;
+        windows.closeAll();
+        death.show(game, e.player, e.killer);
+        sync();
+      }),
+      ev.on('player:respawned', (e) => {
+        if (e.player !== game.player) return;
+        death.hide();
+        sync();
+      }),
+    ];
+  }
+
+  const api: UiApi = {
+    showMainMenu(): void {
+      windows.closeAll();
+      death.hide();
+      loading.set(false, 0, '');
+      title.show();
+      sync();
+    },
+    onGameStart(game: Game): void {
+      title.hide();
+      windows.closeAll();
+      death.hide();
+      notices.clear();
+      pausedByUi = false;
+      hud.start(game);
+      bindGame(game);
+      sync();
+    },
+    onGameEnd(): void {
+      for (const off of unsubs) off();
+      unsubs = [];
+      hud.stop();
+      hud.setVisible(false);
+      windows.closeAll();
+      death.hide();
+      notices.clear();
+      loading.set(false, 0, '');
+      sync();
+    },
+    update(dt: number): void {
+      const inGame = playing();
+      hud.setVisible(inGame);
+      if (inGame) hud.update(dt);
+      title.update(dt);
+      loading.update(dt);
+      notices.update(dt);
+      windows.update(dt);
+      sync();
+    },
+    isBlocking: () => modalUp() || isTyping(document.activeElement),
+    setLoading(visible: boolean, progress = 0, text = 'Loading'): void {
+      loading.set(visible, progress, text);
+    },
+    toast(text: string, kind?: ToastKind): void {
+      notices.toast(text, kind);
+    },
+    banner(bannerTitle: string, subtitle?: string, kind?: BannerKind): void {
+      notices.banner(bannerTitle, subtitle, kind);
+    },
+    registerPanel(def: PanelDef): void {
+      windows.register(def);
+    },
+    openPanel(id: string, data?: Record<string, unknown>): boolean {
+      if (death.visible || loading.visible) return false;
+      const opened = windows.open(id, data);
+      sync();
+      return opened;
+    },
+    closePanel(id?: string): void {
+      windows.close(id);
+      sync();
+    },
+    togglePanel(id: string): void {
+      if (windows.isOpen(id)) api.closePanel(id);
+      else api.openPanel(id);
+    },
+    isOpen: (id: string) => windows.isOpen(id),
+    setSaveSource(source: SaveSource | null): void {
+      title.setSaveSource(source);
+    },
+    dispose(): void {
+      offKey();
+      document.removeEventListener('pointerlockchange', onLockChange);
+      globalThis.removeEventListener('resize', applyScale);
+      for (const off of unsubs) off();
+      unsubs = [];
+      hud.stop();
+      windows.dispose();
+      title.dispose();
+      disposeTooltip();
+      root.remove();
+      host.classList.remove('ra-host');
+      host.style.removeProperty('--u');
+    },
+  };
+
+  windows.register(pausePanel(ui, quitToTitle));
+  windows.register(settingsPanel(ui, windows));
+  windows.register(helpPanel(ui, windows));
+  return api;
 }
