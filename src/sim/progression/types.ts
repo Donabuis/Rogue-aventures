@@ -67,6 +67,8 @@ export interface PlayerComponent {
   /** Free-form flags for tutorials and one-time events. */
   flags: Record<string, number>;
   hardcore: boolean;
+  /** Zone and point-of-interest ids whose discovery XP has been paid, so a place rewards only once. */
+  explored?: Record<string, 1>;
 }
 
 export interface ClassDef {
@@ -90,6 +92,10 @@ export interface ClassDef {
   skillTree: SkillNodeDef[];
   /** Player model appearance defaults. */
   outfit: { primary: number; secondary: number };
+  /** Active ability known from level 1 without a skill node. */
+  starterAbility?: string;
+  /** The class ultimate: the only ability that fits loadout slot 3. */
+  ultimateAbility?: string;
 }
 
 export type SkillEffect =
@@ -114,6 +120,8 @@ export interface SkillNodeDef {
   requiresLevel?: number;
   /** Effect per rank. */
   effect: SkillEffect;
+  /** Further effects per rank, applied together with `effect` (capstones pair a stat package with a perk). */
+  extraEffects?: SkillEffect[];
 }
 
 /** A permanent, world-independent reward. */
@@ -123,6 +131,27 @@ export interface BoonDef {
   description: string;
   icon: string;
   mods: StatMod[];
+  /** How many times the boon can be granted to one character; the modifiers scale with the count. Default 1. */
+  maxStacks?: number;
+}
+
+/** The parts of the mastery number, for the character sheet. */
+export interface MasteryBreakdown {
+  /** Sum of the levels of every class played. */
+  classLevels: number;
+  /** One point per 10 bestiary entries, and the entry count behind it. */
+  bestiary: number;
+  bestiaryEntries: number;
+  /** One point per 5 discovered points of interest, and the count behind it. */
+  discoveries: number;
+  discoveredPois: number;
+  /** One point per liberated zone. */
+  liberated: number;
+  total: number;
+  /** Bonus steps earned: one per 10 mastery points, each +1% power and +1% max health. */
+  bonusSteps: number;
+  /** Mastery total at which the next bonus step is earned. */
+  nextBonusAt: number;
 }
 
 export interface ProgressionApi {
@@ -147,4 +176,25 @@ export interface ProgressionApi {
   /** Sum of all class levels plus collection bonuses: the account-wide progress number. */
   mastery(player: Entity): number;
   setWorldTier(player: Entity, tier: number): boolean;
+  /** The parts of `mastery`, for the UI. */
+  masteryBreakdown(player: Entity): MasteryBreakdown;
+  /** Enemy level of a zone for a player: zone level + WORLD_TIER_LEVELS x the player's world tier. */
+  effectiveZoneLevel(zoneLevel: number, player?: Entity | null): number;
+  /** Raise the highest selectable world tier (never lowers it). False when nothing changed. */
+  unlockWorldTier(player: Entity, tier: number): boolean;
+  /** How many times the player holds a boon. */
+  boonStacks(player: Entity, boonKey: string): number;
+  /** Known abilities that may go into a loadout slot: actives for slots 0 to 2, the ultimate for slot 3. */
+  loadoutChoices(player: Entity, slot: number): string[];
+}
+
+declare module '../../core/events' {
+  interface GameEvents {
+    /** A skill node gained a rank. */
+    'player:skill': { player: Entity; node: string; rank: number };
+    /** All skill points of the active class were refunded. */
+    'player:respec': { player: Entity };
+    'player:classChanged': { player: Entity; classKey: string; previous: string };
+    'player:worldTier': { player: Entity; tier: number; maxTier: number };
+  }
 }
