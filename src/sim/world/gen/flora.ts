@@ -198,6 +198,7 @@ export class Flora {
   private cWet = false;
   private cTownDist = 0;
   private cTemp = 0;
+  private cBuilt = false;
 
   /** The tree planned by `plan`. */
   private kind = 0;
@@ -228,6 +229,7 @@ export class Flora {
       this.cWet = (g.flags[i] & COL_WET) !== 0;
       this.cTownDist = g.townDist[i];
       this.cTemp = g.temperature[i];
+      this.cBuilt = g.built[i] === 1;
     } else {
       const t = this.terrain;
       t.sample(x, z);
@@ -236,6 +238,7 @@ export class Flora {
       this.cWet = t.wet;
       this.cTownDist = t.townDist;
       this.cTemp = t.site.temperature;
+      this.cBuilt = t.built;
     }
   }
 
@@ -256,7 +259,7 @@ export class Flora {
     this.look(tx, tz);
     const ground = this.cGround;
     const surf = this.cSurf;
-    if (this.cWet || ground < SL - 1 || this.cTownDist < CLEARING_INNER) return false;
+    if (this.cWet || ground < SL - 1 || this.cTownDist < CLEARING_INNER || this.cBuilt) return false;
     const patch = this.nPatch.noise2(tx / 75, tz / 75);
     const pick = (hash32(hc ^ 0x68bc21eb) & 0xffff) / 65536;
     const warm = this.cTemp > 0.6;

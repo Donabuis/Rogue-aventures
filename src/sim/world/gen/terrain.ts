@@ -31,6 +31,19 @@ for (const [from, to, id] of [[5, 9, B.SLATE], [17, 20, B.LIMESTONE], [29, 33, B
   for (let i = from; i <= to; i++) STRATA[i] = id;
 }
 
+/**
+ * Reshapes the height field where structures stand (levelled pads, sunken arenas). The generator
+ * installs one; without it the terrain is purely natural, which is also what structure planning samples.
+ */
+export interface TerrainShaper {
+  /** Whether the column last passed to `shape` is built on: no trees there and a full cave roof below. */
+  built: boolean;
+  /** Called at the start of every column query, before any sampling state is touched, so it may sample terrain itself. */
+  enter(x: number, z: number): void;
+  /** The height of the column after structures, given its natural height. */
+  shape(x: number, z: number, h: number): number;
+}
+
 const ss = (e0: number, e1: number, x: number): number => {
   const t = x <= e0 ? 0 : x >= e1 ? 1 : (x - e0) / (e1 - e0);
   return t * t * (3 - 2 * t);
@@ -65,6 +78,9 @@ export class Terrain {
   /** Distance in blocks to the nearest land zone centre. */
   townDist = 0;
   site!: ZoneSite;
+  /** The column is part of a structure footprint or road (always false without a shaper). */
+  built = false;
+  shaper: TerrainShaper | null = null;
 
   /** Outputs of `dress`. */
   topB = 0;
@@ -169,6 +185,8 @@ export class Terrain {
 
   /** Evaluate an integer world column. */
   sample(x: number, z: number): void {
+    const shaper = this.shaper;
+    if (shaper !== null) shaper.enter(x, z);
     const zf = this.zones;
     zf.sample(x, z);
     const px = zf.px;
@@ -225,6 +243,10 @@ export class Terrain {
       }
     }
     if (h > 160) h = 160 + (h - 160) * 0.55;
+    if (shaper !== null) {
+      h = shaper.shape(x, z, h);
+      this.built = shaper.built;
+    }
     h = h < 3 ? 3 : h > MAX_HEIGHT ? MAX_HEIGHT : h;
 
     const ground = Math.floor(h);
