@@ -51,7 +51,10 @@ export interface Rig {
 /** An arena with a player standing at its centre. Critical hits are off unless a test turns them on. */
 export function createRig(classKey = 'vanguard', seed = 7): Rig {
   const game = createArena(seed);
+  // Combat tests measure the class alone in an empty arena: no wildlife wandering in, no starter gear stats.
+  game.flags.ambientSpawnsOff = 1;
   const p = game.spawnPlayer({ name: 'Tester', classKey }, { x: 0.5, y: FLOOR, z: 0.5 });
+  for (const slot of ['mainhand', 'offhand'] as const) game.items.unequip(p, slot);
   setBaseStats(p, { critChance: 0 });
   // Let the body settle on the floor, with the crosshair looking level over the character's shoulder.
   aimAlong(game, p, 0, -1);

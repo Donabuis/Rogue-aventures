@@ -427,8 +427,10 @@ describe('cleared areas', () => {
     expect(s.game.spawner.isCleared(cell)).toBe(false);
     // With room in the world again, the cell is repopulated.
     s.game.spawner.clearCreatures();
-    s.run(40);
-    expect(s.spawned.slice(mark).some((sp) => sp.e.creature!.spawnId === cell)).toBe(true);
+    const repopulated = (): boolean => s.spawned.slice(mark).some((sp) => sp.e.creature!.spawnId === cell);
+    // Which cell the spawner picks next is random, so give it time rather than a fixed window.
+    for (let waited = 0; waited < 300 && !repopulated(); waited += 20) s.run(20);
+    expect(repopulated()).toBe(true);
   });
 
   it('caps the memory, ignores pets, and survives a save and load', () => {

@@ -26,6 +26,8 @@ interface Rig {
 function setup(classKey = 'vanguard', seed = 11): Rig {
   const game = new Game({ seed });
   const p = game.spawnPlayer({ name: 'Tester', classKey }, AT);
+  // Measure the class alone: the starting kit's weapon and shield add stats of their own.
+  for (const slot of ['mainhand', 'offhand'] as const) game.items.unequip(p, slot);
   return { game, p, pc: p.player!, prog: game.progression };
 }
 

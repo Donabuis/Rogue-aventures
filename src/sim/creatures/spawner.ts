@@ -422,6 +422,8 @@ export function createSpawnSystem(game: Game): System & SpawnApi {
         sweepTimer = 1;
         sweep(player, 1);
       }
+      // World flag for tests, cinematic moments and peaceful play: no new ambient spawns while set.
+      if (game.flags.ambientSpawnsOff) return;
       spawnTimer -= dt;
       if (spawnTimer <= 0) {
         spawnTimer = T.interval;

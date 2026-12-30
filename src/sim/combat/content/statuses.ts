@@ -92,8 +92,7 @@ export const STATUSES: StatusDef[] = [
   },
   {
     key: 'wellfed', name: 'Well Fed', icon: 'food', kind: 'buff', duration: 300, maxStacks: 1,
-    description: 'A good meal: health and stamina come back faster.',
-    mods: [{ stat: 'hpRegen', add: 1.5 }, { stat: 'staminaRegen', pct: 0.1 }],
+    description: 'A good meal is doing you good. Its benefits depend on what you ate.',
   },
   {
     key: 'enraged', name: 'Enraged', icon: 'roar', kind: 'buff', duration: 10, maxStacks: 1,
