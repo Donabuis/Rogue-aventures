@@ -320,18 +320,21 @@ describe('ambient spawner', () => {
 
     // Out towards the edge of the starting zone a few hostile creatures appear, but only a few.
     const edge = scene({ x: 150, z: 0 }, MIDNIGHT);
+    const gen = edge.game.world.generator;
+    // Members of a group placed just across the border may stand a few blocks inside the safe zone.
+    const wellInside = (e: Entity): boolean => [[0, 0], [6, 0], [-6, 0], [0, 6], [0, -6]].every(([dx, dz]) => gen.zoneAt(e.pos.x + (dx as number), e.pos.z + (dz as number)).safe);
     let mostHostile = 0;
     for (let cycle = 0; cycle < 5; cycle++) {
       edge.run(15, () => {
-        if (edge.game.time.tick % 30 === 0) mostHostile = Math.max(mostHostile, edge.alive().filter((e) => isHostile(e) && edge.game.world.generator.zoneAt(e.pos.x, e.pos.z).safe).length);
+        if (edge.game.time.tick % 30 === 0) mostHostile = Math.max(mostHostile, edge.alive().filter((e) => isHostile(e) && wellInside(e)).length);
       });
       edge.game.spawner.clearCreatures();
     }
-    const inSafe = edge.spawned.filter((sp) => edge.game.world.generator.zoneAt(sp.e.pos.x, sp.e.pos.z).safe);
+    const inSafe = edge.spawned.filter((sp) => wellInside(sp.e));
     expect(inSafe.length).toBeGreaterThan(40);
     expect(inSafe.some((sp) => sp.def.temperament === 'aggressive')).toBe(true);
-    // The cap is checked before a group is placed, so one group may overshoot it.
-    expect(mostHostile).toBeLessThanOrEqual(T.safeHostileCap + 5);
+    expect(mostHostile).toBeGreaterThan(0);
+    expect(mostHostile).toBeLessThanOrEqual(T.safeHostileCap);
     for (const sp of inSafe) {
       expect(sp.e.creature!.rank, sp.def.key).toBe('normal');
       if (sp.def.temperament === 'aggressive') expect(Math.hypot(sp.e.pos.x - zone.center.x, sp.e.pos.z - zone.center.z), sp.def.key).toBeGreaterThan(T.safeRadius);

@@ -72,7 +72,7 @@ function look(world: World, body: BodyComponent, x: number, feetY: number, z: nu
   return probeGround(world, body, x, feetY, z, dx, dz, PROBE_AHEAD + stride) === HAZARD ? HAZARD : near;
 }
 
-export function stop(intent: MoveIntent): void {
+function stop(intent: MoveIntent): void {
   intent.x = 0;
   intent.z = 0;
   intent.vertical = 0;

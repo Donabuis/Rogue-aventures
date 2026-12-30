@@ -45,7 +45,8 @@ const SECOND_BIOME = { x: 318, z: 61 };
       if (!g.world.isLoaded(e.pos.x, e.pos.z)) continue;
       if (!g.physics.isBoxFree(e.pos, b.radius * 0.8, b.height * 0.8)) problems.push(`${where} (${e.name}, ${e.ai.state}) is inside terrain`);
       const walker = b.gravityScale > 0;
-      if (walker && e.age > 2 && !b.onGround && !b.inWater && Math.abs(e.vel.y) < 0.01) problems.push(`${where} hangs in the air`);
+      // A jump's apex and a step up a ledge are also airborne with no vertical speed, but only for an instant.
+      if (walker && !b.onGround && !b.inWater && b.airTime > 1.5 && Math.abs(e.vel.y) < 0.01) problems.push(`${where} hangs in the air`);
       if (!walker && !b.canFly && e.age > 2 && !b.inWater) problems.push(`${where} is a fish out of water`);
       if (b.canFly && b.inWater && e.age > 2) problems.push(`${where} is a flyer in the water`);
       if (!e.visual || !(e.visual.scale > 0.3 && e.visual.scale < 3.2)) problems.push(`${where} has an odd scale`);
@@ -86,7 +87,8 @@ const SECOND_BIOME = { x: 318, z: 61 };
       const spot = g.physics.findStandable(x, z, best.pos.y + 4);
       if (!spot || Math.abs(spot.y - best.pos.y) > 1.5 || g.world.isLiquid(Math.floor(x), Math.floor(spot.y), Math.floor(z))) continue;
       g.physics.teleport(p, spot);
-      c.input.yaw = Math.atan2(-(best.pos.x - spot.x), -(best.pos.z - spot.z));
+      // Look a little past the subject, so the player's own back does not hide it.
+      c.input.yaw = Math.atan2(-(best.pos.x - spot.x), -(best.pos.z - spot.z)) + 0.32;
       p.yaw = c.input.yaw;
       c.input.pitch = pitch;
       c.input.zoom = zoom;
@@ -122,7 +124,7 @@ const SECOND_BIOME = { x: 318, z: 61 };
     check(day.hostile === 0, `meadow by day: nothing hostile near the first town (${day.hostile})`);
     check(Object.keys(day.kinds).length >= 3, `meadow by day: ${Object.keys(day.kinds).length} kinds of creature`);
 
-    const subject = await lookAt('peaceful', 5, 5);
+    const subject = await lookAt('peaceful', 4, 6, -0.3);
     check(subject !== null, `found wildlife to look at: ${JSON.stringify(subject)}`);
     // Let the zone banner fade before the picture.
     await t.page.waitForTimeout(5000);
@@ -159,7 +161,7 @@ const SECOND_BIOME = { x: 318, z: 61 };
     const hunter = await lookAt('hostile', 9, 8);
     check(hunter !== null, `found a hostile creature to look at: ${JSON.stringify(hunter)}`);
     // Let it notice the player and close in, so the shot shows it facing its target at the player's scale.
-    console.log('screenshot', await frame('creatures-pinewood-hostile', 100));
+    console.log('screenshot', await frame('creatures-pinewood-hostile', 150));
     const fight = await t.eval(() => {
       const g = window.__client.game;
       const after = g.entities.ofKind('creature').filter((e) => e.ai && e.ai.targetId === g.player.id);
@@ -177,10 +179,10 @@ const SECOND_BIOME = { x: 318, z: 61 };
     report('pinewood by night', woodNight);
     check(woodNight.total > 15, `pinewood by night: populated (${woodNight.total})`);
     check(woodNight.hostile >= wood.hostile, `pinewood by night: at least as dangerous as by day (${woodNight.hostile} against ${wood.hostile})`);
-    await t.eval(() => window.__dbg.setTime(0.8));
-    const dusk = await lookAt('hostile', 9, 10, -0.5);
+    await t.eval(() => window.__dbg.setTime(0.745));
+    const dusk = await lookAt('hostile', 8, 9, -0.4);
     console.log(`dusk subject: ${JSON.stringify(dusk)}`);
-    console.log('screenshot', await frame('creatures-pinewood-dusk', 90));
+    console.log('screenshot', await frame('creatures-pinewood-dusk', 150));
 
     const errors = await t.allErrors();
     check(errors.length === 0, `no errors${errors.length ? ': ' + errors.join(' | ').slice(0, 800) : ''}`);

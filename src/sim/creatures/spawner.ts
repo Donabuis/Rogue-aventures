@@ -374,6 +374,7 @@ export function createSpawnSystem(game: Game): System & SpawnApi {
     let count = rng.int(def.group[0], def.group[1]);
     if (night && hostile && def.group[1] > 1) count++;
     count = Math.min(count, cap - population, T.cellCap - inCell);
+    if (hostile && zone.safe) count = Math.min(count, T.safeHostileCap - hostiles);
     const canPromote = !def.rank && !zone.safe && def.temperament !== 'passive' && def.temperament !== 'skittish';
     let placed = 0;
     for (let i = 0; i < count; i++) {
