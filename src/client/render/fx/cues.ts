@@ -174,6 +174,13 @@ const CUES: Record<KnownVfxName, CueDef> = {
       const e = s.emit;
       e.ring(ST.spark, p.x, p.y + 0.2, p.z, 26, 0.5, 6, 2, p.r, p.g, p.b, 1.3);
       e.sphere(ST.sparkle, p.x, p.y + 1, p.z, 14, 1, 3, 2, 0.6, 1, 1, 1, 1.1);
+      e.disc(ST.mote, p.x, p.y, p.z, 36, 0.8, 0.4, 3, 7, p.r, p.g, p.b, 1.4);
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        const x = p.x + Math.cos(a) * 0.8;
+        const z = p.z + Math.sin(a) * 0.8;
+        e.segment(ST.ray, x, p.y, z, x, p.y + e.rng.range(2.4, 3.8), z, p.r, p.g, p.b, 1.4);
+      }
       e.hex(ST.flash, p.x, p.y + 1, p.z, 0, 0, 0, WHITE, 3);
       s.decal(DECAL_RING, SHAPE_CIRCLE, p.x, p.y, p.z, 0, -1, reach(p, 3.2), Math.PI, 0, 0.7, p.color, p.entityId);
       s.stream(STREAM_COLUMN, p.x, p.y, p.z, 0, -1, 0.75, 0, p.duration > 0 ? p.duration : 1.4, p.color, p.scale, p.entityId);
@@ -295,8 +302,8 @@ const CUES: Record<KnownVfxName, CueDef> = {
       const radius = reach(p, 2.5);
       const leaves = Math.min(36, Math.round((14 + radius * 3) * p.scale));
       e.sphere(ST.leaf, p.x, p.y + 0.3, p.z, leaves >> 1, radius, radius * 2.6, 2.5, 0.2, p.r, p.g, p.b, 1.1);
-      e.sphere(ST.leaf, p.x, p.y + 0.3, p.z, leaves - (leaves >> 1), radius, radius * 2.6, 2.5, 0.2, linR(0x3f8a3a), linG(0x3f8a3a), linB(0x3f8a3a), 1.1);
-      e.disc(ST.mote, p.x, p.y, p.z, Math.min(28, Math.round(8 + radius * 2)), radius * 0.9, 0.3, 1, 3, linR(0xcfff8a), linG(0xcfff8a), linB(0xcfff8a), 1);
+      e.sphere(ST.leaf, p.x, p.y + 0.3, p.z, leaves - (leaves >> 1), radius, radius * 2.6, 2.5, 0.2, linR(0xb8e86a), linG(0xb8e86a), linB(0xb8e86a), 1.1);
+      e.disc(ST.mote, p.x, p.y, p.z, Math.min(34, Math.round(12 + radius * 3)), radius * 0.9, 0.3, 1, 3, linR(0xcfff8a), linG(0xcfff8a), linB(0xcfff8a), 1.2);
       ringDecal(s, p, radius, 0.45);
     },
   },

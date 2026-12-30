@@ -54,7 +54,7 @@ const FLASH_TIME = 0.28;
 
 const lin = (hex: number): readonly [number, number, number] => [linR(hex), linG(hex), linB(hex)];
 const C = {
-  flameHot: 0xffd36a, flame: 0xff7a2a, blood: lin(0xc81e1e), poison: lin(0x6fdc3c), frost: lin(0xbfeaff), ice: lin(0x9fdcff), shock: lin(0xfff27a),
+  flameHot: 0xffd36a, flame: 0xff7a2a, blood: lin(0xe0241c), poison: lin(0x6fdc3c), frost: lin(0xbfeaff), ice: lin(0x9fdcff), shock: lin(0xfff27a),
   star: lin(0xffe45a), vine: lin(0x3f8a3a), vineLeaf: lin(0x6cc04a), shimmer: lin(0xbfc8e8), fortified: lin(0xffd27a), shield: lin(0x7fd8ff),
   haste: lin(0xfff6c0), regen: lin(0x5cf07a), rage: lin(0xff3a2a), mark: lin(0xff4a4a),
 };
@@ -68,6 +68,10 @@ export class Auras {
   private readonly flashId = new Int32Array(FLASH_SLOTS).fill(-1);
   private readonly flashLeft = new Float32Array(FLASH_SLOTS);
   private cursor = 0;
+  /** The point last picked by `spot`. */
+  private sx = 0;
+  private sy = 0;
+  private sz = 0;
 
   constructor(private readonly emit: Emitter, private readonly renderer: ParticleRenderer) {}
 
@@ -124,39 +128,68 @@ export class Auras {
     );
   }
 
+  /** Pick a random point on the body's surface into `sx`, `sy`, `sz`. */
+  private spot(x: number, y: number, z: number, radius: number, height: number): void {
+    const rng = this.emit.rng;
+    const a = rng.next() * TAU;
+    const d = radius * (0.6 + 0.5 * rng.next());
+    this.sx = x + Math.cos(a) * d;
+    this.sy = y + rng.next() * height * 0.9;
+    this.sz = z + Math.sin(a) * d;
+  }
+
   private draw(aura: number, e: Entity, x: number, y: number, z: number, radius: number, height: number, strength: number, dt: number, time: number): void {
     const emit = this.emit;
     const pool = emit.pool;
     const rng = emit.rng;
-    const a = rng.next() * TAU;
-    const d = radius * (0.6 + 0.5 * rng.next());
-    // A random point on the body's surface for this frame's particle.
-    const px = x + Math.cos(a) * d;
-    const pz = z + Math.sin(a) * d;
-    const py = y + rng.next() * height * 0.9;
     switch (aura) {
       case AURA_BURN:
-        for (let n = rng.count(9 * strength * dt); n > 0; n--) emit.hex(ST.flame, px, py, pz, 0, rng.range(0.6, 1.6), 0, rng.next() < 0.5 ? C.flameHot : C.flame, 0.6);
-        for (let n = rng.count(3 * dt); n > 0; n--) emit.hex(ST.ember, px, y + height * 0.8, pz, rng.signed() * 0.5, rng.range(0.8, 1.8), rng.signed() * 0.5, C.flame);
+        for (let n = rng.count(12 * strength * dt); n > 0; n--) {
+          this.spot(x, y, z, radius, height);
+          emit.hex(ST.flame, this.sx, this.sy, this.sz, 0, rng.range(0.6, 1.6), 0, rng.next() < 0.5 ? C.flameHot : C.flame, 0.9);
+        }
+        for (let n = rng.count(4 * dt); n > 0; n--) {
+          this.spot(x, y, z, radius, height);
+          emit.hex(ST.ember, this.sx, y + height * 0.8, this.sz, rng.signed() * 0.5, rng.range(0.8, 1.8), rng.signed() * 0.5, C.flame, 1.3);
+        }
         break;
       case AURA_BLEED:
-        for (let n = rng.count(5 * strength * dt); n > 0; n--) pool.spawn(ST.drip, px, y + height * rng.range(0.35, 0.8), pz, 0, 0, 0, C.blood[0], C.blood[1], C.blood[2]);
+        for (let n = rng.count(7 * strength * dt); n > 0; n--) {
+          this.spot(x, y, z, radius, height);
+          pool.spawn(ST.drip, this.sx, y + height * rng.range(0.35, 0.8), this.sz, (this.sx - x) * 1.5, 0.5, (this.sz - z) * 1.5, C.blood[0], C.blood[1], C.blood[2], 1.4);
+        }
         break;
       case AURA_POISON:
-        for (let n = rng.count(5 * strength * dt); n > 0; n--) pool.spawn(ST.bubble, px, py, pz, 0, rng.range(0.2, 0.7), 0, C.poison[0], C.poison[1], C.poison[2], 0.9);
+        for (let n = rng.count(8 * strength * dt); n > 0; n--) {
+          this.spot(x, y, z, radius * 1.2, height);
+          pool.spawn(ST.bubble, this.sx, this.sy, this.sz, 0, rng.range(0.3, 0.9), 0, C.poison[0], C.poison[1], C.poison[2], 1.5);
+        }
         break;
       case AURA_CHILL:
-        for (let n = rng.count(5 * strength * dt); n > 0; n--) pool.spawn(ST.frostMote, px, py, pz, rng.signed() * 0.3, rng.range(-0.2, 0.3), rng.signed() * 0.3, C.frost[0], C.frost[1], C.frost[2], 1.1);
+        for (let n = rng.count(8 * strength * dt); n > 0; n--) {
+          this.spot(x, y, z, radius * 1.2, height);
+          pool.spawn(ST.frostMote, this.sx, this.sy + 0.2, this.sz, rng.signed() * 0.3, rng.range(-0.2, 0.3), rng.signed() * 0.3, C.frost[0], C.frost[1], C.frost[2], 1.8);
+        }
         break;
       case AURA_FROZEN:
         this.shell(e, x, y, z, radius, height, C.ice, 0.42, 0.15);
-        for (let n = rng.count(2.5 * dt); n > 0; n--) pool.spawn(ST.sparkle, px, py, pz, 0, 0.2, 0, 1, 1, 1, 0.7);
+        for (let n = rng.count(2.5 * dt); n > 0; n--) {
+          this.spot(x, y, z, radius * 1.3, height);
+          pool.spawn(ST.sparkle, this.sx, this.sy, this.sz, 0, 0.2, 0, 1, 1, 1, 0.8);
+        }
         break;
       case AURA_SHOCK:
-        for (let n = rng.count(4 * strength * dt); n > 0; n--) {
-          emit.bolt(ST.bolt, px, py, pz, px + rng.signed() * 0.5, py + rng.signed() * 0.5, pz + rng.signed() * 0.5, 3, 0.12, C.shock[0], C.shock[1], C.shock[2], 0.55);
+        for (let n = rng.count(7 * strength * dt); n > 0; n--) {
+          this.spot(x, y, z, radius, height);
+          emit.bolt(
+            ST.arc, this.sx, this.sy, this.sz, this.sx + rng.signed() * 0.7, this.sy + rng.signed() * 0.7, this.sz + rng.signed() * 0.7, 3, 0.16,
+            C.shock[0], C.shock[1], C.shock[2], 0.9,
+          );
         }
-        for (let n = rng.count(4 * dt); n > 0; n--) pool.spawn(ST.spark, px, py, pz, rng.signed() * 3, rng.range(0, 3), rng.signed() * 3, C.shock[0], C.shock[1], C.shock[2], 0.8);
+        for (let n = rng.count(8 * dt); n > 0; n--) {
+          this.spot(x, y, z, radius, height);
+          pool.spawn(ST.spark, this.sx, this.sy, this.sz, rng.signed() * 3, rng.range(0, 3), rng.signed() * 3, C.shock[0], C.shock[1], C.shock[2], 1.2);
+        }
         break;
       case AURA_STUN: {
         const orbit = Math.max(0.35, radius * 0.8);
@@ -187,7 +220,10 @@ export class Auras {
         break;
       }
       case AURA_STEALTH:
-        for (let n = rng.count(4 * dt); n > 0; n--) pool.spawn(ST.sparkle, px, py, pz, 0, 0.1, 0, C.shimmer[0], C.shimmer[1], C.shimmer[2], 0.5);
+        for (let n = rng.count(4 * dt); n > 0; n--) {
+          this.spot(x, y, z, radius, height);
+          pool.spawn(ST.sparkle, this.sx, this.sy, this.sz, 0, 0.1, 0, C.shimmer[0], C.shimmer[1], C.shimmer[2], 0.5);
+        }
         break;
       case AURA_FORTIFIED:
         this.shell(e, x, y, z, radius, height, C.fortified, 0.16, 0.3);
@@ -196,20 +232,26 @@ export class Auras {
         this.shell(e, x, y, z, radius, height, C.shield, 0.2, 0.45);
         break;
       case AURA_HASTE: {
-        const speed = Math.hypot(e.vel.x, e.vel.z);
-        if (speed > 1) {
-          // Streaks left behind the runner: they point along the motion and fall back from it.
-          for (let n = rng.count(11 * dt); n > 0; n--) pool.spawn(ST.speed, px, py, pz, -e.vel.x * 0.35, 0, -e.vel.z * 0.35, C.haste[0], C.haste[1], C.haste[2]);
-        } else {
-          for (let n = rng.count(3 * dt); n > 0; n--) pool.spawn(ST.speed, px, y + 0.1, pz, 0, 2.5, 0, C.haste[0], C.haste[1], C.haste[2]);
+        const moving = Math.hypot(e.vel.x, e.vel.z) > 1;
+        for (let n = rng.count((moving ? 14 : 6) * dt); n > 0; n--) {
+          this.spot(x, y, z, radius, height);
+          // On the move the streaks fall back along the path; at rest they shoot up from the feet.
+          if (moving) pool.spawn(ST.speed, this.sx, this.sy, this.sz, -e.vel.x * 0.35, 0, -e.vel.z * 0.35, C.haste[0], C.haste[1], C.haste[2], 1.6);
+          else pool.spawn(ST.speed, this.sx, y + 0.1, this.sz, 0, 3.2, 0, C.haste[0], C.haste[1], C.haste[2], 1.6);
         }
         break;
       }
       case AURA_REGEN:
-        for (let n = rng.count(2.5 * dt); n > 0; n--) emit.plus(ST.plus, px, py, pz, 0, rng.range(0.5, 1), 0, 0.18, C.regen[0], C.regen[1], C.regen[2]);
+        for (let n = rng.count(3 * dt); n > 0; n--) {
+          this.spot(x, y, z, radius, height);
+          emit.plus(ST.plus, this.sx, this.sy, this.sz, 0, rng.range(0.5, 1), 0, 0.24, C.regen[0], C.regen[1], C.regen[2]);
+        }
         break;
       case AURA_ENRAGED:
-        for (let n = rng.count(8 * dt); n > 0; n--) pool.spawn(ST.steam, px, y + height * rng.range(0.6, 1), pz, 0, rng.range(0.8, 1.8), 0, C.rage[0], C.rage[1], C.rage[2], 0.9);
+        for (let n = rng.count(9 * dt); n > 0; n--) {
+          this.spot(x, y, z, radius, height);
+          pool.spawn(ST.steam, this.sx, y + height * rng.range(0.6, 1), this.sz, 0, rng.range(0.8, 1.8), 0, C.rage[0], C.rage[1], C.rage[2], 0.9);
+        }
         break;
       case AURA_MARKED: {
         // A chevron pointing down at the target, turning so it reads from every side.

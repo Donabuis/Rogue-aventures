@@ -22,8 +22,8 @@ export const MOTE_KINDS = 12;
 
 /** Motes per second around the camera at full quality, by day and by night, for each biome mood. */
 const MOODS: Record<string, ReadonlyArray<readonly [kind: number, day: number, night: number]>> = {
-  meadow: [[MOTE_SEED, 2.5, 0.3], [MOTE_PETAL, 1.5, 0], [MOTE_FIREFLY, 0, 5]],
-  forest: [[MOTE_SEED, 1.2, 0.2], [MOTE_LEAF, 2, 0.6], [MOTE_FIREFLY, 0, 6]],
+  meadow: [[MOTE_SEED, 2.5, 0.3], [MOTE_PETAL, 1.5, 0], [MOTE_FIREFLY, 0, 7]],
+  forest: [[MOTE_SEED, 1.2, 0.2], [MOTE_LEAF, 2, 0.6], [MOTE_FIREFLY, 0, 8]],
   snow: [[MOTE_GLINT, 7, 3]],
   desert: [[MOTE_DUST, 5, 2]],
   swamp: [[MOTE_MIST, 2.5, 3], [MOTE_FIREFLY, 0, 1.5]],
@@ -58,6 +58,8 @@ const QUALITY: Record<Settings['quality'], number> = { low: 0.35, medium: 0.65, 
 /** Motes appear between these distances from the camera, over ground found within this many blocks above and below it. */
 const NEAR = 2.5;
 const FAR = 17;
+const AHEAD_SHARE = 0.65;
+const AHEAD_SPREAD = 1.1;
 const SEARCH_ABOVE = 3;
 const SEARCH_BELOW = 12;
 const BIOME_POLL = 0.5;
@@ -77,8 +79,8 @@ interface MoteLook {
 const soft = P_PULSE;
 const LOOKS: MoteLook[] = [];
 LOOKS[MOTE_FIREFLY] = {
-  style: particleStyle({ lifeMin: 4, lifeMax: 7, size0: 0.075, size1: 0.075, drag: 1.2, wander: 2.2, glow: 0.7, flags: P_EMISSIVE | P_TWINKLE | soft }),
-  colors: [0xd8ff6a, 0xf2ff9a], low: 0.4, high: 2.6, drift: 0.4, vyMin: -0.1, vyMax: 0.2,
+  style: particleStyle({ lifeMin: 4, lifeMax: 7, size0: 0.1, size1: 0.1, drag: 1.2, wander: 2.2, glow: 0.8, flags: P_EMISSIVE | P_TWINKLE | soft }),
+  colors: [0xe4ff6a, 0xf6ffa0], low: 0.4, high: 2.6, drift: 0.4, vyMin: -0.1, vyMax: 0.2,
 };
 LOOKS[MOTE_SEED] = {
   style: particleStyle({ lifeMin: 5, lifeMax: 8, size0: 0.05, size1: 0.05, gravity: 0.25, drag: 1, wander: 1.2, wind: 1, flags: soft }),
@@ -145,7 +147,8 @@ export class Ambient {
 
   constructor(private readonly emit: Emitter) {}
 
-  update(dt: number, game: Game, env: RenderEnv, quality: Settings['quality'], camX: number, camY: number, camZ: number): void {
+  /** `facing` is the camera's heading on the XZ plane, in radians from +X. */
+  update(dt: number, game: Game, env: RenderEnv, quality: Settings['quality'], camX: number, camY: number, camZ: number, facing: number): void {
     this.poll -= dt;
     if (this.poll <= 0 && game.player) {
       this.poll = BIOME_POLL;
@@ -160,7 +163,8 @@ export class Ambient {
       if (rate <= 0) continue;
       const look = LOOKS[kind] as MoteLook;
       for (let n = rng.count(rate * scale); n > 0; n--) {
-        const a = rng.next() * Math.PI * 2;
+        // Most motes appear where the camera is looking; the rest all around, so turning never finds empty air.
+        const a = rng.next() < AHEAD_SHARE ? facing + rng.signed() * AHEAD_SPREAD : rng.next() * Math.PI * 2;
         const d = NEAR + (FAR - NEAR) * Math.sqrt(rng.next());
         const x = camX + Math.cos(a) * d;
         const z = camZ + Math.sin(a) * d;

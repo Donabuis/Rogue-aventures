@@ -4,7 +4,7 @@ import { linB, linG, linR } from './util';
 const MAX_ARCS = 12;
 const SEGMENTS = 24;
 /** Thickness of the crescent at its middle, as a share of its radius. */
-const THICKNESS = 0.3;
+const THICKNESS = 0.36;
 
 const VERTEX = /* glsl */ `
 uniform vec3 uArc;
@@ -76,7 +76,7 @@ export class Arcs {
     arc.age = 0;
     arc.life = Math.max(0.08, duration);
     arc.mesh.position.set(x, y, z);
-    this.euler.set(0, Math.atan2(-dx, -dz), turn * 0.3);
+    this.euler.set(0, Math.atan2(-dx, -dz), turn * 0.42);
     arc.mesh.quaternion.setFromEuler(this.euler);
     arc.mesh.visible = true;
     const u = arc.material.uniforms as { uArc: { value: THREE.Vector3 }; uColor: { value: THREE.Vector3 }; uSweep: { value: THREE.Vector2 } };

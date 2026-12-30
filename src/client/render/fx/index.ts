@@ -226,7 +226,8 @@ export function createFxLayer(ctx: RenderContext): FxApi {
         }
       }
       if (dt > 0) {
-        ambient.update(dt, game, ctx.env, ctx.client.settings.quality, camera.x, camera.y, camera.z);
+        ctx.camera.getWorldDirection(scratch);
+        ambient.update(dt, game, ctx.env, ctx.client.settings.quality, camera.x, camera.y, camera.z, Math.atan2(scratch.z, scratch.x));
         pool.update(dt, solidAt, ctx.env.wind.x, ctx.env.wind.y);
         arcs.update(dt);
         texts.update(dt);

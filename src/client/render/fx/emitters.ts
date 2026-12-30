@@ -13,7 +13,7 @@ export const ST = {
   debris: particleStyle({ lifeMin: 0.7, lifeMax: 1.2, size0: 0.17, size1: 0.05, sizeJitter: 0.35, gravity: 24, drag: 0.4, bounce: 0.42, spin: 9, flags: P_COLLIDE }),
   droplet: particleStyle({ lifeMin: 0.5, lifeMax: 0.9, size0: 0.1, size1: 0.05, gravity: 22, drag: 0.3, stretch: 0.03, flags: P_STRETCH }),
   foam: particleStyle({ lifeMin: 0.4, lifeMax: 0.75, size0: 0.12, size1: 0.24, alpha0: 0.85, alpha1: 0, drag: 4, spin: 1 }),
-  flame: particleStyle({ lifeMin: 0.3, lifeMax: 0.62, size0: 0.24, size1: 0.05, endColor: 0x8a1c08, gravity: -5, drag: 2.2, wander: 6, glow: 0.5, spin: 4, flags: P_EMISSIVE }),
+  flame: particleStyle({ lifeMin: 0.3, lifeMax: 0.62, size0: 0.24, size1: 0.06, endColor: 0xc83208, gravity: -5, drag: 2.2, wander: 6, glow: 0.5, spin: 4, flags: P_EMISSIVE }),
   ember: particleStyle({ lifeMin: 0.8, lifeMax: 1.7, size0: 0.07, size1: 0.03, endColor: 0xb02a0a, gravity: -1.6, drag: 1, wander: 5, wind: 0.5, glow: 0.6, flags: P_EMISSIVE | P_TWINKLE }),
   smoke: particleStyle({ lifeMin: 0.9, lifeMax: 1.7, size0: 0.2, size1: 0.5, alpha0: 0.62, alpha1: 0, gravity: -1.4, drag: 1.6, spin: 1.2, wind: 0.6 }),
   shard: particleStyle({ lifeMin: 0.3, lifeMax: 0.55, size0: 0.11, size1: 0.03, gravity: 6, drag: 2.6, stretch: 0.06, glow: 0.35, flags: P_EMISSIVE | P_STRETCH }),
@@ -23,6 +23,8 @@ export const ST = {
   wisp: particleStyle({ lifeMin: 0.5, lifeMax: 1, size0: 0.24, size1: 0.04, alpha0: 0.92, alpha1: 0, endColor: 0x120620, gravity: -0.8, drag: 3, spin: 2, flags: P_EMISSIVE }),
   ray: particleStyle({ lifeMin: 0.35, lifeMax: 0.55, size0: 0.1, size1: 0.01, alpha0: 0.95, alpha1: 0, gravity: -7, glow: 0.6, flags: P_EMISSIVE | P_AXIS }),
   bolt: particleStyle({ lifeMin: 0.1, lifeMax: 0.2, size0: 0.09, size1: 0.02, sizeJitter: 0.1, glow: 0.6, flags: P_EMISSIVE | P_AXIS }),
+  /** A bolt that lingers long enough to be seen crawling over a shocked body. */
+  arc: particleStyle({ lifeMin: 0.2, lifeMax: 0.34, size0: 0.08, size1: 0.02, sizeJitter: 0.1, glow: 0.6, flags: P_EMISSIVE | P_AXIS }),
   beam: particleStyle({ lifeMin: 0.2, lifeMax: 0.2, size0: 0.2, size1: 0.02, sizeJitter: 0, glow: 0.6, flags: P_EMISSIVE | P_AXIS }),
   plus: particleStyle({ lifeMin: 0.8, lifeMax: 1.2, size0: 0.075, size1: 0.03, sizeJitter: 0, alpha0: 1, alpha1: 0.15, gravity: -1.1, drag: 1.2, glow: 0.4, flags: P_EMISSIVE | P_AXIS }),
   sparkle: particleStyle({ lifeMin: 0.5, lifeMax: 1, size0: 0.11, size1: 0.04, gravity: -0.8, drag: 1.5, glow: 0.6, spin: 3, flags: P_EMISSIVE | P_TWINKLE | P_PULSE }),

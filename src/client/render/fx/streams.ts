@@ -169,15 +169,21 @@ export class Streams {
     if (s.kind === STREAM_COLUMN) {
       // Strong at first, thinning out as the column fades.
       const strength = 1 - s.time / s.duration;
-      emit.ring(ST.mote, s.x, s.y + 0.1, s.z, rng.count(70 * strength * dt), 0.75, 0, 4.2, r, g, b, 1.3);
+      emit.ring(ST.mote, s.x, s.y + 0.1, s.z, rng.count(110 * strength * dt), 0.75, 0, 4.6, r, g, b, 1.3);
+      for (let k = rng.count(12 * strength * dt); k > 0; k--) {
+        const a = rng.next() * 6.283;
+        const x = s.x + Math.cos(a) * 0.8;
+        const z = s.z + Math.sin(a) * 0.8;
+        emit.segment(ST.ray, x, s.y, z, x, s.y + rng.range(1.6, 2.8), z, r, g, b, 1.2);
+      }
       emit.disc(ST.sparkle, s.x, s.y + 0.4, s.z, rng.count(14 * dt), 0.9, 1.6, 0.5, 2, 1, 1, 0.85);
       return;
     }
     if (s.kind === STREAM_HEAL) {
-      for (let k = rng.count(7 * dt); k > 0; k--) {
+      for (let k = rng.count(9 * dt); k > 0; k--) {
         const a = rng.next() * 6.283;
         const d = s.radius * (0.5 + 0.5 * rng.next());
-        emit.plus(ST.plus, s.x + Math.cos(a) * d, s.y + rng.next() * s.height * 0.8, s.z + Math.sin(a) * d, 0, rng.range(0.6, 1.3), 0, 0.24 * s.scale, r, g, b);
+        emit.plus(ST.plus, s.x + Math.cos(a) * d, s.y + rng.next() * s.height * 0.8, s.z + Math.sin(a) * d, 0, rng.range(0.6, 1.3), 0, 0.3 * s.scale, r, g, b);
       }
       emit.disc(ST.mote, s.x, s.y, s.z, rng.count(12 * dt), s.radius, s.height * 0.5, 0.8, 2, r, g, b, 0.8);
       return;

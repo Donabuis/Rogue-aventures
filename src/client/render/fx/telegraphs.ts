@@ -93,7 +93,7 @@ void main() {
     float ga = max(fwidth(g), 0.002);
     float grown = inside * (1.0 - smoothstep(progress - ga, progress + ga, g));
     float front = grown * smoothstep(progress - (uEdge * 1.6) / reach - ga, progress - ga, g) * step(progress, 0.999);
-    alpha = inside * 0.17 + grown * 0.33 + flash * inside * 0.35;
+    alpha = inside * 0.15 + grown * 0.4 + flash * inside * 0.3;
     alpha = max(alpha, max(outline, front * 0.9));
     color = mix(color, vec3(1.0), max(front * 0.45, flash * 0.75));
   } else if (uAnim.w < 1.5) {
