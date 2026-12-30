@@ -189,13 +189,6 @@ export class TextPool {
     }
   }
 
-  /** The text of a slot, for tests and debugging. */
-  textOf(slot: number): string {
-    let s = '';
-    for (let i = 0; i < (this.length[slot] as number); i++) s += String.fromCharCode(this.chars[slot * MAX_CHARS + i] as number);
-    return s;
-  }
-
   clear(): void {
     this.life.fill(0);
     this.count = 0;

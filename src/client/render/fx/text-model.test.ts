@@ -4,6 +4,12 @@ import {
   formatAmount, textAlpha, textPop, textRise,
 } from './text-model';
 
+/** The text a slot shows. */
+function textOf(pool: TextPool, slot: number): string {
+  const codes = pool.chars.subarray(slot * MAX_CHARS, slot * MAX_CHARS + (pool.length[slot] as number));
+  return String.fromCharCode(...codes);
+}
+
 describe('combat text formatting', () => {
   it('formats amounts compactly', () => {
     expect(formatAmount(7)).toBe('7');
@@ -71,7 +77,7 @@ describe('combat text pool', () => {
     expect(second).toBe(first);
     expect(third).toBe(first);
     expect(pool.count).toBe(1);
-    expect(pool.textOf(first)).toBe('13');
+    expect(textOf(pool, first)).toBe('13');
     // The label moved with the target and started over.
     expect(pool.x[first]).toBe(2);
     expect(pool.age[first]).toBe(0);
@@ -85,7 +91,7 @@ describe('combat text pool', () => {
     pool.update(TEXT_LOOKS[TEXT_DOT].merge + 0.05);
     pool.addAmount(TEXT_DOT, 0, 0, 0, 6, 1);
     expect(pool.count).toBe(1);
-    expect(pool.textOf(a) === '6' || pool.textOf(b) === '6').toBe(true);
+    expect(textOf(pool, a) === '6' || textOf(pool, b) === '6').toBe(true);
   });
 
   it('starts a new total once a merged label has run for a while', () => {
@@ -106,10 +112,10 @@ describe('combat text pool', () => {
     expect(pool.addAmount(TEXT_CRIT, 0, 0, 0, 10, 1)).not.toBe(pool.addAmount(TEXT_CRIT, 0, 0, 0, 10, 1));
     const heal = pool.addAmount(TEXT_HEAL, 0, 0, 0, 10, 1);
     expect(pool.addAmount(TEXT_HEAL, 0, 0, 0, 5, 1)).toBe(heal);
-    expect(pool.textOf(heal)).toBe('+15');
+    expect(textOf(pool, heal)).toBe('+15');
     const xp = pool.addAmount(TEXT_XP, 0, 0, 0, 40, 1);
     expect(pool.addAmount(TEXT_XP, 0, 0, 0, 60, 1)).toBe(xp);
-    expect(pool.textOf(xp)).toBe('+100 XP');
+    expect(textOf(pool, xp)).toBe('+100 XP');
     // A heal and a tick on the same target are different labels.
     expect(pool.addAmount(TEXT_DOT, 0, 0, 0, 3, 1)).not.toBe(heal);
   });
@@ -120,13 +126,13 @@ describe('combat text pool', () => {
     expect(pool.count).toBe(MAX_TEXTS);
     const slot = pool.add(TEXT_LABEL, 99, 0, 0, 'new');
     expect(pool.count).toBe(MAX_TEXTS);
-    expect(pool.textOf(slot)).toBe('new');
-    const texts = Array.from({ length: MAX_TEXTS }, (_, i) => pool.textOf(i));
+    expect(textOf(pool, slot)).toBe('new');
+    const texts = Array.from({ length: MAX_TEXTS }, (_, i) => textOf(pool, i));
     expect(texts).not.toContain('n0');
     expect(texts).toContain('n1');
     const next = pool.add(TEXT_LABEL, 99, 0, 0, 'newer');
-    expect(pool.textOf(next)).toBe('newer');
-    expect(Array.from({ length: MAX_TEXTS }, (_, i) => pool.textOf(i))).not.toContain('n1');
+    expect(textOf(pool, next)).toBe('newer');
+    expect(Array.from({ length: MAX_TEXTS }, (_, i) => textOf(pool, i))).not.toContain('n1');
   });
 
   it('expires labels and frees their slots', () => {
@@ -144,9 +150,9 @@ describe('combat text pool', () => {
   it('truncates long text, replaces characters outside the atlas and applies colour and scale', () => {
     const pool = new TextPool();
     const long = pool.add(TEXT_LABEL, 0, 0, 0, 'x'.repeat(80));
-    expect(pool.textOf(long)).toHaveLength(MAX_CHARS);
+    expect(textOf(pool, long)).toHaveLength(MAX_CHARS);
     const odd = pool.add(TEXT_LABEL, 0, 0, 0, 'Zo\u00eb \u2605', 0x123456, 2);
-    expect(pool.textOf(odd)).toBe('Zo? ?');
+    expect(textOf(pool, odd)).toBe('Zo? ?');
     expect(pool.color[odd]).toBe(0x123456);
     expect(pool.size[odd]).toBeCloseTo(TEXT_LOOKS[TEXT_LABEL].size * 2);
     expect(pool.color[long]).toBe(TEXT_LOOKS[TEXT_LABEL].color);

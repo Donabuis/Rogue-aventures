@@ -45,8 +45,8 @@ export class Emitter {
   constructor(readonly pool: ParticlePool, readonly rng: FxRandom) {}
 
   /** One particle with a 0xRRGGBB colour. */
-  hex(st: ParticleStyle, x: number, y: number, z: number, vx: number, vy: number, vz: number, color: number, scale = 1): number {
-    return this.pool.spawn(st, x, y, z, vx, vy, vz, linR(color), linG(color), linB(color), scale);
+  hex(st: ParticleStyle, x: number, y: number, z: number, vx: number, vy: number, vz: number, color: number, scale = 1): void {
+    this.pool.spawn(st, x, y, z, vx, vy, vz, linR(color), linG(color), linB(color), scale);
   }
 
   /** `n` particles thrown in every direction from a point, with extra upward speed `lift`, starting within `spread` of it. */

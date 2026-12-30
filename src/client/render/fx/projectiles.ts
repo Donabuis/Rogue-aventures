@@ -43,7 +43,7 @@ const BY_TYPE: Record<DamageType, string> = {
 };
 
 function lookOf(e: Entity): ProjectileLook {
-  const byModel = e.visual ? LOOKS[e.visual.model] : undefined;
+  const byModel = e.visual && Object.hasOwn(LOOKS, e.visual.model) ? LOOKS[e.visual.model] : undefined;
   return byModel ?? (LOOKS[BY_TYPE[e.projectile ? e.projectile.dtype : 'physical']] as ProjectileLook);
 }
 

@@ -38,7 +38,7 @@ const cache = new Map<string, number>();
 export function auraOf(key: string): number {
   let aura = cache.get(key);
   if (aura !== undefined) return aura;
-  aura = BY_KEY[key] ?? AURA_NONE;
+  aura = Object.hasOwn(BY_KEY, key) ? (BY_KEY[key] as number) : AURA_NONE;
   if (aura === AURA_NONE) {
     const flags = statuses.find(key)?.flags;
     if (flags) for (const flag of flags) aura = aura || (BY_FLAG[flag] ?? AURA_NONE);

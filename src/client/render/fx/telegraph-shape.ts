@@ -1,7 +1,7 @@
 /**
- * The geometry of ground telegraphs, free of three.js: the three shapes, where their fill has
- * reached and how they flash. The decal shader repeats `shapeDistance` and `shapeFill` in GLSL;
- * this file is the reference for both and is what the tests check.
+ * The geometry of ground telegraphs, free of three.js: the three shapes, how far their fill has
+ * grown and how they flash. The decal shader repeats `shapeDistance` in GLSL to draw the outline;
+ * this file is the reference for it and is what the tests check.
  *
  * Shapes live on the XZ plane in metres relative to their origin, with a unit forward direction
  * (dx, dz). A circle has a radius. A cone has a radius and a half angle either side of forward.
@@ -33,12 +33,6 @@ export function shapeDistance(shape: DecalShape, lx: number, lz: number, dx: num
     return Math.max(dist - radius, (Math.atan2(side, along) - halfAngle) * dist);
   }
   return Math.max(-along, along - length, side - radius);
-}
-
-/** How far through the shape a point is along the way the fill grows: 0 at the origin, 1 at the far edge. */
-export function shapeFill(shape: DecalShape, lx: number, lz: number, dx: number, dz: number, radius: number, length: number): number {
-  if (shape === SHAPE_LINE) return (lx * dx + lz * dz) / Math.max(length, 1e-4);
-  return Math.hypot(lx, lz) / Math.max(radius, 1e-4);
 }
 
 /** Half extents of the box around a shape's origin that contains it whichever way it faces (cones and circles), or as it lies (lines). */

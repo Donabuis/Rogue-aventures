@@ -435,8 +435,10 @@ const warned = new Set<string>();
  * console warning per name.
  */
 export function playCue(sink: CueSink, cue: VfxCue): void {
-  let def = (CUES as Record<string, CueDef | undefined>)[cue.name];
-  if (!def) {
+  let def: CueDef;
+  if (Object.hasOwn(CUES, cue.name)) {
+    def = CUES[cue.name as KnownVfxName];
+  } else {
     def = UNKNOWN;
     if (!warned.has(cue.name)) {
       warned.add(cue.name);

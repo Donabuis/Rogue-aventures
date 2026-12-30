@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { World } from '../../../sim/world/world';
 import { B } from '../../../content/blocks';
 import {
-  SHAPE_CIRCLE, SHAPE_CONE, SHAPE_LINE, TELEGRAPH_FLASH_OUT, shapeDistance, shapeFill, shapeOutline, shapeReach, telegraphFlash, telegraphOpacity,
+  SHAPE_CIRCLE, SHAPE_CONE, SHAPE_LINE, TELEGRAPH_FLASH_OUT, shapeDistance, shapeOutline, shapeReach, telegraphFlash, telegraphOpacity,
   telegraphProgress,
 } from './telegraph-shape';
 import { decalSurface } from './telegraphs';
@@ -74,14 +74,6 @@ describe('telegraph shapes', () => {
     expect(shapeDistance(SHAPE_LINE, -1, 0, 1, 0, 1, 0, 8)).toBeCloseTo(1, 5);
     expect(shapeDistance(SHAPE_LINE, 9, 0, 1, 0, 1, 0, 8)).toBeCloseTo(1, 5);
     expect(shapeDistance(SHAPE_LINE, 4, 2.5, 1, 0, 1, 0, 8)).toBeCloseTo(1.5, 5);
-  });
-
-  it('fills from the origin to the far edge', () => {
-    expect(shapeFill(SHAPE_CIRCLE, 0, 0, 0, -1, 4, 0)).toBe(0);
-    expect(shapeFill(SHAPE_CIRCLE, 0, -4, 0, -1, 4, 0)).toBeCloseTo(1);
-    expect(shapeFill(SHAPE_CONE, 2, 0, 1, 0, 4, 0)).toBeCloseTo(0.5);
-    expect(shapeFill(SHAPE_LINE, 3, 0.4, 1, 0, 0.5, 6)).toBeCloseTo(0.5);
-    expect(shapeFill(SHAPE_LINE, 6, 0, 1, 0, 0.5, 6)).toBeCloseTo(1);
   });
 
   it('reaches far enough to contain every outline point', () => {

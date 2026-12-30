@@ -190,6 +190,7 @@ export class Streams {
     }
 
     // Area streams: a rate that grows with the ground they cover.
+    const pool = emit.pool;
     const area = s.length > 0 ? s.length * s.radius * 2 : Math.PI * s.radius * s.radius;
     let n = rng.count(Math.min(MAX_RATE, 4 + area * AREA_RATE) * dt);
     for (; n > 0; n--) {
@@ -207,7 +208,6 @@ export class Streams {
         z = s.z + Math.sin(a) * d;
       }
       const y = s.y + rng.next() * s.height;
-      const pool = emit.pool;
       switch (s.kind) {
         case STREAM_FIRE:
           if (rng.next() < 0.7) emit.hex(ST.flame, x, y, z, 0, rng.range(0.5, 1.6), 0, rng.next() < 0.5 ? 0xffd36a : 0xff7a2a, 0.9 * s.scale);
