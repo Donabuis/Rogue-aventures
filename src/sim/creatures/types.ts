@@ -93,4 +93,9 @@ export interface SpawnApi {
   levelAt(x: number, z: number): number;
   /** Remove every non-persistent creature (used by tests and by sleeping). */
   clearCreatures(): void;
+  /**
+   * True while a spawn id is remembered as recently cleared: kills of creatures carrying that
+   * `creature.spawnId` keep it empty for a few minutes. Ambient spawns use ids of the form "cell:<cx>:<cz>".
+   */
+  isCleared(spawnId: string): boolean;
 }
