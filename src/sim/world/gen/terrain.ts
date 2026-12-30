@@ -9,7 +9,7 @@ const SL = SEA_LEVEL;
 /** Height that land eases towards where it meets the ocean: just above the waterline, so beaches form. */
 const SHORE = SL + 1.3;
 /** Around each land zone's centre the ground is levelled for a future town: fully flat inside, fading out. */
-export const TOWN_FLAT_INNER = 40;
+const TOWN_FLAT_INNER = 40;
 export const TOWN_FLAT_OUTER = 76;
 const MAX_HEIGHT = WORLD_HEIGHT - 6;
 const RIVER_HALF_WIDTH = 0.0125;
@@ -49,13 +49,11 @@ const terrace = (v: number, step: number, e0: number, e1: number, amount: number
  * so they agree by construction.
  */
 export class Terrain {
-  /** Continuous terrain height; `ground` is its floor: the y of the top solid terrain block. */
-  height = 0;
+  /** The y of the top solid terrain block. */
   ground = 0;
   /** What surfaceHeight reports: `ground`, or the ice sheet on frozen water. */
   top = 0;
-  /** Biome of the owning zone, and the biome used for surface dressing (dithered across borders). */
-  biome = 0;
+  /** The biome used for surface dressing: the owning zone's, dithered with its neighbours' across borders. */
   surf = 0;
   /** The column is under liquid (ground below the waterline). */
   wet = false;
@@ -145,7 +143,7 @@ export class Terrain {
         return 75 + low * 10 + mid * 7.5 + hi * 2 - (1 - ss(0.015, 0.07, ravine)) * ss(0, 40, border) * 13;
       }
       case Bi.BOG:
-        return 64.4 + low * 1.5 + mid * 1.4 + hi * 0.8;
+        return 63.5 + low * 1.5 + mid * 1.6 + hi * 0.8;
       case Bi.ASHLANDS: {
         const r = this.nRidge.ridged2(px / 170, pz / 170, 3);
         const v = 78.5 + low * 7 + mid * 5 + hi * 2.2 + r * r * 18 * ss(0, 60, border);
@@ -231,10 +229,8 @@ export class Terrain {
 
     const ground = Math.floor(h);
     const wet = ground < SL - 1;
-    this.height = h;
     this.ground = ground;
     this.site = owner;
-    this.biome = owner.biome;
     this.wet = wet;
     this.lava = wet && owner.biome === Bi.ASHLANDS && zf.border[0] > 14;
     this.frozen = wet && owner.biome === Bi.TUNDRA;

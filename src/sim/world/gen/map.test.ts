@@ -11,7 +11,7 @@ import { encodePng } from './png';
 /**
  * Debug images of the generated world, for judging it by eye. Skipped unless MAP=1:
  *   MAP=1 npx vitest run src/sim/world/gen/map.test.ts
- * Optional: MAP_SEED, and MAP_X / MAP_Z / MAP_SIZE to move and resize the top-down block map.
+ * Optional: MAP_SEED, and MAP_X / MAP_Z / MAP_SIZE / MAP_SCALE to move, resize and magnify the top-down block map.
  * Output goes to tests/e2e/out/.
  */
 const ENABLED = process.env.MAP === '1';
@@ -150,8 +150,17 @@ describe.skipIf(!ENABLED)('world maps', () => {
     const size = env('MAP_SIZE', 2048);
     const x = env('MAP_X', 0);
     const z = env('MAP_Z', 0);
-    save(`worldgen-blocks-${SEED}-${x}-${z}-${size}.png`, size, size, blockMap(gen, x, z, size));
-    expect(size % CHUNK_SIZE).toBe(0);
+    const scale = env('MAP_SCALE', 1);
+    expect(size % (CHUNK_SIZE * 2)).toBe(0);
+    const rgb = blockMap(gen, x, z, size);
+    const out = new Uint8Array(size * scale * size * scale * 3);
+    for (let py = 0; py < size * scale; py++) {
+      for (let px = 0; px < size * scale; px++) {
+        const from = (Math.floor(px / scale) + Math.floor(py / scale) * size) * 3;
+        out.set(rgb.subarray(from, from + 3), (px + py * size * scale) * 3);
+      }
+    }
+    save(`worldgen-blocks-${SEED}-${x}-${z}-${size}.png`, size * scale, size * scale, out);
   }, 900_000);
 
   it('writes a zone and biome map', () => {

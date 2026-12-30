@@ -132,7 +132,7 @@ export class Underground {
     for (let lz = 0; lz < NXZ; lz++) {
       for (let lx = 0; lx < NXZ; lx++) {
         const m = 0.5 + 0.5 * this.nMod.noise2((x0 + lx * STEP) / 310, (z0 + lz * STEP) / 310);
-        const w = 0.05 + 0.09 * m;
+        const w = 0.08 + 0.12 * m;
         width[lx + lz * NXZ] = w;
         if (w > widest) widest = w;
       }
@@ -143,8 +143,8 @@ export class Underground {
         const wz = z0 + lz * STEP;
         for (let lx = 0; lx < NXZ; lx++, i++) {
           const wx = x0 + lx * STEP;
-          fa[i] = this.nA.noise3(wx / 56, wy / 36, wz / 56);
-          fb[i] = this.nB.noise3(wx / 56 + 31.7, wy / 36 + 11.3, wz / 56 - 47.1);
+          fa[i] = this.nA.noise3(wx / 64, wy / 48, wz / 64);
+          fb[i] = this.nB.noise3(wx / 64 + 31.7, wy / 48 + 11.3, wz / 64 - 47.1);
           fc[i] = this.nC.noise3(wx / 120, wy / 62, wz / 120);
         }
       }

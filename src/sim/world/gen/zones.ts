@@ -8,17 +8,17 @@ import { zoneName } from './names';
 /** Average width of a zone ("land") in blocks: the pitch of the jittered Voronoi grid. */
 export const ZONE_SIZE = 420;
 /** Terrain of neighbouring zones is blended within this distance on each side of their border. */
-export const BLEND_HALF = 24;
+const BLEND_HALF = 24;
 /** Border and coast distances are reported up to this many blocks. */
-export const EDGE_CAP = 110;
+const EDGE_CAP = 110;
 /** Most zones that can contribute to one column (only reached at rare Voronoi corners). */
-export const MAX_SITES = 6;
+const MAX_SITES = 6;
 
 /**
  * Site jitter as a fraction of ZONE_SIZE. Odd rows of the grid are shifted half a cell, so cells
  * come out roughly hexagonal instead of square. With this jitter a 5x5 cell window always holds
- * every site that matters, and sites stay at least 0.4 cells (168 blocks) apart, so the levelled
- * town sites around them can never overlap.
+ * every site that matters, and sites stay at least 0.4 cells (168 blocks) apart, which keeps the
+ * levelled town sites around them clear of each other.
  */
 const JITTER = 0.3;
 const HOOD_COUNT = 25;
@@ -36,8 +36,8 @@ export interface ZoneSite {
   z: number;
   biome: number;
   ocean: boolean;
+  /** Climate of the land, 0 cold .. 1 hot. */
   temperature: number;
-  humidity: number;
   level: number;
   /** Per-zone random in [0, 1) for variation that should be constant across a land. */
   roll: number;
@@ -65,7 +65,7 @@ const spread = (v: number): number => 1 / (1 + Math.exp(-5.2 * v));
  * Distance of a cell from the origin cell in zone units (the grid's odd rows sit half a cell east).
  * Zone levels grow with it.
  */
-export const cellDistance = (cx: number, cz: number): number => Math.hypot(cx + (cz & 1) * 0.5, cz);
+const cellDistance = (cx: number, cz: number): number => Math.hypot(cx + (cz & 1) * 0.5, cz);
 /** Cells closer than this to the origin are the starting land's neighbours and get gentle biomes. */
 const GENTLE_REACH = 1.9;
 
@@ -138,14 +138,13 @@ export class ZoneField {
       WARP_FINE * b.noise2(x * WARP_FINE_F - 11.1, z * WARP_FINE_F + 47.9);
   }
 
-  /** Climate at a point: fills biome inputs from large-scale noise. Returns the biome index. */
+  /** Pick the biome of a cell from the large-scale climate at its site, and record the site's temperature. */
   private pickBiome(cx: number, cz: number, x: number, z: number, site: ZoneSite): number {
     const seed = this.seed;
     const far = cellDistance(cx, cz);
     const t = clamp01(spread(this.tempNoise.fbm2(x / 2500, z / 2500, 2)) + (hashToFloat(hash2(seed ^ 0x51, cx, cz)) - 0.5) * 0.1);
     const h = clamp01(spread(this.humidNoise.fbm2(x / 1900, z / 1900, 2)) + (hashToFloat(hash2(seed ^ 0x52, cx, cz)) - 0.5) * 0.1);
     site.temperature = t;
-    site.humidity = h;
     if (far === 0) return Bi.MEADOW;
 
     const originLift = Math.max(0, 1 - Math.hypot(x, z) / (ZONE_SIZE * 2.6));
@@ -182,7 +181,7 @@ export class ZoneField {
     const jz = origin ? 0 : (hashToFloat(hash2(seed ^ 0x2f02, cx, cz)) - 0.5) * 2 * JITTER;
     site = {
       cx, cz, x: (cx + (cz & 1) * 0.5 + jx) * ZONE_SIZE, z: (cz + jz) * ZONE_SIZE, biome: 0, ocean: false, temperature: 0.5,
-      humidity: 0.5, level: 1, roll: hashToFloat(hash2(seed ^ 0x2f03, cx, cz)), ax: 0, az: 0, info: null,
+      level: 1, roll: hashToFloat(hash2(seed ^ 0x2f03, cx, cz)), ax: 0, az: 0, info: null,
     };
     site.biome = this.pickBiome(cx, cz, site.x, site.z, site);
     site.ocean = site.biome === Bi.OCEAN;

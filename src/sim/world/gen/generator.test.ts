@@ -282,7 +282,7 @@ describe('world sanity', () => {
     expect(trunksInLiquid).toBe(0);
     for (const id of [
       B.COAL_ORE, B.COPPER_ORE, B.IRON_ORE, B.SILVER_ORE, B.GOLD_ORE, B.GEM_ORE, B.STARMETAL_ORE, B.GLOWSHROOM, B.AETHER_CRYSTAL,
-      B.CRYSTAL_BLUE, B.SLATE, B.LIMESTONE, B.LAVA, B.WATER, B.TALL_GRASS, B.OAK_LOG, B.PINE_LOG,
+      B.CRYSTAL_BLUE, B.SLATE, B.LIMESTONE, B.LAVA, B.WATER, B.TALL_GRASS, B.OAK_LOG, B.PINE_LOG, B.CORAL, B.PALM_LOG,
     ]) {
       expect(count[id], BLOCK_BY_ID[id].key).toBeGreaterThan(0);
     }
