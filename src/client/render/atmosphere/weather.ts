@@ -84,6 +84,20 @@ export function fairCloudCover(stream: number, day: number, dayTime: number): nu
   return 0.08 + 0.42 * (a + (b - a) * smooth(0, 1, t - slot));
 }
 
+/** Length of a lightning slot in seconds of the game clock; a slot has at most one strike. */
+export const LIGHTNING_SLOT_SECONDS = 1.5;
+/** Chance of a strike per slot in a storm at full intensity (one every seven seconds or so). */
+const STRIKE_CHANCE = 0.22;
+
+/**
+ * Lightning of a land during a storm: the moment within a slot (0..1) at which lightning strikes,
+ * or -1 when the slot has none. Deterministic, like the weather itself.
+ */
+export function lightningStrike(stream: number, slot: number, intensity: number): number {
+  if (unit(hash2(stream, slot, 0x55)) >= STRIKE_CHANCE * intensity) return -1;
+  return unit(hash2(stream, slot, 0x56));
+}
+
 export type ParticleKind = 'none' | 'rain' | 'snow' | 'sand' | 'ash';
 
 /** How a kind of weather looks at full intensity. Clear weather is the reference the others blend from. */

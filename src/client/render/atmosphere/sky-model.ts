@@ -165,34 +165,66 @@ export function skyColors(dayTime: number, skyTint: number, fogColor: number, ou
   return out;
 }
 
+function dimColor(c: Rgb, grey: number, scale: number): void {
+  const mean = (c.r + c.g + c.b) / 3;
+  c.r = (c.r + (mean - c.r) * grey) * scale;
+  c.g = (c.g + (mean - c.g) * grey) * scale;
+  c.b = (c.b + (mean - c.b) * grey) * scale;
+}
+
+function tintColor(c: Rgb, tint: Rgb, level: number, amount: number): void {
+  c.r += (tint.r * level - c.r) * amount;
+  c.g += (tint.g * level - c.g) * amount;
+  c.b += (tint.b * level - c.b) * amount;
+}
+
 /**
  * Weather over the sky: darken and grey the colours by `dim` (0..1), then pull them towards the
- * weather's tint (0xRRGGBB) by `tintAmount`. The tint is scaled by daylight so nights stay dark.
+ * weather's tint by `tintAmount`. The tint is scaled by daylight so nights stay dark.
  */
-export function applyWeatherToSky(sky: SkyColors, dim: number, tint: number, tintAmount: number): SkyColors {
-  const t = setHex(tA, tint);
-  const level = 0.1 + 0.9 * sky.daylight;
-  for (const c of [sky.zenith, sky.horizon]) {
-    const grey = (c.r + c.g + c.b) / 3;
-    const k = dim * 0.75;
-    const scale = 1 - dim * 0.5;
-    c.r = (c.r + (grey - c.r) * k) * scale;
-    c.g = (c.g + (grey - c.g) * k) * scale;
-    c.b = (c.b + (grey - c.b) * k) * scale;
-    const amount = c === sky.horizon ? tintAmount : tintAmount * 0.7;
-    c.r += (t.r * level * (1 - dim * 0.35) - c.r) * amount;
-    c.g += (t.g * level * (1 - dim * 0.35) - c.g) * amount;
-    c.b += (t.b * level * (1 - dim * 0.35) - c.b) * amount;
-  }
+export function applyWeatherToSky(sky: SkyColors, dim: number, tint: Rgb, tintAmount: number): SkyColors {
+  const level = (0.1 + 0.9 * sky.daylight) * (1 - dim * 0.35);
+  dimColor(sky.zenith, dim * 0.75, 1 - dim * 0.5);
+  dimColor(sky.horizon, dim * 0.75, 1 - dim * 0.5);
+  tintColor(sky.zenith, tint, level, tintAmount * 0.7);
+  tintColor(sky.horizon, tint, level, tintAmount);
   sky.lightIntensity *= 1 - dim * 0.78;
   sky.ambientIntensity *= 1 - dim * 0.3;
   sky.glowAmount *= 1 - dim;
-  const shade = 1 - dim * 0.55;
-  for (const c of [sky.cloudTop, sky.cloudBottom]) {
-    const grey = (c.r + c.g + c.b) / 3;
-    c.r = (c.r + (grey - c.r) * dim) * shade;
-    c.g = (c.g + (grey - c.g) * dim) * shade;
-    c.b = (c.b + (grey - c.b) * dim) * shade;
-  }
+  dimColor(sky.cloudTop, dim, 1 - dim * 0.55);
+  dimColor(sky.cloudBottom, dim, 1 - dim * 0.55);
   return sky;
 }
+
+/** Pack a colour into 0xRRGGBB, clamping the channels. */
+export function toHex(c: Rgb): number {
+  const r = Math.round(clamp01(c.r) * 255);
+  const g = Math.round(clamp01(c.g) * 255);
+  const b = Math.round(clamp01(c.b) * 255);
+  return (r << 16) | (g << 8) | b;
+}
+
+/**
+ * Directions of the sun and the moon as unit vectors (x east, y up). The sun rises in the east
+ * (+X), is highest at noon and sets in the west; the moon is opposite it on a slightly different
+ * arc. `out` receives six numbers: sun x, y, z, then moon x, y, z.
+ */
+export function celestialDirections(dayTime: number, out: Float32Array | number[]): void {
+  const a = (dayTime - 0.25) * Math.PI * 2;
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  const sunLen = Math.hypot(1, SUN_TILT);
+  out[0] = c / sunLen;
+  out[1] = s / sunLen;
+  out[2] = SUN_TILT / sunLen;
+  const moonLen = Math.hypot(1, MOON_TILT);
+  out[3] = -c / moonLen;
+  out[4] = -s / moonLen;
+  out[5] = MOON_TILT / moonLen;
+}
+
+const SUN_TILT = 0.34;
+const MOON_TILT = -0.22;
+
+/** Lit share of the moon's disc on a game day, 0.25..1 over an eight-day cycle (never a new moon, so nights keep their light). */
+export const moonLit = (day: number): number => 0.625 + 0.375 * Math.cos((((day % 8) + 8) % 8) * (Math.PI / 4));
