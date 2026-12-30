@@ -38,6 +38,8 @@ export const AI_TUNING = {
   midRange: 64,
   /** Seconds between looks for a target while out of combat. */
   senseInterval: 0.35,
+  /** Pets and other allies of the player are never farther from the player than this. */
+  companyRange: 40,
   /** Same-family creatures this close to a victim join in (or bolt with it). */
   callRadius: 10,
   /** A neutral creature turns on a player who stays this close for this long. */
@@ -179,6 +181,8 @@ export function createAISystem(game: Game): System {
     data.fight = 0;
     data.linger = 0;
     if (me.visual && me.visual.opacity < 1) me.visual.opacity = 1;
+    const rank = me.creature ? me.creature.rank : 'normal';
+    if (rank !== 'normal' || rng.chance(0.4)) game.events.emit('sfx', { name: rank === 'champion' || rank === 'boss' ? 'boss_roar' : 'creature_growl', pos: me.pos });
     const a = ai.archetype;
     setState(a === 'caster' ? 'hold' : a === 'flyer' ? 'orbit' : 'approach', a === 'flyer' ? 1 + rng.next() * 1.5 : 0);
   }
@@ -247,6 +251,8 @@ export function createAISystem(game: Game): System {
       return true;
     }
 
+    // Everything a wild creature could fight is the player or stays close to the player.
+    if (wild && player && distXZ(me.pos, player.pos) > ai.aggroRange + AI_TUNING.companyRange) return false;
     const dormant = ai.state === 'dormant';
     const found = game.combat.findTargets(me, dormant ? Math.min(ai.aggroRange, AI_TUNING.ambushRange) : ai.aggroRange);
     for (let i = 0; i < found.length; i++) {

@@ -269,11 +269,12 @@ export function createSpawnSystem(game: Game): System & SpawnApi {
   }
 
   /** Where one creature of a kind can appear in column (x, z), or null when the column does not suit it. */
-  function place(def: CreatureDef, habitat: Habitat, x: number, z: number, player: Entity): Vec3 | null {
+  function place(def: CreatureDef, habitat: Habitat, x: number, z: number, player: Entity, sizeMul: number): Vec3 | null {
     const fx = Math.floor(x);
     const fz = Math.floor(z);
     if (!world.isLoaded(x, z)) return null;
-    const { radius, height } = def.body;
+    const radius = def.body.radius * sizeMul;
+    const height = def.body.height * sizeMul;
     const ground = gen.surfaceHeight(fx, fz);
     const flying = def.locomotion === 'flying';
 
@@ -378,7 +379,8 @@ export function createSpawnSystem(game: Game): System & SpawnApi {
     for (let i = 0; i < count; i++) {
       const spread = i === 0 ? 0 : 1.5 + rng.next() * 2.5;
       const a = rng.next() * TAU;
-      const pos = place(def, habitat, x + Math.cos(a) * spread, z + Math.sin(a) * spread, player);
+      const rank: CreatureRank = def.rank ?? (canPromote && rng.chance(night ? T.nightEliteChance : T.eliteChance) ? 'elite' : 'normal');
+      const pos = place(def, habitat, x + Math.cos(a) * spread, z + Math.sin(a) * spread, player, rank === 'elite' ? T.eliteScale : 1);
       if (!pos) {
         if (i === 0) return;
         continue;
@@ -387,7 +389,6 @@ export function createSpawnSystem(game: Game): System & SpawnApi {
         if (i === 0) return;
         continue;
       }
-      const rank: CreatureRank = def.rank ?? (canPromote && rng.chance(night ? T.nightEliteChance : T.eliteChance) ? 'elite' : 'normal');
       const level = Math.max(1, baseLevel + rng.int(-1, 2) + (night && hostile ? 1 : 0));
       const e = spawnCreature(def.key, pos, { level, rank, spawnId, yaw: rng.next() * TAU });
       if (!e) continue;
