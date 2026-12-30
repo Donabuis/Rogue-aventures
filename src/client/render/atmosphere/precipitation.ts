@@ -39,7 +39,7 @@ interface Style {
 const STYLES: Record<Exclude<ParticleKind, 'none'>, Style> = {
   rain: { count: 1500, fall: 24, drift: 5, flutter: 0, size: 0.014, streak: 0.04, color: 0xb9cbe0, alpha: 0.5 },
   snow: { count: 1100, fall: 2.3, drift: 2.4, flutter: 0.7, size: 0.045, streak: 0, color: 0xffffff, alpha: 0.92 },
-  sand: { count: 1300, fall: 0.8, drift: 9, flutter: 1.2, size: 0.04, streak: 0.03, color: 0xe2c485, alpha: 0.7 },
+  sand: { count: 1400, fall: 0.8, drift: 9, flutter: 1.2, size: 0.026, streak: 0.03, color: 0xe2c485, alpha: 0.7 },
   ash: { count: 800, fall: 1.3, drift: 1.6, flutter: 0.5, size: 0.05, streak: 0, color: 0x3d3838, alpha: 0.88 },
 };
 const MAX_COUNT = 1500;
