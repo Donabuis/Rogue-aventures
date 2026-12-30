@@ -55,8 +55,9 @@ export function createCameraLayer(ctx: RenderContext): CameraApi {
   ctx.scene.add(marker.object);
 
   let snapNext = true;
-  let zoom = ctx.client.input.zoom;
-  let dist = zoom;
+  // The input module does not exist yet when the layers are created: these are set on the first frame, which snaps.
+  let zoom = 0;
+  let dist = 0;
   let side = 0;
   let lift = 0;
   let fovKick = 0;
@@ -183,12 +184,14 @@ export function createCameraLayer(ctx: RenderContext): CameraApi {
 
       // --- the look-at point: up from the eyes, then out over the right shoulder, each as far as terrain allows ---
       zoom = snap ? ctx.client.input.zoom : zoom + (ctx.client.input.zoom - zoom) * damp(ZOOM_RATE, dt);
-      const liftFree = sweep(world, eye, 0, 1, 0, liftOffset(zoom));
+      // The offsets go by how far away the camera really is, so one pushed in by a wall also moves in behind the character.
+      const range = snap ? zoom : Math.min(zoom, dist);
+      const liftFree = sweep(world, eye, 0, 1, 0, liftOffset(range));
       lift = snap ? liftFree : easeOut(lift, liftFree, EASE_OUT_RATE, dt);
       lifted.x = eye.x;
       lifted.y = eye.y + lift;
       lifted.z = eye.z;
-      const sideFree = sweep(world, lifted, rightX, 0, rightZ, shoulderOffset(zoom));
+      const sideFree = sweep(world, lifted, rightX, 0, rightZ, shoulderOffset(range));
       side = snap ? sideFree : easeOut(side, sideFree, EASE_OUT_RATE, dt);
       lookAt.x = lifted.x + rightX * side;
       lookAt.y = lifted.y;

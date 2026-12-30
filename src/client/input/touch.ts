@@ -126,7 +126,9 @@ export function createTouchControls(client: Client, buttons: ButtonTracker, uiKe
 
   function restStick(): void {
     const u = unit();
-    placeStick(Math.max(96 * u, innerWidth * 0.2), innerHeight - Math.max(150 * u, innerHeight * 0.2), false);
+    // Upright screens have the action bar across the bottom; the stick rests above it.
+    const up = innerHeight > innerWidth ? 250 * u : Math.max(130 * u, innerHeight * 0.22);
+    placeStick(Math.max(96 * u, innerWidth * 0.2), innerHeight - up, false);
     knobEl.style.transform = '';
     stickEl.classList.remove('ra-sprint');
   }

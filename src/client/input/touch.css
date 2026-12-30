@@ -9,9 +9,9 @@
 .ra-touch-stick.ra-on .ra-touch-knob { border-color: var(--ra-parch); }
 
 .ra-touch-pad { position: absolute; right: env(safe-area-inset-right, 0px); bottom: calc(calc(var(--u) * 12) + env(safe-area-inset-bottom, 0px)); width: 0; height: 0; }
-/* Narrow screens have the action bar across the bottom: the buttons sit above it. */
+/* Upright screens have the two-row action bar across the bottom: the buttons sit above it. */
 @media (max-aspect-ratio: 1/1) {
-  .ra-touch-pad { bottom: calc(calc(var(--u) * 86) + env(safe-area-inset-bottom, 0px)); }
+  .ra-touch-pad { bottom: calc(calc(var(--u) * 172) + env(safe-area-inset-bottom, 0px)); }
 }
 
 .ra-tb { position: absolute; right: calc(var(--u) * (var(--x) - var(--d) / 2)); bottom: calc(var(--u) * (var(--y) - var(--d) / 2)); width: calc(var(--u) * var(--d)); height: calc(var(--u) * var(--d)); margin: 0; padding: 0; display: flex; align-items: center; justify-content: center; appearance: none; -webkit-appearance: none; border-radius: 50%; border: calc(var(--u) * 2) solid var(--ra-slate-400); background: var(--ra-glass); color: var(--ra-parch); font-size: calc(var(--u) * var(--d) * 0.52); line-height: 1; pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; outline: none; box-shadow: 0 calc(var(--u) * 3) 0 rgba(0, 0, 0, 0.35), inset 0 calc(var(--u) * 2) 0 rgba(255, 255, 255, 0.1); overflow: hidden; }
