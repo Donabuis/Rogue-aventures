@@ -2,6 +2,7 @@
 import type { Entity } from '../../core/entity';
 import type { Game } from '../../core/game';
 import { abilities, biomes, classes, items, statuses } from '../../content';
+import { GOLD_KEY, type ItemStack, RARITY_COLORS } from '../../sim/items/types';
 import { isNight } from '../../sim/core-systems';
 import { getStat } from '../../sim/stats/stats';
 import type { ZoneInfo } from '../../sim/world/types';
@@ -11,7 +12,10 @@ import {
   abilityFallbackName, bearingFromYaw, compassPoint, cssColor, formatClock, formatCooldown, formatDuration, formatNumber, keyLabel, levelTone,
   quantize, titleCase,
 } from './format';
+import { type FeedLine, PickupFeed } from './feed';
 import { createMinimap } from './minimap';
+import { abilityInfoNode } from './panels/ability-info';
+import { itemInfoNode, playerItemInfo } from './panels/item-view';
 import { attachTooltip, tooltipBody } from './tooltip';
 
 export interface Hud {
@@ -88,8 +92,8 @@ interface Slot {
   cdKey: string;
   /** Largest cooldown seen for the shown content, used when the registry has no duration for it. */
   cdTotal: number;
+  /** Name shown when the registry has no entry for the content. */
   tipTitle: string;
-  tipText: string;
   setKey(v: string): void;
   setName(v: string): void;
   setCount(count: number): void;
@@ -101,7 +105,7 @@ interface Slot {
   setActive(on: boolean): void;
 }
 
-function createSlot(spec: SlotSpec): Slot {
+function createSlot(spec: SlotSpec, tip: (slot: Slot) => Node | null): Slot {
   const keyEl = h('span', 'ra-slot-key');
   const iconEl = h('span', 'ra-slot-icon');
   const cdEl = h('span', 'ra-slot-cd');
@@ -111,7 +115,7 @@ function createSlot(spec: SlotSpec): Slot {
   const box = h('div', 'ra-slot-box', iconEl, cdEl, cdText, countEl, keyEl);
   const el = h('div', `ra-slot ra-slot-${spec.kind}`, box, nameEl);
   const slot: Slot = {
-    spec, el, iconEl, shown: null, cdKey: '', cdTotal: 0, tipTitle: '', tipText: '',
+    spec, el, iconEl, shown: null, cdKey: '', cdTotal: 0, tipTitle: '',
     setKey: textBinding(keyEl),
     setName: textBinding(nameEl),
     setCount: numberBinding(countEl, (n) => (n > 1 ? formatNumber(n) : '')),
@@ -122,7 +126,7 @@ function createSlot(spec: SlotSpec): Slot {
     setStarved: classBinding(el, 'ra-slot-starved'),
     setActive: classBinding(el, 'ra-slot-active'),
   };
-  attachTooltip(box, () => (slot.tipTitle ? tooltipBody(slot.tipTitle, slot.tipText) : null));
+  attachTooltip(box, () => (slot.shown ? tip(slot) : null));
   return slot;
 }
 
@@ -145,9 +149,22 @@ interface StatusChip {
   setVisible(on: boolean): void;
 }
 
+interface PickupLine extends FeedLine {
+  el: HTMLElement;
+  countEl: HTMLElement;
+}
+
 const COMPASS_PX_PER_DEG = 3;
 const COMPASS_PAD_DEG = 90;
 const BOSS_RANGE = 48;
+/** Seconds an XP tick stays up; gains inside that window add up in the same tick. */
+const XP_TICK_SECONDS = 1.8;
+/** A new character who has opened no window after this long is shown the window keys once. */
+const HINT_AFTER_SECONDS = 60;
+const HINT_SHOW_SECONDS = 14;
+/** PlayerComponent.flags key that records the window-keys hint as given (or not needed). */
+const HINT_FLAG = 'uiWindowKeysHint';
+const HINT_PANELS: Array<[id: string, label: string]> = [['inventory', 'Inventory'], ['skills', 'Skills'], ['map', 'Map']];
 
 export function createHud(ui: UiContext): Hud {
   const { client } = ui;
@@ -167,12 +184,25 @@ export function createHud(ui: UiContext): Hud {
   const mpBar = createBar('mp', false, 'single');
   const stBar = createBar('st', false, 'single');
   const xpBar = createBar('xp', false, 'none');
+  const xpTick = h('span', 'ra-xp-tick');
   const vitals = h(
     'div',
     'ra-vitals',
     badge,
-    h('div', 'ra-vitals-main', h('div', 'ra-vitals-head', nameEl, classEl, xpText), hpBar.el, h('div', 'ra-vitals-sub', mpBar.el, stBar.el), xpBar.el),
+    h('div', 'ra-vitals-main', h('div', 'ra-vitals-head', nameEl, classEl, xpText), hpBar.el, h('div', 'ra-vitals-sub', mpBar.el, stBar.el),
+      h('div', 'ra-xp-row', xpBar.el, xpTick)),
   );
+  let xpTickTotal = 0;
+  let xpTickLife = 0;
+
+  // --- unspent skill points -----------------------------------------------
+  const pointsText = h('span', 'ra-points-text');
+  const pointsKey = h('span', 'ra-key');
+  const pointsBadge = h('div', 'ra-points-badge', icon('star', '#ff8b3d', 16), pointsText, pointsKey);
+  pointsBadge.hidden = true;
+  const setPointsText = numberBinding(pointsText, (n) => `${n} skill point${n === 1 ? '' : 's'} to spend`);
+  const setPointsKey = textBinding(pointsKey);
+  let pointsShown = false;
   const setLevel = numberBinding(levelNum, String);
   const setName = textBinding(nameEl);
   const setClass = textBinding(classEl);
@@ -249,7 +279,17 @@ export function createHud(ui: UiContext): Hud {
   let clockNight: boolean | null = null;
 
   // --- action bar ---------------------------------------------------------
-  const slots = SLOTS.map(createSlot);
+  function slotTip(slot: Slot): Node | null {
+    const p = game?.player;
+    if (slot.spec.kind === 'item') {
+      const at = p?.inventory?.quick[slot.spec.index];
+      const stack = at != null ? p?.inventory?.slots[at] : null;
+      return game && p && stack ? itemInfoNode(playerItemInfo(game, p, stack)) : null;
+    }
+    const def = abilities.find(slot.shown);
+    return def ? abilityInfoNode(def) : tooltipBody(slot.tipTitle);
+  }
+  const slots = SLOTS.map((spec) => createSlot(spec, slotTip));
   const group = (from: number, to: number): HTMLElement => h('div', 'ra-slot-group', ...slots.slice(from, to).map((s) => s.el));
   const actionBar = h('div', 'ra-actionbar', group(0, 2), group(2, 6), group(6, 10));
 
@@ -262,6 +302,61 @@ export function createHud(ui: UiContext): Hud {
   const setPromptKey = textBinding(promptKey);
   const setPromptText = textBinding(promptText);
   let promptShown = false;
+
+  // --- pickup feed and first-steps hint ------------------------------------
+  const feedBox = h('div', 'ra-feed');
+  const feed = new PickupFeed<PickupLine>();
+  const fadeLine = (line: PickupLine): void => line.el.classList.add('ra-out');
+  const removeLine = (line: PickupLine): void => line.el.remove();
+
+  function showPickup(g: Game, stack: ItemStack): void {
+    const gold = stack.key === GOLD_KEY;
+    const def = gold ? undefined : items.find(stack.key);
+    const line = feed.push(stack.gear ? `${stack.key}#${stack.gear.seed}` : stack.key, stack.count, () => {
+      const name = h('span', 'ra-feed-name', gold ? 'Gold' : g.items.displayName(stack));
+      name.style.color = gold ? 'var(--ra-loot)' : RARITY_COLORS[g.items.rarityOf(stack)];
+      const countEl = h('span', 'ra-feed-count');
+      const lineEl = h('div', 'ra-feed-line', icon(gold ? 'coin' : def?.icon ?? 'cube', gold ? '#ecbb4c' : def?.color ?? 0xf0e4c8, 18), name, countEl);
+      feedBox.append(lineEl);
+      return { el: lineEl, countEl };
+    });
+    line.countEl.textContent = gold ? `+${formatNumber(line.count)}` : line.count > 1 ? `x${formatNumber(line.count)}` : '';
+    if (line.count > stack.count) retrigger(line.el, 'ra-bump');
+  }
+
+  const hint = h('div', 'ra-hint');
+  hint.hidden = true;
+  let hintDone = false;
+  let hintClock = 0;
+  let hintShown = false;
+  let opensAtStart = 0;
+
+  function finishHint(p: Entity): void {
+    hintDone = true;
+    if (p.player) p.player.flags[HINT_FLAG] = 1;
+    if (hintShown) {
+      hintShown = false;
+      hint.hidden = true;
+    }
+  }
+
+  function updateHint(p: Entity, dt: number): void {
+    if (p.player?.flags[HINT_FLAG]) {
+      hintDone = true;
+      return;
+    }
+    if (ui.gameplayOpens() > opensAtStart) return finishHint(p);
+    hintClock += dt;
+    if (!hintShown && hintClock >= HINT_AFTER_SECONDS) {
+      hintShown = true;
+      hint.replaceChildren();
+      for (const [id, label] of HINT_PANELS) {
+        const key = ui.panelKeyLabel(id);
+        if (key) hint.append(h('span', 'ra-hint-item', h('span', 'ra-key', key), label));
+      }
+      hint.hidden = hint.childElementCount === 0;
+    } else if (hintShown && hintClock >= HINT_AFTER_SECONDS + HINT_SHOW_SECONDS) finishHint(p);
+  }
 
   // --- damage feedback and stats ------------------------------------------
   const vignette = h('div', 'ra-vignette');
@@ -276,12 +371,13 @@ export function createHud(ui: UiContext): Hud {
     'ra-hud',
     vignette,
     lowHp,
-    h('div', 'ra-hud-tl', vitals, statusRow),
+    h('div', 'ra-hud-tl', vitals, pointsBadge, statusRow),
     h('div', 'ra-hud-tc', compass, bossEl),
     h('div', 'ra-hud-tr', mapWrap),
     crosshair,
     prompt,
-    h('div', 'ra-hud-bc', actionBar),
+    h('div', 'ra-hud-bc', hint, actionBar),
+    feedBox,
     fpsEl,
   );
   el.hidden = true;
@@ -300,7 +396,6 @@ export function createHud(ui: UiContext): Hud {
     setIcon(slot.iconEl, def?.icon ?? slot.spec.fallbackIcon, classColor);
     slot.setName(name);
     slot.tipTitle = name;
-    slot.tipText = def?.description ?? '';
   }
 
   function renderEmptySlot(slot: Slot): void {
@@ -310,7 +405,6 @@ export function createHud(ui: UiContext): Hud {
     slot.setName('');
     slot.setCount(0);
     slot.tipTitle = '';
-    slot.tipText = '';
   }
 
   function updateCooldown(slot: Slot, remaining: number): void {
@@ -351,7 +445,6 @@ export function createHud(ui: UiContext): Hud {
           setIcon(slot.iconEl, def?.icon ?? spec.fallbackIcon, def?.color ?? 0xf0e4c8);
           slot.setName(name);
           slot.tipTitle = name;
-          slot.tipText = def?.description ?? '';
         }
         slot.setEmpty(false);
         slot.setCount(stack.count);
@@ -431,6 +524,15 @@ export function createHud(ui: UiContext): Hud {
       setName(pc.name);
       setClass(cls?.name ?? titleCase(pc.classKey));
       setBadgeColor(cssColor(cls?.color ?? 0xff8b3d));
+      const hasPoints = pc.skillPoints > 0;
+      if (hasPoints) {
+        setPointsText(pc.skillPoints);
+        setPointsKey(ui.panelKeyLabel('skills'));
+      }
+      if (hasPoints !== pointsShown) {
+        pointsShown = hasPoints;
+        pointsBadge.hidden = !hasPoints;
+      }
     }
     for (const slot of slots) slot.setKey(firstBinding(slot.spec.action));
     setPromptKey(firstBinding('interact'));
@@ -479,8 +581,29 @@ export function createHud(ui: UiContext): Hud {
       clockNight = null;
       slowTimer = 0;
       for (const slot of slots) slot.shown = null;
+      feed.clear(removeLine);
+      xpTickTotal = 0;
+      xpTickLife = 0;
+      xpTick.classList.remove('ra-on');
+      pointsShown = false;
+      pointsBadge.hidden = true;
+      hintDone = false;
+      hintShown = false;
+      hintClock = 0;
+      hint.hidden = true;
+      opensAtStart = ui.gameplayOpens();
       minimap.start(g);
       unsubs = [
+        g.events.on('item:pickup', (ev) => {
+          if (ev.entity === g.player) showPickup(g, ev.stack);
+        }),
+        g.events.on('player:xp', (ev) => {
+          if (ev.player !== g.player || ev.amount <= 0) return;
+          xpTickTotal = xpTickLife > 0 ? xpTickTotal + ev.amount : ev.amount;
+          xpTickLife = XP_TICK_SECONDS;
+          xpTick.textContent = `+${formatNumber(xpTickTotal)} XP`;
+          retrigger(xpTick, 'ra-on');
+        }),
         g.events.on('player:zoneEntered', (ev) => {
           if (ev.player === g.player) zone = ev.zone;
         }),
@@ -498,6 +621,8 @@ export function createHud(ui: UiContext): Hud {
       minimap.stop();
       game = null;
       boss = null;
+      feed.clear(removeLine);
+      hint.hidden = true;
       vignette.classList.remove('ra-hit');
       setLowHp(false);
     },
@@ -532,6 +657,12 @@ export function createHud(ui: UiContext): Hud {
       }
       updateSlots(p);
       updateStatuses(p);
+      if (feed.lines.length) feed.update(dt, fadeLine, removeLine);
+      if (xpTickLife > 0) {
+        xpTickLife -= dt;
+        if (xpTickLife <= 0) xpTick.classList.remove('ra-on');
+      }
+      if (!hintDone) updateHint(p, dt);
 
       const x = Math.round((bearingFromYaw(g.input.cameraYaw) + COMPASS_PAD_DEG) * COMPASS_PX_PER_DEG * 2) / 2;
       if (x !== compassShown) {

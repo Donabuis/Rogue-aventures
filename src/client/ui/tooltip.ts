@@ -5,6 +5,7 @@ export type TooltipContent = string | Node | (() => string | Node | null);
 
 let tip: HTMLDivElement | null = null;
 let owner: HTMLElement | null = null;
+let shownContent: string | Node | null = null;
 
 /** Create the shared tooltip element inside the UI root. Called once by createUi. */
 export function initTooltip(root: HTMLElement): () => void {
@@ -36,6 +37,7 @@ export function hideTooltip(from?: HTMLElement): void {
   if (!tip || (from && owner !== from)) return;
   tip.hidden = true;
   owner = null;
+  shownContent = null;
 }
 
 function showFor(el: HTMLElement, content: TooltipContent, x: number, y: number): void {
@@ -44,9 +46,22 @@ function showFor(el: HTMLElement, content: TooltipContent, x: number, y: number)
   if (value === null || value === '') return hideTooltip();
   if (typeof value === 'string') tip.replaceChildren(h('div', 'ra-tooltip-text', value));
   else tip.replaceChildren(value);
+  shownContent = null;
   owner = el;
   tip.hidden = false;
   place(x, y);
+}
+
+/**
+ * Show a tooltip at a point on behalf of `el`, for surfaces that do their own hit testing (the world map canvas).
+ * Calling it again with the same owner and unchanged `content` identity only moves the tooltip.
+ */
+export function showTooltipAt(el: HTMLElement, content: string | Node, x: number, y: number): void {
+  if (owner === el && shownContent === content) place(x, y);
+  else {
+    showFor(el, content, x, y);
+    shownContent = content;
+  }
 }
 
 /**

@@ -38,7 +38,7 @@ const UNKNOWN = 0;
 const APPROX = 1;
 const EXACT = 2;
 
-const POI_ICONS: Record<PoiType, [icon: string, color: string]> = {
+export const POI_ICONS: Record<PoiType, [icon: string, color: string]> = {
   town: ['home', '#ffc27a'], village: ['home', '#e8d5a8'], outpost: ['flag', '#e8d5a8'], dungeon: ['lock', '#c59bff'],
   camp: ['tent', '#ef5a47'], ruin: ['pillar', '#b8ac92'], shrine: ['radiant', '#7fd6ff'], tower: ['tower', '#c5ccd8'],
   cave: ['cave', '#9aa3b5'], boss_lair: ['skull', '#ef5a47'], waystone: ['waystone', '#7fd6ff'], treasure: ['treasure', '#ecbb4c'],
