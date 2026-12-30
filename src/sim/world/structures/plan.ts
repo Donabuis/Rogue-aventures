@@ -11,9 +11,11 @@ import type { Pad, PlannedPoi, SettlementSize, ZonePlan } from './types';
 
 const SL = SEA_LEVEL;
 /** No point of interest lies further than this from its zone's anchor. */
-export const PLAN_REACH = 240;
+export const PLAN_REACH = 200;
 /** Nothing a point of interest changes (blocks, pad, roads) lies further than this from its centre. */
 export const POI_REACH = 96;
+/** Zone ownership is probed on this grid when chunk generation looks for the zones around a region. */
+export const PROBE = 32;
 
 export interface SettlementSpec {
   /** Pad and footprint radius. */
@@ -74,12 +76,24 @@ export function padTop(p: Pad, x: number, z: number): number {
 interface Candidate {
   x: number;
   z: number;
+  /** Natural ground at the spot, sampled on first use (see `look`). */
+  sampled: boolean;
   ground: number;
   wet: boolean;
   /** Distance from the zone anchor. */
   dist: number;
   roll: number;
+  /** Natural ground on a ring of RING_R blocks around the spot, sampled on first use (min > max until then). */
+  ringMin: number;
+  ringMax: number;
+  ringWet: boolean;
+  /** Largest disc radius known to lie in the zone, and smallest known not to. */
+  inside: number;
+  outside: number;
 }
+
+/** Radius at which the ground around a candidate is judged for everything smaller than a lair. */
+const RING_R = 8;
 
 const HARSH = new Set<number>([Bi.ASHLANDS, Bi.SHARDLANDS, Bi.TUNDRA, Bi.ALPINE]);
 const RING_X = [1, 0.7071, 0, -0.7071, -1, -0.7071, 0, 0.7071];
@@ -98,30 +112,49 @@ export function planZone(seed: number, zones: ZoneField, terrain: Terrain, site:
   const ax = site.ax;
   const az = site.az;
 
-  /** Whether a disc lies in this zone: its centre's 16-block grid cell (which is how chunk generation finds the zone) and a ring of points. */
+  /**
+   * Whether a disc lies in this zone: the corners of its centre's PROBE grid cell (which is how
+   * chunk generation finds the zones that matter to a region) and a ring of points around it.
+   */
   const inZone = (x: number, z: number, r: number): boolean => {
-    const gx = x & ~15;
-    const gz = z & ~15;
-    if (zones.siteOf(gx, gz) !== site || zones.siteOf(gx + 16, gz) !== site) return false;
-    if (zones.siteOf(gx, gz + 16) !== site || zones.siteOf(gx + 16, gz + 16) !== site) return false;
-    for (let k = 0; k < 8; k++) {
+    const gx = Math.floor(x / PROBE) * PROBE;
+    const gz = Math.floor(z / PROBE) * PROBE;
+    if (zones.siteOf(gx, gz) !== site || zones.siteOf(gx + PROBE, gz) !== site) return false;
+    if (zones.siteOf(gx, gz + PROBE) !== site || zones.siteOf(gx + PROBE, gz + PROBE) !== site) return false;
+    for (let k = r > 12 ? 0 : 1; k < 8; k += r > 12 ? 1 : 2) {
       if (zones.siteOf(Math.round(x + RING_X[k] * r), Math.round(z + RING_Z[k] * r)) !== site) return false;
     }
     return true;
   };
+  /** inZone for a candidate, remembering the answer: a smaller disc than one known to fit also fits. */
+  const fitsZone = (c: Candidate, r: number): boolean => {
+    if (r <= c.inside) return true;
+    if (r >= c.outside) return false;
+    const ok = inZone(c.x, c.z, r);
+    if (ok) c.inside = r;
+    else c.outside = r;
+    return ok;
+  };
 
-  let ringMin = 0;
-  let ringMax = 0;
-  let ringWet = false;
-  /** Sample the natural ground on a ring around a candidate into ringMin, ringMax and ringWet. */
-  const ring = (c: Candidate, r: number): void => {
-    ringMin = ringMax = c.ground;
-    ringWet = c.wet;
-    for (let k = 0; k < 8; k++) {
-      terrain.sample(Math.round(c.x + RING_X[k] * r), Math.round(c.z + RING_Z[k] * r));
-      if (terrain.ground < ringMin) ringMin = terrain.ground;
-      if (terrain.ground > ringMax) ringMax = terrain.ground;
-      if (terrain.wet) ringWet = true;
+  /** Sample the natural ground at a candidate, once. Terrain sampling is what planning costs, so it is done on demand. */
+  const look = (c: Candidate): Candidate => {
+    if (!c.sampled) {
+      terrain.sample(c.x, c.z);
+      c.sampled = true;
+      c.ground = terrain.ground;
+      c.wet = c.ringWet = terrain.wet;
+    }
+    return c;
+  };
+  /** Sample the natural ground around a candidate (once) into its ring fields. */
+  const ring = (c: Candidate): void => {
+    if (c.ringMin <= c.ringMax) return;
+    c.ringMin = c.ringMax = c.ground;
+    for (let k = 0; k < 8; k += 2) {
+      terrain.sample(Math.round(c.x + RING_X[k] * RING_R), Math.round(c.z + RING_Z[k] * RING_R));
+      if (terrain.ground < c.ringMin) c.ringMin = terrain.ground;
+      if (terrain.ground > c.ringMax) c.ringMax = terrain.ground;
+      if (terrain.wet) c.ringWet = true;
     }
   };
 
@@ -198,17 +231,19 @@ export function planZone(seed: number, zones: ZoneField, terrain: Terrain, site:
 
   // ---------------------------------------------------------------- candidate spots across the zone
   const cands: Candidate[] = [];
-  for (let d = 64; d <= PLAN_REACH - 8; d += 14) {
-    const count = Math.floor((Math.PI * 2 * d) / 26);
+  for (let d = 70; d <= PLAN_REACH - 12; d += 26) {
+    const count = Math.floor((Math.PI * 2 * d) / 36);
     const phase = rng.next() * Math.PI * 2;
     for (let i = 0; i < count; i++) {
       const a = phase + (i / count) * Math.PI * 2;
-      const x = Math.round(ax + Math.cos(a) * d + rng.range(-5, 5));
-      const z = Math.round(az + Math.sin(a) * d + rng.range(-5, 5));
+      const x = Math.round(ax + Math.cos(a) * d + rng.range(-8, 8));
+      const z = Math.round(az + Math.sin(a) * d + rng.range(-8, 8));
       const roll = rng.next();
       if (zones.siteOf(x, z) !== site) continue;
-      terrain.sample(x, z);
-      cands.push({ x, z, ground: terrain.ground, wet: terrain.wet, dist: Math.hypot(x - ax, z - az), roll });
+      cands.push({
+        x, z, sampled: false, ground: 0, wet: false, dist: Math.hypot(x - ax, z - az), roll, ringMin: 1, ringMax: 0, ringWet: false,
+        inside: 0, outside: Infinity,
+      });
     }
   }
 
@@ -237,26 +272,44 @@ export function planZone(seed: number, zones: ZoneField, terrain: Terrain, site:
           if (Math.hypot(c.x - p.x, c.z - p.z) < r + p.radius + gap) continue next;
         }
         if (++tested > 40) break;
-        if (!inZone(c.x, c.z, pass === 2 ? r * 0.5 : r)) continue;
-        if (pass === 2 ? c.ground < SL - 2 : !fits(c, pass === 0)) continue;
+        if (!fitsZone(c, pass === 2 ? r * 0.5 : r)) continue;
+        if (pass === 2 ? look(c).ground < SL - 2 : !fits(c, pass === 0)) continue;
         return c;
       }
     }
     return null;
   };
 
-  const dry = (maxDelta: number, ringR: number) => (c: Candidate, strict: boolean): boolean => {
-    if (c.wet || c.ground < SL + 1) return false;
-    ring(c, ringR);
-    return !ringWet && ringMin >= SL && ringMax - ringMin <= (strict ? maxDelta : maxDelta * 2.5);
+  /** Dry ground above the waterline that is level to within `maxDelta` blocks (2.5 times that once the search relaxes). */
+  const dry = (maxDelta: number) => (c: Candidate, strict: boolean): boolean => {
+    if (look(c).wet || c.ground < SL + 1) return false;
+    ring(c);
+    return !c.ringWet && c.ringMin >= SL && c.ringMax - c.ringMin <= (strict ? maxDelta : maxDelta * 2.5);
+  };
+  /** The same for the lair's wide footprint: a second ring of samples near its edge. */
+  const commanding = (c: Candidate, strict: boolean): boolean => {
+    if (!dry(8)(c, strict)) return false;
+    let lo = c.ringMin;
+    let hi = c.ringMax;
+    for (let k = 0; k < 8; k++) {
+      terrain.sample(Math.round(c.x + RING_X[k] * 17), Math.round(c.z + RING_Z[k] * 17));
+      if (terrain.wet || terrain.ground < SL) return false;
+      lo = Math.min(lo, terrain.ground);
+      hi = Math.max(hi, terrain.ground);
+    }
+    return hi - lo <= (strict ? 12 : 30);
   };
 
   // ---------------------------------------------------------------- Warden lair: far and high
-  const lairAt = place(
-    LAIR_RADIUS,
-    (c) => c.ground + Math.min(c.dist, 200) * 0.06 + c.roll * 2 - (c.dist < 110 ? 1000 : 0),
-    dry(12, 17),
-  );
+  // The highest of a dozen far spots; if none of them will do, any far spot.
+  cands
+    .filter((c) => c.dist >= 110)
+    .sort((p, q) => q.roll - p.roll || p.x - q.x || p.z - q.z)
+    .slice(0, 12)
+    .forEach(look);
+  const lairAt =
+    place(LAIR_RADIUS, (c) => (c.sampled ? c.ground + c.dist * 0.06 + c.roll * 2 : -1e9), commanding) ??
+    place(LAIR_RADIUS, (c) => c.dist + c.roll * 20, commanding);
   if (lairAt) {
     const kind = lairKind(biome);
     const pad = makePad(lairAt.x, lairAt.z, LAIR_RADIUS, 10, Math.max(lairAt.ground, kind === 'pit' ? SL + 5 : SL + 1));
@@ -271,10 +324,10 @@ export function planZone(seed: number, zones: ZoneField, terrain: Terrain, site:
   const dungeons = 1 + (rng.next() < 0.55 ? 1 : 0);
   for (let i = 0; i < dungeons; i++) {
     let variant: keyof typeof DUNGEON_RADIUS = rng.next() < 0.55 ? 'sprawl' : 'deep';
-    let at = place(DUNGEON_RADIUS[variant], spread, dry(5, 7));
+    let at = place(DUNGEON_RADIUS[variant], spread, dry(5));
     if (!at && variant === 'sprawl') {
       variant = 'deep';
-      at = place(DUNGEON_RADIUS.deep, spread, dry(5, 7));
+      at = place(DUNGEON_RADIUS.deep, spread, dry(5));
     }
     if (!at) continue;
     const r = DUNGEON_RADIUS[variant];
@@ -300,17 +353,17 @@ export function planZone(seed: number, zones: ZoneField, terrain: Terrain, site:
     // The starting land keeps its hostile camps well away from the first town.
     const score = type === 'camp' && origin ? (c: Candidate) => (c.dist < 120 ? -1e9 : spread(c)) : spread;
     if (type === 'treasure') {
-      const islet = rng.next() < 0.5 ? place(m.r, (c) => (c.wet && c.ground >= SL - 6 ? spread(c) : -1e9), () => true) : null;
+      const islet = rng.next() < 0.5 ? place(m.r, (c) => (c.sampled && c.wet && c.ground >= SL - 6 ? spread(c) : -1e9), () => true) : null;
       if (islet && islet.wet) {
         add(type, islet.x, islet.z, m.r, makePad(islet.x, islet.z, 4, 9, SL + 1), m.reach, 'islet', 0);
         continue;
       }
-      const dell = place(m.r, score, (c, strict) => c.ground >= SL + 5 && dry(4, 6)(c, strict));
+      const dell = place(m.r, score, (c, strict) => look(c).ground >= SL + 5 && dry(4)(c, strict));
       // A hollow: the pad is a small dell sunk below the ground around it.
       if (dell) add(type, dell.x, dell.z, m.r, makePad(dell.x, dell.z, m.padR, m.blend, Math.max(dell.ground - 3, SL + 1)), m.reach, 'hollow', 0);
       continue;
     }
-    const at = place(m.r, score, dry(4, m.padR));
+    const at = place(m.r, score, dry(4));
     if (!at) continue;
     const variant = type === 'ruin' ? (rng.next() < 0.5 ? 'cellar' : 'walls') : type;
     add(type, at.x, at.z, m.r, makePad(at.x, at.z, m.padR, m.blend, Math.max(at.ground, SL + 1)), m.reach, variant, 0);
@@ -323,7 +376,7 @@ export function planZone(seed: number, zones: ZoneField, terrain: Terrain, site:
     const target = far[i === 0 ? 0 : Math.min(far.length - 1, 2)] as PlannedPoi;
     const mx = (ax + target.x) / 2;
     const mz = (az + target.z) / 2;
-    const at = place(4, (c) => -Math.hypot(c.x - mx, c.z - mz), dry(3, 4));
+    const at = place(4, (c) => -Math.hypot(c.x - mx, c.z - mz), dry(3));
     if (at) add('waystone', at.x, at.z, 4, makePad(at.x, at.z, 4, 4, Math.max(at.ground, SL + 1)), 5, 'waystone', 0);
   }
 
@@ -333,7 +386,7 @@ export function planZone(seed: number, zones: ZoneField, terrain: Terrain, site:
     const cx = Math.cos(angle);
     const cz = Math.sin(angle);
     let end = from;
-    for (let d = from + 4; d <= to; d += 4) {
+    for (let d = from + 6; d <= to; d += 6) {
       terrain.sample(Math.round(x + cx * d), Math.round(z + cz * d));
       if (terrain.wet || terrain.ground < SL) break;
       end = d;

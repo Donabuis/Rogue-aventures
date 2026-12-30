@@ -8,15 +8,13 @@ import { Blueprint } from './blueprint';
 import { buildDungeon } from './dungeon';
 import { buildLair } from './lair';
 import { buildMinor } from './minor';
-import { PLAN_REACH, POI_REACH, padTop, planZone } from './plan';
+import { PLAN_REACH, POI_REACH, PROBE, padTop, planZone } from './plan';
 import { buildSettlement } from './settlement';
 import type { Pad, PlannedPoi, Road, ZonePlan } from './types';
 
 /** Side of the square regions that index pads, roads and structures for chunk generation. A multiple of the chunk size. */
 const REGION = 64;
 const REGION_SHIFT = 6;
-/** Zone ownership is probed on this grid when a region is indexed; planning keeps every place on a fully owned grid cell. */
-const PROBE = 16;
 /** Trees keep this far from pads and roads. */
 const TREE_CLEARANCE = 3;
 const KEY_SPAN = 1 << 21;
@@ -131,6 +129,8 @@ export class StructureField implements TerrainShaper, BuildContext {
     const x0 = rx * REGION;
     const z0 = rz * REGION;
     const zones = this.zones;
+    // Planning keeps every place on a PROBE grid cell that its zone owns entirely, so these probes
+    // find the zone of every place that can reach into the region.
     const sites: ZoneSite[] = [];
     for (let z = z0 - POI_REACH; z <= z0 + REGION + POI_REACH; z += PROBE) {
       for (let x = x0 - POI_REACH; x <= x0 + REGION + POI_REACH; x += PROBE) {
