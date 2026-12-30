@@ -1,0 +1,347 @@
+import { describe, expect, it } from 'vitest';
+import { CHUNK_SIZE, CHUNK_VOLUME } from '../../../core/constants';
+import { B } from '../../../content/blocks';
+import { blockIndex } from '../../../sim/world/chunk';
+import { createWorldGenerator } from '../../../sim/world/generator';
+import { loadContent } from '../../../content/load';
+import { type ChunkMesh, LIGHT_SCALE, LIQUID_DROP, type MeshPart, PACK_ALPHA_SHIFT, PACK_LIQUID, meshChunk, topLayer } from './mesher';
+
+const empty = (): Uint8Array => new Uint8Array(CHUNK_VOLUME);
+const put = (c: Uint8Array, x: number, y: number, z: number, id: number): void => {
+  c[blockIndex(x, y, z)] = id;
+};
+const fillLayer = (c: Uint8Array, y: number, id: number): void => {
+  for (let z = 0; z < CHUNK_SIZE; z++) for (let x = 0; x < CHUNK_SIZE; x++) put(c, x, y, z, id);
+};
+/** Mesh a centre chunk with optional neighbours given as [dx, dz, blocks]. */
+function mesh(centre: Uint8Array, neighbours: Array<[number, number, Uint8Array]> = []): ChunkMesh {
+  const chunks: Array<Uint8Array | null> = [null, null, null, null, centre, null, null, null, null];
+  for (const [dx, dz, blocks] of neighbours) chunks[dx + 1 + (dz + 1) * 3] = blocks;
+  return meshChunk(0, 0, chunks);
+}
+const tris = (p: MeshPart | null): number => (p ? p.indexCount / 3 : 0);
+
+interface Vert {
+  x: number; y: number; z: number; nx: number; ny: number; nz: number;
+  sky: number; block: number; ao: number; liquid: boolean; alpha: number; glow: number;
+}
+function verts(p: MeshPart | null): Vert[] {
+  const out: Vert[] = [];
+  if (!p) return out;
+  for (let i = 0; i < p.vertexCount; i++) {
+    const packed = p.light[i * 4 + 2] as number;
+    out.push({
+      x: p.positions[i * 3] as number, y: p.positions[i * 3 + 1] as number, z: p.positions[i * 3 + 2] as number,
+      nx: Math.sign(p.normals[i * 3] as number), ny: Math.sign(p.normals[i * 3 + 1] as number), nz: Math.sign(p.normals[i * 3 + 2] as number),
+      sky: p.light[i * 4] as number, block: p.light[i * 4 + 1] as number, ao: packed & 3, liquid: (packed & PACK_LIQUID) !== 0,
+      alpha: packed >> PACK_ALPHA_SHIFT, glow: p.light[i * 4 + 3] as number,
+    });
+  }
+  return out;
+}
+/** Every triangle must wind counter-clockwise when seen from the side its normal points to. */
+function windingMatchesNormals(p: MeshPart): boolean {
+  for (let t = 0; t < p.indexCount; t += 3) {
+    const [a, b, c] = [p.indices[t] as number, p.indices[t + 1] as number, p.indices[t + 2] as number];
+    const ax = p.positions[a * 3] as number, ay = p.positions[a * 3 + 1] as number, az = p.positions[a * 3 + 2] as number;
+    const ux = (p.positions[b * 3] as number) - ax, uy = (p.positions[b * 3 + 1] as number) - ay, uz = (p.positions[b * 3 + 2] as number) - az;
+    const vx = (p.positions[c * 3] as number) - ax, vy = (p.positions[c * 3 + 1] as number) - ay, vz = (p.positions[c * 3 + 2] as number) - az;
+    const dot = (uy * vz - uz * vy) * (p.normals[a * 3] as number) + (uz * vx - ux * vz) * (p.normals[a * 3 + 1] as number) + (ux * vy - uy * vx) * (p.normals[a * 3 + 2] as number);
+    if (dot <= 0) return false;
+  }
+  return true;
+}
+
+describe('chunk mesher', () => {
+  it('meshes a single block as 12 outward-facing triangles', () => {
+    const c = empty();
+    put(c, 5, 10, 7, B.STONE);
+    const m = mesh(c);
+    expect(m.blended).toBeNull();
+    const p = m.opaque as MeshPart;
+    expect(tris(p)).toBe(12);
+    expect(p.vertexCount).toBe(24);
+    expect(windingMatchesNormals(p)).toBe(true);
+    expect(p.minY).toBe(10);
+    expect(p.maxY).toBe(11);
+    for (const v of verts(p)) {
+      expect(v.ao).toBe(3);
+      expect(v.x === 5 || v.x === 6).toBe(true);
+    }
+    // The top sees open sky; the underside is shaded by the block itself.
+    expect(verts(p).filter((v) => v.ny === 1).every((v) => v.sky === LIGHT_SCALE)).toBe(true);
+    expect(verts(p).filter((v) => v.ny === -1).every((v) => v.sky < LIGHT_SCALE)).toBe(true);
+  });
+
+  it('greedy-merges a flat 32x32 slab into a handful of quads', () => {
+    const c = empty();
+    fillLayer(c, 0, B.STONE);
+    const m = mesh(c);
+    // One top quad and four side strips; the bottom rests on the world floor.
+    expect(m.quads).toBe(5);
+    expect(tris(m.opaque)).toBe(10);
+    const top = verts(m.opaque).filter((v) => v.ny === 1);
+    expect(top).toHaveLength(4);
+    expect(Math.max(...top.map((v) => v.x)) - Math.min(...top.map((v) => v.x))).toBe(32);
+    expect(windingMatchesNormals(m.opaque as MeshPart)).toBe(true);
+  });
+
+  it('uses the top and bottom colours of a block', () => {
+    const c = empty();
+    put(c, 3, 20, 3, B.GRASS);
+    const p = mesh(c).opaque as MeshPart;
+    const colorOf = (ny: number): number[] => {
+      for (let i = 0; i < p.vertexCount; i++) if (Math.sign(p.normals[i * 3 + 1] as number) === ny) return [...p.colors.subarray(i * 4, i * 4 + 3)];
+      return [];
+    };
+    expect(colorOf(1)).toEqual([0x6f, 0xb0, 0x4a]);
+    expect(colorOf(0)).toEqual([0x7a, 0x55, 0x36]);
+    expect(colorOf(-1)).toEqual([0x7a, 0x55, 0x36]);
+  });
+
+  it('emits no faces between solid neighbours', () => {
+    const c = empty();
+    put(c, 10, 10, 10, B.STONE);
+    put(c, 11, 10, 10, B.DIRT);
+    const m = mesh(c);
+    expect(tris(m.opaque)).toBe(20);
+    expect(verts(m.opaque).some((v) => v.nx !== 0 && v.x === 11)).toBe(false);
+  });
+
+  it('culls faces across a chunk border', () => {
+    const c = empty();
+    put(c, 31, 10, 5, B.STONE);
+    put(c, 4, 10, 0, B.STONE);
+    const alone = mesh(c);
+    expect(tris(alone.opaque)).toBe(24);
+    expect(verts(alone.opaque).some((v) => v.nx === 1 && v.x === 32)).toBe(true);
+
+    const east = empty();
+    put(east, 0, 10, 5, B.STONE);
+    const north = empty();
+    put(north, 4, 10, 31, B.STONE);
+    const joined = mesh(c, [[1, 0, east], [0, -1, north]]);
+    expect(tris(joined.opaque)).toBe(20);
+    expect(verts(joined.opaque).some((v) => v.nx === 1 && v.x === 32)).toBe(false);
+    expect(verts(joined.opaque).some((v) => v.nz === -1 && v.z === 0)).toBe(false);
+  });
+
+  it('bakes ambient occlusion with the 0-3 neighbour rule', () => {
+    const c = empty();
+    fillLayer(c, 0, B.STONE);
+    put(c, 5, 1, 5, B.STONE);
+    put(c, 20, 1, 20, B.STONE);
+    put(c, 19, 1, 21, B.STONE);
+    const v = verts(mesh(c).opaque);
+    // Floor vertex touching one raised block: one occluder for each of the three open cells around it.
+    const single = v.filter((p) => p.ny === 1 && p.y === 1 && p.x === 5 && p.z === 5);
+    expect(single.length).toBeGreaterThan(0);
+    expect(single.every((p) => p.ao === 2)).toBe(true);
+    // Floor vertex wedged between two diagonal blocks: both sides occluded.
+    const wedged = v.filter((p) => p.ny === 1 && p.y === 1 && p.x === 20 && p.z === 21);
+    expect(wedged.length).toBeGreaterThan(0);
+    expect(wedged.every((p) => p.ao === 0)).toBe(true);
+    // Side of the pillar: the floor occludes the bottom edge, the top edge is open.
+    const side = v.filter((p) => p.nx === -1 && p.x === 5 && p.z >= 5 && p.z <= 6);
+    expect(side.filter((p) => p.y === 1).every((p) => p.ao === 1)).toBe(true);
+    expect(side.filter((p) => p.y === 2).every((p) => p.ao === 3)).toBe(true);
+    // Open floor far from anything is unoccluded.
+    expect(v.filter((p) => p.ny === 1 && p.x === 0 && p.z === 0).every((p) => p.ao === 3)).toBe(true);
+  });
+
+  it('builds cross plants from two crossed double-sided quads with per-position variation', () => {
+    const c = empty();
+    fillLayer(c, 0, B.GRASS);
+    put(c, 8, 1, 8, B.TALL_GRASS);
+    const withPlant = mesh(c);
+    const p = withPlant.opaque as MeshPart;
+    // Floor: top + 4 sides = 5 quads. The plant adds 4 quads (8 triangles).
+    expect(withPlant.quads).toBe(9);
+    expect(tris(p)).toBe(18);
+    expect(windingMatchesNormals(p)).toBe(false); // back faces share the up-facing normal
+    const plant = verts(p).filter((v) => v.y > 1 || (v.y === 1 && v.x > 8 && v.x < 9));
+    expect(plant).toHaveLength(16);
+    for (const v of plant) {
+      expect(v.x).toBeGreaterThanOrEqual(8);
+      expect(v.x).toBeLessThanOrEqual(9);
+      expect(v.z).toBeGreaterThanOrEqual(8);
+      expect(v.z).toBeLessThanOrEqual(9);
+      expect(v.y).toBeLessThanOrEqual(2);
+    }
+    // The same plant at another position gets a different offset or height.
+    const shape = (x: number, z: number): string => {
+      const d = empty();
+      put(d, x, 1, z, B.TALL_GRASS);
+      return verts(mesh(d).opaque).map((v) => `${(v.x - x).toFixed(3)},${(v.y - 1).toFixed(3)},${(v.z - z).toFixed(3)}`).join(' ');
+    };
+    expect(shape(8, 8)).toBe(shape(8, 8));
+    expect(shape(8, 8)).not.toBe(shape(9, 8));
+  });
+
+  it('gives a water pool one lowered surface and no internal faces', () => {
+    const c = empty();
+    for (let y = 0; y <= 4; y++) fillLayer(c, y, B.STONE);
+    for (let z = 10; z < 14; z++) for (let x = 10; x < 14; x++) for (let y = 3; y <= 4; y++) put(c, x, y, z, B.WATER);
+    const m = mesh(c);
+    const w = m.blended as MeshPart;
+    expect(tris(w)).toBe(2);
+    for (const v of verts(w)) {
+      expect(v.y).toBeCloseTo(5 - LIQUID_DROP, 5);
+      expect(v.ny).toBe(1);
+      expect(v.liquid).toBe(true);
+      expect(v.alpha).toBeLessThan(15);
+      expect(v.sky).toBe(LIGHT_SCALE);
+    }
+    // The pool floor and walls stay in the opaque mesh, visible through the water.
+    expect(verts(m.opaque).some((v) => v.ny === 1 && v.y === 3 && v.x >= 10 && v.x <= 14)).toBe(true);
+  });
+
+  it('gives liquids side faces only where they meet air', () => {
+    const c = empty();
+    fillLayer(c, 0, B.STONE);
+    put(c, 10, 1, 10, B.WATER);
+    put(c, 11, 1, 10, B.WATER);
+    const w = mesh(c).blended as MeshPart;
+    // Merged top (1 quad) and six side faces (2 + 2 + 1 + 1 quads); nothing between the two blocks or below.
+    expect(tris(w)).toBe(2 * 5);
+    const v = verts(w);
+    expect(v.some((p) => p.nx !== 0 && p.x === 11)).toBe(false);
+    expect(v.some((p) => p.ny === -1)).toBe(false);
+    expect(Math.max(...v.map((p) => p.y))).toBeCloseTo(2 - LIQUID_DROP, 5);
+  });
+
+  it('puts glass in the blended mesh and keeps faces behind it', () => {
+    const c = empty();
+    put(c, 10, 10, 10, B.GLASS);
+    put(c, 11, 10, 10, B.GLASS);
+    put(c, 12, 10, 10, B.STONE);
+    const m = mesh(c);
+    // Glass: two blocks, no face between them and none against the stone.
+    expect(verts(m.blended).some((v) => v.nx !== 0 && (v.x === 11 || v.x === 12))).toBe(false);
+    expect(verts(m.blended).every((v) => !v.liquid && v.alpha < 15)).toBe(true);
+    // The stone face behind the glass is still drawn.
+    expect(tris(m.opaque)).toBe(12);
+  });
+
+  it('lights surfaces next to emissive blocks and makes emissive blocks glow', () => {
+    const c = empty();
+    fillLayer(c, 0, B.STONE);
+    const dark = verts(mesh(c).opaque);
+    expect(dark.every((v) => v.block === 0 && v.glow === 0)).toBe(true);
+
+    put(c, 10, 1, 10, B.LANTERN);
+    const lit = verts(mesh(c).opaque);
+    const floor = lit.filter((v) => v.ny === 1 && v.y === 1);
+    const near = floor.filter((v) => Math.abs(v.x - 10.5) < 2 && Math.abs(v.z - 10.5) < 2);
+    const far = floor.filter((v) => Math.abs(v.x - 10.5) > 8 && Math.abs(v.x - 10.5) < 12 && Math.abs(v.z - 10.5) < 2);
+    expect(near.length).toBeGreaterThan(0);
+    expect(far.length).toBeGreaterThan(0);
+    const nearMin = Math.min(...near.map((v) => v.block));
+    const farMax = Math.max(...far.map((v) => v.block));
+    expect(nearMin).toBeGreaterThan(40);
+    expect(farMax).toBeGreaterThan(0);
+    expect(farMax).toBeLessThan(nearMin);
+    expect(floor.filter((v) => v.x === 32 && v.z === 32).every((v) => v.block === 0)).toBe(true);
+    // The lantern itself is self-lit.
+    const lantern = lit.filter((v) => v.y >= 1 && v.x >= 10 && v.x <= 11 && v.z >= 10 && v.z <= 11 && !(v.ny === 1 && v.y === 1));
+    expect(lantern.length).toBeGreaterThan(0);
+    expect(lantern.every((v) => v.glow === 255)).toBe(true);
+  });
+
+  it('carries block light across a chunk border', () => {
+    const c = empty();
+    fillLayer(c, 0, B.STONE);
+    const west = empty();
+    fillLayer(west, 0, B.STONE);
+    put(west, 29, 1, 16, B.LANTERN);
+    const v = verts(mesh(c, [[-1, 0, west]]).opaque).filter((p) => p.ny === 1);
+    const atBorder = Math.max(...v.filter((p) => p.x === 0).map((p) => p.block));
+    expect(atBorder).toBeGreaterThan(30);
+    expect(Math.max(...v.filter((p) => p.x >= 20).map((p) => p.block))).toBe(0);
+  });
+
+  it('darkens surfaces under cover with a soft falloff from the opening', () => {
+    const c = empty();
+    fillLayer(c, 0, B.STONE);
+    // A long roofed corridor along x, open only at its west end.
+    for (let x = 4; x < 30; x++) {
+      for (let z = 9; z <= 13; z++) put(c, x, 4, z, B.STONE);
+      for (let y = 1; y <= 3; y++) {
+        put(c, x, y, 9, B.STONE);
+        put(c, x, y, 13, B.STONE);
+      }
+    }
+    for (let z = 9; z <= 13; z++) for (let y = 1; y <= 3; y++) put(c, 29, y, z, B.STONE);
+    const floor = verts(mesh(c).opaque).filter((p) => p.ny === 1 && p.y === 1 && p.z > 10 && p.z < 12);
+    const skyAt = (x: number): number => Math.max(...floor.filter((p) => p.x === x).map((p) => p.sky));
+    expect(skyAt(6)).toBeLessThan(LIGHT_SCALE);
+    expect(skyAt(10)).toBeLessThan(skyAt(6));
+    expect(skyAt(14)).toBeLessThan(skyAt(10));
+    expect(skyAt(14)).toBeGreaterThan(0);
+    expect(floor.filter((p) => p.x >= 20 && p.x <= 28).every((p) => p.sky === 0)).toBe(true);
+    // Open ground outside stays fully lit.
+    expect(verts(mesh(c).opaque).filter((p) => p.ny === 1 && p.y === 1 && p.x <= 2).every((p) => p.sky === LIGHT_SCALE)).toBe(true);
+  });
+
+  it('dims the sea floor with depth', () => {
+    const c = empty();
+    fillLayer(c, 0, B.STONE);
+    for (let y = 1; y <= 12; y++) fillLayer(c, y, B.WATER);
+    for (let y = 1; y <= 9; y++) for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) put(c, x, y, z, B.STONE);
+    const v = verts(mesh(c).opaque).filter((p) => p.ny === 1);
+    // Light also comes in sideways from the open neighbours, so compare the darkest (innermost) vertices.
+    const shallow = Math.min(...v.filter((p) => p.y === 10).map((p) => p.sky));
+    const deep = Math.min(...v.filter((p) => p.y === 1).map((p) => p.sky));
+    expect(shallow).toBeLessThan(LIGHT_SCALE);
+    expect(shallow).toBe(12 * 4);
+    expect(deep).toBeLessThan(shallow);
+    expect(deep).toBeGreaterThan(0);
+  });
+
+  it('accepts block arrays cut off above their highest layer', () => {
+    const c = empty();
+    fillLayer(c, 0, B.STONE);
+    put(c, 5, 6, 5, B.OAK_LOG);
+    expect(topLayer(c)).toBe(7);
+    expect(topLayer(empty())).toBe(0);
+    const full = mesh(c);
+    const cut = meshChunk(0, 0, [null, null, null, null, c.slice(0, 7 * CHUNK_SIZE * CHUNK_SIZE), null, null, null, null]);
+    expect(cut.quads).toBe(full.quads);
+    expect([...(cut.opaque as MeshPart).positions]).toEqual([...(full.opaque as MeshPart).positions]);
+    expect(mesh(empty())).toEqual({ opaque: null, blended: null, quads: 0 });
+  });
+
+  it('meshes generated chunks within the time budget', () => {
+    loadContent();
+    const gen = createWorldGenerator(1337);
+    const R = 2;
+    const blocks = new Map<string, Uint8Array>();
+    for (let cz = -R - 1; cz <= R + 1; cz++) for (let cx = -R - 1; cx <= R + 1; cx++) blocks.set(`${cx},${cz}`, gen.generateChunk(cx, cz));
+    const hood = (cx: number, cz: number): Uint8Array[] => {
+      const out: Uint8Array[] = [];
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) out.push(blocks.get(`${cx + dx},${cz + dz}`) as Uint8Array);
+      return out;
+    };
+    meshChunk(0, 0, hood(0, 0)); // warm up the JIT
+    meshChunk(1, 0, hood(1, 0));
+    const times: number[] = [];
+    const counts: number[] = [];
+    for (let cz = -R; cz <= R; cz++) {
+      for (let cx = -R; cx <= R; cx++) {
+        const input = hood(cx, cz);
+        const t0 = performance.now();
+        const m = meshChunk(cx, cz, input);
+        times.push(performance.now() - t0);
+        counts.push(tris(m.opaque) + tris(m.blended));
+      }
+    }
+    const avg = times.reduce((a, b) => a + b, 0) / times.length;
+    const sorted = [...counts].sort((a, b) => a - b);
+    console.log(
+      `[mesher] ${times.length} chunks: avg ${avg.toFixed(2)} ms, max ${Math.max(...times).toFixed(2)} ms; ` +
+        `triangles min ${sorted[0]}, median ${sorted[sorted.length >> 1]}, max ${sorted[sorted.length - 1]}`,
+    );
+    expect(avg).toBeLessThanOrEqual(25);
+    expect(sorted[sorted.length >> 1]).toBeGreaterThan(0);
+  });
+});
