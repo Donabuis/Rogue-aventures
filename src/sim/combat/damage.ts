@@ -1,5 +1,5 @@
 import type { Entity } from '../../core/entity';
-import { forwardFromYaw } from '../../core/math';
+import { clamp, forwardFromYaw } from '../../core/math';
 import { abilities } from '../../content';
 import { RANK_MUL, armorReduction, resistReduction } from '../balance';
 import { getStat, removeStatModsByPrefix } from '../stats/stats';
@@ -118,8 +118,9 @@ export function installDamage(ctx: Ctx): Pick<CombatApi, 'dealDamage' | 'heal' |
         if (v.stamina >= cost) {
           v.stamina -= cost;
           v.staminaDelay = Math.max(v.staminaDelay, 0.8);
-          const power = getStat(target, 'blockPower');
-          amount *= 1 - Math.min(BLOCK_CAP, power >= BLOCK_BASE ? power : BLOCK_BASE + Math.max(0, power));
+          // Classes set blockPower outright; anything without a base value guards at BLOCK_BASE plus its bonuses.
+          const power = getStat(target, 'blockPower') + (target.stats && target.stats.base.blockPower !== undefined ? 0 : BLOCK_BASE);
+          amount *= 1 - clamp(power, 0, BLOCK_CAP);
           ctx.sfx('block', at, 0.9);
         } else {
           // Out of stamina: the guard breaks and the hit lands in full.

@@ -88,7 +88,7 @@ export function installProjectiles(ctx: Ctx): void {
     const flat = Math.hypot(dirX, dirZ);
     const res = ctx.api.dealDamage(owner, target, {
       amount: p.damage * statusBonus(target, p.bonusVs), type: p.dtype, knockback: p.knockback, poise: p.poise, ability: p.ability,
-      dir: flat > 1e-6 ? { x: dirX / flat, y: 0, z: dirZ / flat } : undefined, statuses: p.explode ? undefined : p.statuses, critBonus: p.critBonus,
+      dir: flat > 1e-6 ? { x: dirX / flat, y: 0, z: dirZ / flat } : undefined, statuses: p.statuses, critBonus: p.critBonus,
     });
     // A dodged projectile flies on through.
     if (res.evaded) return false;
