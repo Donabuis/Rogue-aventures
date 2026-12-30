@@ -1,6 +1,11 @@
 import type { Game } from '../../core/game';
 import type { System } from '../../core/system';
-import type { SpawnApi } from '../creatures/types';
+import type { SpawnApi } from './types';
+
+/** PLACEHOLDER AI: creatures do nothing. The creatures module owns and replaces this file. */
+export function createAISystem(_game: Game): System {
+  return { name: 'ai', update(): void {} };
+}
 
 /** PLACEHOLDER spawner: no creatures. The creatures module owns and replaces this file. */
 export function createSpawnSystem(game: Game): System & SpawnApi {

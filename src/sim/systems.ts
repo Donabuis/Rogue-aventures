@@ -4,7 +4,7 @@ import { createPhysicsSystem } from './physics';
 import { createCombatSystem } from './combat';
 import { createItemsSystem } from './items';
 import { createProgressionSystem } from './progression';
-import { createSpawnSystem } from './spawn';
+import { createAISystem, createSpawnSystem } from './creatures';
 import { createFocusSystem, createTimeSystem, createVitalsSystem, createZoneSystem } from './core-systems';
 
 /**
@@ -15,6 +15,7 @@ import { createFocusSystem, createTimeSystem, createVitalsSystem, createZoneSyst
  */
 export function installSystems(game: Game): void {
   game.addSystem(createPlayerControllerSystem(game));
+  game.addSystem(createAISystem(game));
   game.combat = game.addSystem(createCombatSystem(game));
   game.physics = game.addSystem(createPhysicsSystem(game));
   game.spawner = game.addSystem(createSpawnSystem(game));
