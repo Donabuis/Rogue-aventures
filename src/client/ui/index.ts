@@ -1,8 +1,11 @@
 /**
- * User interface shell: title flow, HUD, window manager, settings and notifications.
+ * User interface shell: title flow, HUD, window manager, settings and notifications, plus the game windows
+ * (./panels: inventory, skills, crafting, map, journal).
  * Later modules add their windows with `client.ui.registerPanel(...)` (see PanelDef in ./types) and can
  * reuse `iconSvg` (./icons), `attachTooltip` (./tooltip), the DOM helpers (./dom) and the CSS custom
  * properties and component classes defined in ./ui.css.
+ * Hooks into the game windows: `registerJournalTab` adds a journal tab, `setMapAction` puts an action on
+ * points of interest of the world map, and `openPanel('crafting', { station })` opens crafting for a station.
  */
 import './ui.css';
 import './panels/panels.css';

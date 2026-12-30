@@ -156,12 +156,11 @@ export function createWindows(ui: UiContext): Windows {
     isBlocking: () => stack.isBlocking(),
     isPausing: () => stack.isPausing(),
     hotkey(code: string): boolean {
-      for (const def of defs.values()) {
-        if (!api.hotkeyCodes(def).includes(code)) continue;
-        if (!allowed(def)) return false;
-        return apply(stack.hotkey(def.id));
-      }
-      return false;
+      // When two panels share a key, the one registered last takes it, so later content can override a built-in window.
+      let match: PanelDef | undefined;
+      for (const def of defs.values()) if (api.hotkeyCodes(def).includes(code)) match = def;
+      if (!match || !allowed(match)) return false;
+      return apply(stack.hotkey(match.id));
     },
     escape: (canPause: boolean) => apply(stack.escape(canPause && defs.has('pause'))),
     defs: () => [...defs.values()],

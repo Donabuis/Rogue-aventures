@@ -85,7 +85,10 @@ export interface PanelDef {
   title: string;
   /** Icon id for the title bar (see iconSvg in ./icons). */
   icon: string;
-  /** Default KeyboardEvent.code that toggles the panel during play. Rebindable as `panel:<id>` in settings.keybinds. */
+  /**
+   * Default KeyboardEvent.code that toggles the panel during play. Rebindable as `panel:<id>` in settings.keybinds.
+   * When two panels share a key, the one registered last takes it.
+   */
   hotkey?: string;
   /** Further default key codes that toggle the panel (the inventory also answers to Tab). */
   hotkeys?: string[];
