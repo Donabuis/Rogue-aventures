@@ -2,6 +2,7 @@ import { GRAVITY } from '../../core/constants';
 import type { Entity } from '../../core/entity';
 import { type Vec3, approachAngle, clamp, clamp01, forwardFromYaw, lerp, wrapAngle, yawFromDir } from '../../core/math';
 import { abilities } from '../../content';
+import { MOVE } from '../physics/tuning';
 import { removeStatMods, setStatMods, spendMana, spendStamina } from '../stats/stats';
 import { telegraphColor } from './area';
 import {
@@ -177,6 +178,13 @@ export function installAbilities(ctx: Ctx): Pick<CombatApi, 'useAbility' | 'useA
   }
 
   // ---------------------------------------------------------------- ending
+
+  /** End a lunge or leap where the user is, so no momentum carries it past the intended spot. */
+  function halt(user: Entity): void {
+    if (user.body) user.body.dashTime = 0;
+    user.vel.x = 0;
+    user.vel.z = 0;
+  }
 
   function dropStance(user: Entity, c: CombatComponent, def: AbilityDef | undefined): void {
     if (!def || !def.hold) return;
@@ -528,9 +536,6 @@ export function installAbilities(ctx: Ctx): Pick<CombatApi, 'useAbility' | 'useA
     const steps = a.steps ?? (a.steps = []);
     const body = user.body;
     const land = leapTarget(user, a, e);
-    const dx = land.x - user.pos.x;
-    const dz = land.z - user.pos.z;
-    const d = Math.hypot(dx, dz);
     const g = GRAVITY * (body ? body.gravityScale : 0);
     if (!body || g <= 0 || ctx.flag(user, 'root')) {
       // Nothing to arc with: bodiless and flying users arrive at once, rooted ones slam where they stand.
@@ -538,16 +543,22 @@ export function installAbilities(ctx: Ctx): Pick<CombatApi, 'useAbility' | 'useA
       steps.push({ kind: 'land', effect: index, at: 0 });
       return;
     }
+    const dx = land.x - user.pos.x;
+    const dz = land.z - user.pos.z;
+    const d = Math.hypot(dx, dz);
     const rise = clamp(land.y - user.pos.y, -12, 12);
     const vy = Math.sqrt(2 * g * Math.max(e.height, rise + 1));
     const time = (vy + Math.sqrt(Math.max(0, vy * vy - 2 * g * rise))) / g;
-    game.physics.dash(user, dx, dz, d / time, time);
-    game.physics.applyImpulse(user, 0, vy - user.vel.y, 0);
+    // Air drag eats into the flight, so set off fast enough to still cover the distance.
+    const drag = 0.5 * MOVE.airDrag * time * time;
+    const speed = d >= drag ? (d + drag) / time : Math.sqrt(2 * MOVE.airDrag * d);
+    const k = d > 1e-6 ? speed / d : 0;
+    game.physics.applyImpulse(user, dx * k - user.vel.x, vy - user.vel.y, dz * k - user.vel.z);
     steps.push({ kind: 'land', effect: index, at: time + 0.5 });
   }
 
   function landing(user: Entity, a: ActiveAction, def: AbilityDef, e: Effect<'leap'>): void {
-    if (user.body) user.body.dashTime = 0;
+    halt(user);
     const hit = e.landing;
     if (!hit) return;
     const at = { x: user.pos.x, y: user.pos.y, z: user.pos.z };
@@ -624,7 +635,8 @@ export function installAbilities(ctx: Ctx): Pick<CombatApi, 'useAbility' | 'useA
       if (e !== undefined) {
         if (s.kind === 'dash' && e.type === 'dash') {
           sweep(user, a, def, e);
-          done = a.t >= s.at;
+          done = a.t >= s.at || (user.body !== undefined && user.body.dashTime <= 0);
+          if (done) halt(user);
         } else if (s.kind === 'land' && e.type === 'leap') {
           done = a.t >= s.at || !user.body || (a.t > LEAP_LIFTOFF && user.body.onGround);
           if (done) landing(user, a, def, e);

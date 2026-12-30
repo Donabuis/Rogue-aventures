@@ -31,6 +31,8 @@ export function installInput(ctx: Ctx): { update(dt: number): void } {
   let bufferTime = 0;
   /** Button that keeps the current charged or held action going. */
   let heldBy: Action | null = null;
+  /** The action the buttons started. Only that one follows the crosshair; abilities started through the API keep their aim. */
+  let own: ActiveAction | null = null;
   let soundGap = 0;
   let toastGap = 0;
   // Result of the last `aim` call.
@@ -192,6 +194,7 @@ export function installInput(ctx: Ctx): { update(dt: number): void } {
     if (aimTarget === null && def.tags && def.tags.includes('target')) return 'disabled';
     const holdable = def.charge !== undefined || def.hold !== undefined;
     if (!ctx.startAbility(p, def, aimDir, aimTarget, aimHasPoint ? aimPoint : null, holdable ? true : undefined)) return 'busy';
+    own = p.combat ? p.combat.action : null;
     if (holdable) heldBy = button;
     return null;
   }
@@ -240,9 +243,12 @@ export function installInput(ctx: Ctx): { update(dt: number): void } {
           a.held = false;
           heldBy = null;
         }
-        const def = abilities.find(a.ability);
+        const def = a === own ? abilities.find(a.ability) : undefined;
         if (def && (a.phase === 'windup' || (def.hold && a.phase === 'active'))) track(p, a, def);
-      } else heldBy = null;
+      } else {
+        heldBy = null;
+        own = null;
+      }
 
       for (const button of BUTTONS) {
         if (!input.pressed[button]) continue;
