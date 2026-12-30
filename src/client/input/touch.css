@@ -1,0 +1,30 @@
+/* On-screen touch controls. Sizes are in the interface's design pixels (--u), so they follow the UI scale. */
+.ra-touch { position: absolute; inset: 0; z-index: 12; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.ra-touch[hidden] { display: none; }
+
+.ra-touch-stick { position: absolute; left: 0; top: 0; width: calc(var(--u) * 124); height: calc(var(--u) * 124); margin: calc(var(--u) * -62) 0 0 calc(var(--u) * -62); border-radius: 50%; border: calc(var(--u) * 2) solid rgba(240, 228, 200, 0.28); background: radial-gradient(circle, rgba(16, 19, 27, 0.1) 40%, rgba(16, 19, 27, 0.42)); opacity: 0.5; transition: opacity 0.15s; will-change: transform; }
+.ra-touch-stick.ra-on { opacity: 1; border-color: rgba(240, 228, 200, 0.55); }
+.ra-touch-stick.ra-sprint { border-color: var(--ra-ember); box-shadow: 0 0 calc(var(--u) * 14) rgba(255, 139, 61, 0.5); }
+.ra-touch-knob { position: absolute; left: 50%; top: 50%; width: calc(var(--u) * 54); height: calc(var(--u) * 54); margin: calc(var(--u) * -27) 0 0 calc(var(--u) * -27); border-radius: 50%; border: calc(var(--u) * 2) solid var(--ra-slate-400); background: var(--ra-glass); box-shadow: inset 0 calc(var(--u) * 2) 0 rgba(255, 255, 255, 0.12); will-change: transform; }
+.ra-touch-stick.ra-on .ra-touch-knob { border-color: var(--ra-parch); }
+
+.ra-touch-pad { position: absolute; right: env(safe-area-inset-right, 0px); bottom: calc(calc(var(--u) * 12) + env(safe-area-inset-bottom, 0px)); width: 0; height: 0; }
+/* Narrow screens have the action bar across the bottom: the buttons sit above it. */
+@media (max-aspect-ratio: 1/1) {
+  .ra-touch-pad { bottom: calc(calc(var(--u) * 86) + env(safe-area-inset-bottom, 0px)); }
+}
+
+.ra-tb { position: absolute; right: calc(var(--u) * (var(--x) - var(--d) / 2)); bottom: calc(var(--u) * (var(--y) - var(--d) / 2)); width: calc(var(--u) * var(--d)); height: calc(var(--u) * var(--d)); margin: 0; padding: 0; display: flex; align-items: center; justify-content: center; appearance: none; -webkit-appearance: none; border-radius: 50%; border: calc(var(--u) * 2) solid var(--ra-slate-400); background: var(--ra-glass); color: var(--ra-parch); font-size: calc(var(--u) * var(--d) * 0.52); line-height: 1; pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; outline: none; box-shadow: 0 calc(var(--u) * 3) 0 rgba(0, 0, 0, 0.35), inset 0 calc(var(--u) * 2) 0 rgba(255, 255, 255, 0.1); overflow: hidden; }
+.ra-tb[hidden] { display: none; }
+.ra-tb .ra-icon { display: block; pointer-events: none; filter: drop-shadow(0 calc(var(--u) * 1) 0 rgba(0, 0, 0, 0.6)); }
+.ra-tb.ra-on { transform: scale(0.93); border-color: var(--ra-ember); background: rgba(46, 30, 18, 0.9); }
+.ra-tb-attack { border-color: var(--ra-ember-lo); background: rgba(40, 24, 14, 0.8); }
+.ra-tb-ultimate { border-color: var(--ra-loot); }
+.ra-tb-interact { border-color: var(--ra-info); }
+.ra-tb.ra-empty { opacity: 0.4; }
+.ra-tb.ra-empty .ra-icon { opacity: 0.35; }
+/* Cooldown: the icon dims and a dark wedge sweeps away as the ability comes back. */
+.ra-tb.ra-cd .ra-icon { opacity: 0.4; }
+.ra-tb.ra-cd::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(transparent calc((1 - var(--cd, 1)) * 360deg), rgba(6, 8, 12, 0.72) 0); pointer-events: none; }
+
+.ra-tb-menu { right: auto; bottom: auto; left: calc(calc(var(--u) * 14) + env(safe-area-inset-left, 0px)); top: calc(calc(var(--u) * 132) + env(safe-area-inset-top, 0px)); opacity: 0.85; }

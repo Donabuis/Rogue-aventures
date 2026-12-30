@@ -1,62 +1,144 @@
-import { type Action, ACTIONS } from '../../core/input';
-import { clamp } from '../../core/math';
+import type { Action } from '../../core/input';
+import { clamp, wrapAngle } from '../../core/math';
 import type { Client } from '../app';
-import type { InputApi } from './types';
+import { isTyping } from '../ui/dom';
+import { BindingTable, type Command, MOVE_COMMANDS, MOVE_LABELS, bindingsOf } from './bindings';
+import { ButtonTracker, combineMove, digitalMove, writeActions } from './buttons';
+import { PAD_BINDS, PAD_PITCH_RATE, PAD_YAW_RATE, createPadState, pickPad, readPad, releasePad } from './gamepad';
+import { LockPolicy } from './pointer-lock';
+import { TOUCH_ACTIONS, TOUCH_LOOK_RATE, createTouchControls, touchCode } from './touch';
+import type { InputApi, MovementBinding } from './types';
 
-/**
- * PLACEHOLDER input: WASD + mouse drag / pointer lock, no gamepad or touch, fixed bindings.
- * The input-and-camera module owns and replaces this file.
- */
-const DEFAULT_BINDS: Record<string, string[]> = {
-  jump: ['Space'], dodge: ['ControlLeft', 'KeyC'], sprint: ['ShiftLeft'], attack: ['Mouse0'], special: ['Mouse2'],
-  ability1: ['Digit1'], ability2: ['Digit2'], ability3: ['Digit3'], ultimate: ['Digit4'], interact: ['KeyE'],
-  quick1: ['KeyQ'], quick2: ['KeyZ'], quick3: ['KeyX'], quick4: ['KeyV'], pet: ['KeyF'], mount: ['KeyR'],
-  lockOn: ['Mouse1'], build: ['KeyB'], place: [], remove: [],
-};
+export const ZOOM_MIN = 3;
+export const ZOOM_MAX = 20;
+export const ZOOM_DEFAULT = 9;
+/** Near level, looking very slightly down. */
+export const PITCH_DEFAULT = -0.12;
+export const PITCH_LIMIT = 1.45;
+/** Radians of camera turn per pixel of mouse travel, before the sensitivity setting. */
+export const MOUSE_LOOK_RATE = 0.0025;
+/** Zoom change per wheel notch (100 px of scroll), as a factor. */
+const WHEEL_ZOOM = 1.12;
+/** Multiplier on the simulation's ranged aim-assist angle per device: thumbs are less precise than a mouse. */
+export const AIM_ASSIST_SCALE = { mouse: 1, gamepad: 1.5, touch: 1.8 } as const;
+/** Mouse events this soon after a touch are the browser's compatibility events for that touch. */
+const TOUCH_MOUSE_GUARD_MS = 800;
+/** Seconds between looks for a newly connected gamepad while none is in use. */
+const PAD_PROBE = 0.5;
+
+type Device = 'mouse' | 'gamepad' | 'touch';
 
 export function createInput(client: Client): InputApi {
   const canvas = client.canvas;
-  const down = new Set<string>();
-  const pressedQueue = new Set<string>();
-  const releasedQueue = new Set<string>();
+  const buttons = new ButtonTracker();
   const keyHandlers = new Set<(code: string, ev: KeyboardEvent) => void>();
-  let dragging = false;
+  const pad = createPadState();
+  const move = { x: 0, y: 0 };
+  const look = { x: 0, y: 0, zoom: 1 };
+  const lock = new LockPolicy(typeof canvas.requestPointerLock === 'function' && typeof document.exitPointerLock === 'function');
 
-  const binds = (action: string): string[] => client.settings.keybinds[action] ?? DEFAULT_BINDS[action] ?? [];
-  const press = (code: string): void => {
-    if (!down.has(code)) pressedQueue.add(code);
-    down.add(code);
+  const table = new BindingTable((command: Command): readonly string[] => {
+    if ((MOVE_COMMANDS as readonly string[]).includes(command)) return [];
+    const action = command as Action;
+    const extra = [...(PAD_BINDS[action] ?? [])];
+    if (TOUCH_ACTIONS.includes(action)) extra.push(touchCode(action));
+    return extra;
+  });
+  const codesOf = (action: Action): readonly string[] => table.of(action);
+
+  let device: Device = 'mouse';
+  let mouseX = 0;
+  let mouseY = 0;
+  /** The first movement report after the pointer is captured can carry a stale jump. */
+  let skipMouseMove = false;
+  let lastTouchAt = -Infinity;
+  let padProbe = 0;
+  let padPresent = false;
+  let padsBroken = false;
+
+  const gameHasInput = (): boolean => client.game !== null && client.state === 'playing' && !client.ui.isBlocking();
+  const locked = (): boolean => document.pointerLockElement === canvas;
+  const afterTouch = (): boolean => performance.now() - lastTouchAt < TOUCH_MOUSE_GUARD_MS;
+
+  /** Report a key to the menu handlers on behalf of a device that has no keyboard. */
+  const uiKey = (code: string): void => {
+    const ev = new KeyboardEvent('keydown', { code, key: code });
+    for (const h of keyHandlers) h(code, ev);
   };
-  const release = (code: string): void => {
-    if (down.delete(code)) releasedQueue.add(code);
-  };
+
+  const touch = createTouchControls(client, buttons, uiKey, () => {
+    lastTouchAt = performance.now();
+    device = 'touch';
+  });
+
+  function useMouse(): void {
+    if (afterTouch()) return;
+    device = 'mouse';
+    touch.deactivate();
+  }
+
+  function requestLock(fromGesture: boolean): void {
+    if (lock.mode !== 'lock' || locked()) return;
+    lock.requested(fromGesture);
+    try {
+      const result = canvas.requestPointerLock() as unknown as Promise<void> | undefined;
+      // Newer browsers answer with a promise, older ones only with a 'pointerlockerror' event.
+      result?.catch?.((err: unknown) => lock.refused((err as { name?: string } | null)?.name));
+    } catch (err) {
+      lock.refused((err as { name?: string } | null)?.name);
+    }
+  }
 
   const onKeyDown = (ev: KeyboardEvent): void => {
+    const typing = isTyping(ev.target);
+    if (!typing && !ev.ctrlKey && !ev.metaKey && !ev.altKey && gameHasInput() && table.preventsDefault(ev.code)) ev.preventDefault();
     if (ev.repeat) return;
-    press(ev.code);
+    if (!typing) {
+      buttons.press(ev.code);
+      useMouse();
+    }
     for (const h of keyHandlers) h(ev.code, ev);
-    if (ev.code === 'Space' || ev.code === 'Tab') ev.preventDefault();
   };
-  const onKeyUp = (ev: KeyboardEvent): void => release(ev.code);
+  const onKeyUp = (ev: KeyboardEvent): void => buttons.release(ev.code);
   const onMouseDown = (ev: MouseEvent): void => {
-    press(`Mouse${ev.button}`);
-    dragging = true;
+    if (afterTouch()) return;
+    useMouse();
+    buttons.press(`Mouse${ev.button}`);
+    // The middle button would start the browser's auto-scroll.
+    if (ev.button === 1) ev.preventDefault();
+    if (gameHasInput()) requestLock(true);
   };
-  const onMouseUp = (ev: MouseEvent): void => {
-    release(`Mouse${ev.button}`);
-    dragging = false;
-  };
+  const onMouseUp = (ev: MouseEvent): void => buttons.release(`Mouse${ev.button}`);
   const onMouseMove = (ev: MouseEvent): void => {
-    if (!api.pointerLocked && !dragging) return;
-    const s = 0.0025 * client.settings.mouseSensitivity;
-    api.yaw -= ev.movementX * s;
-    api.pitch = clamp(api.pitch - ev.movementY * s * (client.settings.invertY ? -1 : 1), -1.45, 1.45);
+    if (skipMouseMove) {
+      skipMouseMove = false;
+      return;
+    }
+    // Captured, the mouse always turns the camera; otherwise only while a button that went down on the canvas is held.
+    if (!locked() && !(buttons.isDown('Mouse0') || buttons.isDown('Mouse1') || buttons.isDown('Mouse2'))) return;
+    mouseX += ev.movementX;
+    mouseY += ev.movementY;
   };
   const onWheel = (ev: WheelEvent): void => {
-    api.zoom = clamp(api.zoom + Math.sign(ev.deltaY) * 1.2, 2.5, 22);
+    ev.preventDefault();
+    if (!gameHasInput()) return;
+    const pixels = ev.deltaMode === 1 ? ev.deltaY * 33 : ev.deltaMode === 2 ? ev.deltaY * 300 : ev.deltaY;
+    api.zoom = clamp(api.zoom * Math.pow(WHEEL_ZOOM, clamp(pixels, -300, 300) / 100), ZOOM_MIN, ZOOM_MAX);
   };
   const onBlur = (): void => {
-    for (const code of [...down]) release(code);
+    buttons.releaseAll();
+    mouseX = 0;
+    mouseY = 0;
+  };
+  const onLockChange = (): void => {
+    if (locked()) {
+      lock.granted();
+      skipMouseMove = true;
+    }
+  };
+  const onLockError = (): void => lock.refused(undefined);
+  const onPadConnected = (): void => {
+    padProbe = 0;
   };
   const noContext = (ev: Event): void => ev.preventDefault();
 
@@ -65,59 +147,121 @@ export function createInput(client: Client): InputApi {
   canvas.addEventListener('mousedown', onMouseDown);
   globalThis.addEventListener('mouseup', onMouseUp);
   globalThis.addEventListener('mousemove', onMouseMove);
-  canvas.addEventListener('wheel', onWheel, { passive: true });
+  canvas.addEventListener('wheel', onWheel, { passive: false });
   canvas.addEventListener('contextmenu', noContext);
   globalThis.addEventListener('blur', onBlur);
+  document.addEventListener('pointerlockchange', onLockChange);
+  document.addEventListener('pointerlockerror', onLockError);
+  globalThis.addEventListener('gamepadconnected', onPadConnected);
+
+  /** Read the gamepad, if there is one. While none is in use this only looks for one twice a second. */
+  function pollPad(dt: number, focus: boolean): void {
+    if (padsBroken || typeof navigator.getGamepads !== 'function') return;
+    if (!padPresent) {
+      padProbe -= dt;
+      if (padProbe > 0) return;
+      padProbe = PAD_PROBE;
+    }
+    let found = null;
+    try {
+      found = pickPad(navigator.getGamepads());
+    } catch {
+      // A permissions policy can forbid the Gamepad API (embedded frames): stop asking.
+      padsBroken = true;
+    }
+    if (!found) {
+      if (padPresent) releasePad(buttons, pad);
+      padPresent = false;
+      return;
+    }
+    padPresent = true;
+    readPad(found, buttons, pad, focus, uiKey);
+    if (pad.used) {
+      device = 'gamepad';
+      touch.deactivate();
+    }
+  }
 
   const api: InputApi = {
-    zoom: 9,
+    zoom: ZOOM_DEFAULT,
     yaw: 0,
-    pitch: -0.35,
+    pitch: PITCH_DEFAULT,
     get pointerLocked(): boolean {
-      return document.pointerLockElement === canvas;
+      return locked();
+    },
+    get touchActive(): boolean {
+      return touch.active;
+    },
+    get gamepadActive(): boolean {
+      return device === 'gamepad';
+    },
+    get lookMode(): 'lock' | 'drag' {
+      return lock.mode;
     },
     requestPointerLock(): void {
-      try {
-        void (canvas.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {});
-      } catch {
-        // Pointer lock can be refused (sandboxed iframe). Drag-to-look keeps working.
-      }
+      if (!touch.active) requestLock(false);
     },
     exitPointerLock(): void {
-      if (document.pointerLockElement) document.exitPointerLock();
+      if (locked()) document.exitPointerLock();
     },
     isHeld(action: Action): boolean {
-      return binds(action).some((c) => down.has(c));
+      return buttons.anyDown(table.of(action));
     },
     onKey(handler) {
       keyHandlers.add(handler);
       return () => keyHandlers.delete(handler);
     },
-    bindingsFor: (action: string) => binds(action),
-    update(): void {
+    bindingsFor: (action: string): string[] => [...bindingsOf(action, client.settings.keybinds)],
+    gamepadBindingsFor: (action: string): string[] => (PAD_BINDS[action as Action] ?? []).map((code) => code.split(':')[0] as string),
+    movementBindings(): MovementBinding[] {
+      return MOVE_COMMANDS.map((id) => ({ id, label: MOVE_LABELS[id], codes: [...bindingsOf(id, client.settings.keybinds)] }));
+    },
+    update(dt: number): void {
       const game = client.game;
+      table.refresh(client.settings.keybinds);
+      pollPad(dt, game !== null && game.focus !== null);
+      touch.update();
+      touch.consumeLook(look);
       if (!game) {
-        pressedQueue.clear();
-        releasedQueue.clear();
+        buttons.endFrame();
+        mouseX = 0;
+        mouseY = 0;
         return;
       }
       const input = game.input;
-      input.blocked = client.ui.isBlocking();
-      const x = (down.has('KeyD') ? 1 : 0) - (down.has('KeyA') ? 1 : 0);
-      const z = (down.has('KeyW') ? 1 : 0) - (down.has('KeyS') ? 1 : 0);
-      const len = Math.hypot(x, z) || 1;
-      input.moveX = x / len;
-      input.moveZ = z / len;
+      const blocked = !gameHasInput();
+      input.blocked = blocked;
+      if (blocked) {
+        input.moveX = 0;
+        input.moveZ = 0;
+      } else {
+        const sens = client.settings.mouseSensitivity;
+        const invert = client.settings.invertY ? -1 : 1;
+        const yaw = (mouseX * MOUSE_LOOK_RATE + look.x * TOUCH_LOOK_RATE) * sens + pad.lookX * PAD_YAW_RATE * sens * dt;
+        const pitch = (mouseY * MOUSE_LOOK_RATE + look.y * TOUCH_LOOK_RATE) * sens + pad.lookY * PAD_PITCH_RATE * sens * dt;
+        api.yaw -= yaw;
+        api.pitch -= pitch * invert;
+        if (look.zoom !== 1) api.zoom *= look.zoom;
+
+        digitalMove(
+          move, buttons.anyDown(table.of('moveForward')), buttons.anyDown(table.of('moveBack')),
+          buttons.anyDown(table.of('moveLeft')), buttons.anyDown(table.of('moveRight')),
+        );
+        combineMove(move, move.x, move.y, pad.moveX, pad.moveY, touch.moveX, touch.moveY);
+        input.moveX = move.x;
+        input.moveZ = move.y;
+      }
+      mouseX = 0;
+      mouseY = 0;
+      // Menus may set the angles and the zoom directly: keep whatever is there in range.
+      api.yaw = wrapAngle(api.yaw);
+      api.pitch = clamp(api.pitch, -PITCH_LIMIT, PITCH_LIMIT);
+      api.zoom = clamp(api.zoom, ZOOM_MIN, ZOOM_MAX);
       input.cameraYaw = api.yaw;
       input.cameraPitch = api.pitch;
-      for (const a of ACTIONS) {
-        const codes = binds(a);
-        input.held[a] = codes.some((c) => down.has(c));
-        if (codes.some((c) => pressedQueue.has(c))) input.pressed[a] = true;
-        if (codes.some((c) => releasedQueue.has(c))) input.released[a] = true;
-      }
-      pressedQueue.clear();
-      releasedQueue.clear();
+      input.aimAssist = AIM_ASSIST_SCALE[device];
+      writeActions(input, buttons, codesOf, blocked);
+      buttons.endFrame();
     },
     dispose(): void {
       globalThis.removeEventListener('keydown', onKeyDown);
@@ -128,6 +272,11 @@ export function createInput(client: Client): InputApi {
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('contextmenu', noContext);
       globalThis.removeEventListener('blur', onBlur);
+      document.removeEventListener('pointerlockchange', onLockChange);
+      document.removeEventListener('pointerlockerror', onLockError);
+      globalThis.removeEventListener('gamepadconnected', onPadConnected);
+      touch.dispose();
+      keyHandlers.clear();
     },
   };
   return api;
