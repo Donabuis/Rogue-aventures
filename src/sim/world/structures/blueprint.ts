@@ -5,6 +5,8 @@ import type { Door, DungeonLayout } from './types';
 
 /** Stored for "carve this cell to air"; 0 means the structure leaves the cell alone. */
 const CLEAR = B.BARRIER;
+/** Loot tier by chest loot table; the chest that holds a dungeon's key has tier 0. */
+const CHEST_TIER: Record<string, number> = { 'chest:common': 1, 'chest:rare': 2, 'chest:epic': 3 };
 
 /**
  * The blocks of one structure, built once in world coordinates and then copied into every chunk
@@ -75,10 +77,10 @@ export class Blueprint {
     this.markers.push(m);
   }
 
-  /** Place a functional block and the marker that stands on it. */
-  feature(type: PoiMarkerType, x: number, y: number, z: number, id: number, key?: string, n?: number): void {
+  /** Place a functional block and the marker that stands on it. Chest markers carry their loot tier as `n`. */
+  feature(type: PoiMarkerType, x: number, y: number, z: number, id: number, key?: string): void {
     this.set(x, y, z, id);
-    this.mark(type, x, y + 1, z, key, n);
+    this.mark(type, x, y + 1, z, key, type === 'chest' ? CHEST_TIER[key ?? ''] ?? 0 : undefined);
   }
 
   /** Copy the part of the structure that lies in the chunk whose corner is (cx0, cz0) into its blocks. */
@@ -143,7 +145,7 @@ export class Frame {
     this.bp.mark(type, this.x(u, v), this.oy + dy, this.z(u, v), key, n, Math.atan2(this.ix, this.iz));
   }
 
-  feature(type: PoiMarkerType, u: number, dy: number, v: number, id: number, key?: string, n?: number): void {
-    this.bp.feature(type, this.x(u, v), this.oy + dy, this.z(u, v), id, key, n);
+  feature(type: PoiMarkerType, u: number, dy: number, v: number, id: number, key?: string): void {
+    this.bp.feature(type, this.x(u, v), this.oy + dy, this.z(u, v), id, key);
   }
 }

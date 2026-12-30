@@ -1,4 +1,4 @@
-import { SEA_LEVEL } from '../../../core/constants';
+import { SEA_LEVEL, WORLD_HEIGHT } from '../../../core/constants';
 import { Rng, hash2, hash32 } from '../../../core/rng';
 import { B } from '../../../content/blocks';
 import { Bi } from '../biomes';
@@ -92,6 +92,8 @@ interface Candidate {
   outside: number;
 }
 
+/** Nothing is built on ground higher than this, so that towers and halls stay below the top of the world. */
+const MAX_GROUND = WORLD_HEIGHT - 28;
 /** Radius at which the ground around a candidate is judged for everything smaller than a lair. */
 const RING_R = 8;
 
@@ -273,7 +275,7 @@ export function planZone(seed: number, zones: ZoneField, terrain: Terrain, site:
         }
         if (++tested > 40) break;
         if (!fitsZone(c, pass === 2 ? r * 0.5 : r)) continue;
-        if (pass === 2 ? look(c).ground < SL - 2 : !fits(c, pass === 0)) continue;
+        if (pass === 2 ? look(c).ground < SL - 2 || c.ground > MAX_GROUND : !fits(c, pass === 0)) continue;
         return c;
       }
     }
@@ -282,7 +284,7 @@ export function planZone(seed: number, zones: ZoneField, terrain: Terrain, site:
 
   /** Dry ground above the waterline that is level to within `maxDelta` blocks (2.5 times that once the search relaxes). */
   const dry = (maxDelta: number) => (c: Candidate, strict: boolean): boolean => {
-    if (look(c).wet || c.ground < SL + 1) return false;
+    if (look(c).wet || c.ground < SL + 1 || c.ground > MAX_GROUND) return false;
     ring(c);
     return !c.ringWet && c.ringMin >= SL && c.ringMax - c.ringMin <= (strict ? maxDelta : maxDelta * 2.5);
   };
