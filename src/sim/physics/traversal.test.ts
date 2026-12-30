@@ -10,9 +10,9 @@ const FLOAT = 1.8 * MOVE.floatDepth;
 
 /** A pool five deep whose surface is `below` blocks under the arena floor. Spans x -6..6, z -12..-4. */
 function digPool(game: Game, below = 0): void {
+  fill(game, -7, FLOOR - 6, -13, 7, FLOOR - 1, -3, B.STONE);
   fill(game, -6, FLOOR - 5, -12, 6, FLOOR - 1, -4, B.AIR);
   fill(game, -6, FLOOR - 5, -12, 6, FLOOR - 1 - below, -4, B.WATER);
-  fill(game, -7, FLOOR - 6, -13, 7, FLOOR - 6, -3, B.STONE);
 }
 
 function modeLog(game: Game): string[] {
@@ -110,6 +110,43 @@ describe('swimming', () => {
     expect(p.body!.onGround).toBe(true);
   });
 
+  it('climbs out of a pool whose walls are too high to pull up onto', () => {
+    const game = createArena();
+    digPool(game, 3);
+    const p = spawnTestPlayer(game, 0.5, FLOOR - 3 - FLOAT, -10.5);
+    const modes = modeLog(game);
+    game.input.moveZ = 1;
+    stepSim(game, 60);
+    expect(p.body!.mode).toBe('swim');
+    game.input.held.jump = true;
+    game.input.pressed.jump = true;
+    stepSim(game, 200, () => {
+      expect(insideSolid(game, p)).toBe(false);
+      if (p.pos.z < -12.5) game.input.moveZ = 0;
+    });
+    expect(modes[0]).toBe('walk>swim');
+    expect(modes.at(-1)).toBe('climb>walk');
+    expect(p.pos.y).toBe(FLOOR);
+    expect(p.body!.onGround).toBe(true);
+  });
+
+  it('takes hold of a high bank straight from the water when jump is already held', () => {
+    const game = createArena();
+    digPool(game, 3);
+    const p = spawnTestPlayer(game, 0.5, FLOOR - 3 - FLOAT, -10.5);
+    const modes = modeLog(game);
+    game.input.moveZ = 1;
+    game.input.held.jump = true;
+    stepSim(game, 50);
+    expect(modes).toEqual(['walk>swim', 'swim>climb']);
+    expect(p.pos.y).toBeGreaterThan(FLOOR - 3 - FLOAT + 0.5);
+    // Climbing back down ends in the water.
+    game.input.held.jump = false;
+    game.input.moveZ = -1;
+    stepSim(game, 120);
+    expect(p.body!.mode).toBe('swim');
+  });
+
   it('wades through shallow water without swimming', () => {
     const game = createArena();
     fill(game, -6, FLOOR - 1, -12, 6, FLOOR - 1, -4, B.WATER);
@@ -154,11 +191,14 @@ describe('climbing', () => {
   it('climbs a six block wall and pulls up onto the top', () => {
     const { game, p, modes } = atWall(6);
     expect(p.body!.againstWall).toBe(true);
+    const stamina = p.vitals!.stamina;
+    let lowest = stamina;
     game.input.pressed.jump = true;
     game.input.held.jump = true;
     let climbTicks = 0;
     let sawClimbAnim = false;
     stepSim(game, 200, () => {
+      lowest = Math.min(lowest, p.vitals!.stamina);
       if (p.body!.mode === 'climb') {
         climbTicks++;
         expect(p.body!.againstWall).toBe(true);
@@ -175,6 +215,7 @@ describe('climbing', () => {
     // The jump covers the first two blocks; the rest is climbed at about 2.6 blocks a second.
     expect(climbTicks).toBeGreaterThan(40);
     expect(climbTicks).toBeLessThan(90);
+    expect(stamina - lowest).toBeCloseTo((climbTicks / 60) * (MOVE.climbDrain / getStat(p, 'climbSpeed')), 0);
   });
 
   it('drains stamina while climbing and falls when it runs out', () => {
@@ -447,6 +488,14 @@ describe('gliding', () => {
     p.intent!.glide = false;
     run(2);
     expect(p.body!.mode).toBe('walk');
+
+    // A dodge closes it too.
+    p.intent!.glide = true;
+    run(30);
+    expect(p.body!.mode).toBe('glide');
+    expect(game.physics.dodge(p, 1, 0)).toBe(true);
+    expect(p.body!.mode).toBe('walk');
+    expect(p.visual!.attachment).toBeNull();
   });
 
   it('does not open without the unlock or right above the ground', () => {

@@ -32,6 +32,8 @@ export const MOVE = {
   stepMinLook: 0.14,
   stepMinRise: 8,
   stepHold: 0.3,
+  /** Descent speed when walking down a step, so going down is as brisk as going up. */
+  stepDownSpeed: 10,
   /** Ledge height forgiven while airborne, so a jump that falls just short still lands. */
   airStep: 0.4,
   airStepMaxVy: 2,

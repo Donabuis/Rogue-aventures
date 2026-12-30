@@ -412,11 +412,12 @@ export function createPhysicsSystem(game: Game): System & PhysicsApi {
 
   // ---------------------------------------------------------------- climbing
 
-  function tryGrab(e: Entity, body: BodyComponent, rt: BodyRuntime, intent: Readonly<MoveIntent>): boolean {
+  /** Takes hold of a ladder, vines or (for climbers) the wall being pushed against. `afloat`: the body is swimming. */
+  function tryGrab(e: Entity, body: BodyComponent, rt: BodyRuntime, intent: Readonly<MoveIntent>, afloat: boolean): boolean {
     const pos = e.pos;
     if (touchesClimbable(pos, body.height)) {
       const wantUp = intent.jumpHeld || intent.vertical > 0 || intent.climb || (wishLen > 0.1 && body.againstWall);
-      if (!wantUp && (body.onGround || e.vel.y > 0)) return false;
+      if (!wantUp && (afloat || body.onGround || e.vel.y > 0)) return false;
       rt.wallClimb = false;
       rt.stride = 0;
       return true;
@@ -425,6 +426,8 @@ export function createPhysicsSystem(game: Game): System & PhysicsApi {
     if (!intent.climb && !(intent.jumpHeld && rt.jumpBuffer <= 0 && e.vel.y <= MOVE.climbGrabVy)) return false;
     if (e.player && e.vitals && e.vitals.stamina < MOVE.climbMinStamina) return false;
     if (!findWall(pos, body.radius, body.height * 0.75)) return false;
+    // A bank low enough to pull up onto from the water needs no climbing.
+    if (afloat && findLedge(pos, body.radius, body.height, wallDX, wallDZ, immersion + MOVE.swimMantle) >= 0) return false;
     rt.wallClimb = true;
     rt.wallX = wallDX;
     rt.wallZ = wallDZ;
@@ -448,13 +451,15 @@ export function createPhysicsSystem(game: Game): System & PhysicsApi {
     const h = body.height;
     const climbStat = mulStat(e, 'climbSpeed');
     const speed = MOVE.climbSpeed * climbStat;
+    // Climbing down ends on the ground, or in water deep enough to swim in.
+    const bottom = body.onGround || (body.canSwim && immersion > h * MOVE.swimEnter);
     rt.sprinting = rt.jumpCut = false;
 
     if (!rt.wallClimb) {
       // Ladders and vines: free for everyone. Pushing into the wall behind them, or holding jump, goes up.
       if (!touchesClimbable(pos, h)) return false;
       const wantUp = intent.jumpHeld || intent.vertical > 0 || (wishLen > 0.1 && body.againstWall);
-      if (body.onGround && !wantUp) return false;
+      if (bottom && !wantUp) return false;
       rt.jumpBuffer = 0;
       vel.y = wantUp ? speed : intent.vertical < 0 ? -speed : wishLen > 0.1 ? 0 : -MOVE.ladderSlide;
       const side = body.walkSpeed * 0.5;
@@ -483,7 +488,7 @@ export function createPhysicsSystem(game: Game): System & PhysicsApi {
 
     let up = clamp(intent.vertical + intent.x * dx + intent.z * dz, -1, 1);
     let side = clamp(intent.z * dx - intent.x * dz, -1, 1);
-    if (body.onGround && up <= 0) return false;
+    if (bottom && up <= 0) return false;
 
     const moving = Math.abs(up) > 0.05 || Math.abs(side) > 0.05;
     if (e.player && !drainStamina(e, (MOVE.climbDrain / climbStat) * (moving ? 1 : MOVE.climbIdleDrain), dt)) {
@@ -533,6 +538,8 @@ export function createPhysicsSystem(game: Game): System & PhysicsApi {
     rt.glideSpeed = Math.max(Math.hypot(e.vel.x, e.vel.z), MOVE.glideSpeed * MOVE.glideMinSpeed);
     rt.glideTurn = 0;
     rt.jumpCut = false;
+    // A dodge always closes the glider, even when the airborne dodge was already spent before opening it.
+    rt.airDodged = false;
     return true;
   }
 
@@ -843,11 +850,14 @@ export function createPhysicsSystem(game: Game): System & PhysicsApi {
     let mode: MoveMode = dead ? 'dead' : body.mode === 'dead' ? 'walk' : body.mode;
     if (mode !== 'dead' && mode !== 'mounted' && mode !== 'sail') {
       if (body.canFly && body.gravityScale === 0) mode = 'fly';
-      else if (body.canSwim && immersion > h * (mode === 'swim' ? MOVE.swimExit : MOVE.swimEnter)) mode = 'swim';
       else {
+        const afloat = body.canSwim && immersion > h * (mode === 'swim' ? MOVE.swimExit : MOVE.swimEnter);
         if (mode === 'fly' || mode === 'swim') mode = 'walk';
-        if (mode !== 'climb' && tryGrab(e, body, rt, intent)) mode = 'climb';
+        // A hold on a wall outranks swimming, so a climber can leave deep water up a bank too high to pull up onto.
+        const canReach = !afloat || immersion <= h * MOVE.floatDepth + MOVE.surfaceBand;
+        if (mode !== 'climb' && canReach && tryGrab(e, body, rt, intent, afloat)) mode = 'climb';
         if (mode === 'climb' && !updateClimb(e, body, rt, intent, dt)) mode = 'walk';
+        if (mode !== 'climb' && afloat) mode = 'swim';
         if (mode === 'walk' && tryOpenGlider(e, body, rt, intent)) mode = 'glide';
         if (mode === 'glide' && !updateGlide(e, body, rt, intent, dt)) mode = 'walk';
       }
@@ -890,8 +900,16 @@ export function createPhysicsSystem(game: Game): System & PhysicsApi {
     if (rt.rising && Math.abs(pos.y - rt.riseY) < 1e-6) pos.y = rt.riseY;
     if (mode === 'glide' && (hitX || hitZ)) rt.glideSpeed = Math.hypot(vel.x, vel.z);
 
+    // Walking off a step no higher than the body could step up: hurry down it and stay grounded, so slopes
+    // of one block steps are walked, not fallen down a step at a time.
+    let descending = false;
+    if (wasGrounded && !hitDown && !rt.rising && vel.y <= 0 && (mode === 'walk' || mode === 'mounted') && !body.noClip) {
+      descending = sweepY(world, pos.x, pos.y, pos.z, r, h, -body.stepHeight) > -body.stepHeight;
+      if (descending) vel.y = Math.min(vel.y, -MOVE.stepDownSpeed);
+    }
+
     body.againstWall = hitX || hitZ || (mode === 'climb' && rt.wallClimb);
-    body.onGround = hitDown || (rt.rising && !rt.riseForced);
+    body.onGround = hitDown || descending || (rt.rising && !rt.riseForced);
     if (hitDown) body.groundBlock = groundUnder(pos.x, pos.y, pos.z, r);
     else if (!body.onGround) body.groundBlock = 0;
 
@@ -903,7 +921,7 @@ export function createPhysicsSystem(game: Game): System & PhysicsApi {
       body.jumpsUsed = 0;
       rt.airDodged = false;
       rt.coyote = 0;
-    } else if (hitDown || rt.rising) {
+    } else if (hitDown || descending || rt.rising) {
       body.airTime = 0;
       body.fallPeakY = pos.y;
       body.jumpsUsed = 0;

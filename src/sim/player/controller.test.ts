@@ -235,8 +235,8 @@ describe('player controller', () => {
 
   it('dives with the dodge button while swimming', () => {
     const game = createArena();
+    fill(game, -7, FLOOR - 6, -13, 7, FLOOR - 1, -3, B.STONE);
     fill(game, -6, FLOOR - 5, -12, 6, FLOOR - 1, -4, B.WATER);
-    fill(game, -7, FLOOR - 6, -13, 7, FLOOR - 6, -3, B.STONE);
     const p = spawnTestPlayer(game, 0.5, FLOOR - 1.3, -8.5);
     stepSim(game, 20);
     expect(p.body!.mode).toBe('swim');

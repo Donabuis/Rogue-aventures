@@ -86,7 +86,7 @@ export interface BodyRuntime {
   glideByIntent: boolean;
   /** The current dash is a dodge roll. */
   rolling: boolean;
-  /** The one airborne dodge has been used since last grounded. */
+  /** The one airborne dodge has been used since last grounded (opening the glider restores it). */
   airDodged: boolean;
   /** Seconds until the next dodge roll is allowed. */
   dodgeCooldown: number;

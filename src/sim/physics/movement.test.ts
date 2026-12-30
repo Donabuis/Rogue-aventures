@@ -458,7 +458,7 @@ describe('falling and hazards', () => {
   it('is pricked by a cactus it leans on', () => {
     const game = createArena();
     fill(game, 0, FLOOR, -3, 0, FLOOR + 2, -3, B.CACTUS);
-    const p = spawnTestPlayer(game, 0.5, FLOOR, 0.5);
+    spawnTestPlayer(game, 0.5, FLOOR, 0.5);
     const hits: string[] = [];
     game.events.on('combat:damage', (d) => hits.push(d.dtype));
     stepSim(game, 60);

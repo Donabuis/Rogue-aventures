@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { B } from '../../content/blocks';
 import { MOVE } from './tuning';
-import { FLOOR, createArena, fill, insideSolid, spawnWalker, stepSim } from './test-world';
+import { Game } from '../../core/game';
+import { FLOOR, createArena, fill, insideSolid, spawnTestPlayer, spawnWalker, stepSim } from './test-world';
 
 /** Small deterministic generator for scripted chaos. */
 function lcg(seed: number): () => number {
@@ -109,6 +110,57 @@ describe('collision', () => {
     stepSim(game, 200);
     expect(w.pos.y).toBeCloseTo(FLOOR + 6, 9);
     expect(0.5 - w.pos.z).toBeGreaterThan((5.4 * 200) / 60 * 0.95);
+  });
+
+  it('walks down a staircase without leaving the ground, but falls off a real drop', () => {
+    const game = createArena();
+    // Six steps down towards -Z, then a three block drop to the arena floor.
+    for (let i = 0; i < 6; i++) fill(game, -3, FLOOR, 4 - i * 2 - 1, 3, FLOOR + 8 - i, 4 - i * 2, B.STONE);
+    fill(game, -3, FLOOR, 5, 3, FLOOR + 8, 12, B.STONE);
+    const p = spawnTestPlayer(game, 0.5, FLOOR + 9, 8.5);
+    const cues: string[] = [];
+    game.events.on('sfx', (c) => cues.push(c.name));
+    game.input.moveZ = 1;
+    let airborneOnStairs = 0;
+    let fellAnim = false;
+    let dropTicks = 0;
+    stepSim(game, 260, () => {
+      expect(insideSolid(game, p)).toBe(false);
+      if (p.pos.z > -7) {
+        if (!p.body!.onGround) airborneOnStairs++;
+        fellAnim ||= p.visual!.locomotion === 'fall';
+      } else if (!p.body!.onGround) dropTicks++;
+    });
+    expect(airborneOnStairs).toBe(0);
+    expect(fellAnim).toBe(false);
+    expect(dropTicks).toBeGreaterThan(15);
+    expect(p.pos.y).toBe(FLOOR);
+    expect(cues.filter((c) => c === 'land')).toHaveLength(1);
+    expect(8.5 - p.pos.z).toBeGreaterThan((5.4 * 260) / 60 * 0.9);
+  });
+
+  it('wanders over generated terrain without ever entering a block', () => {
+    const game = new Game({ seed: 4242 });
+    const spawn = game.world.generator.findSpawn();
+    game.world.ensureArea(spawn.x, spawn.z, 160);
+    const p = game.spawnPlayer({ name: 'Rover', classKey: 'test' }, spawn);
+    p.player!.unlocks.glider = 1;
+    const rnd = lcg(5);
+    let farthest = 0;
+    stepSim(game, 4000, (i) => {
+      if (i % 90 === 0) {
+        game.input.cameraYaw = rnd() * Math.PI * 2;
+        game.input.moveZ = 1;
+        game.input.held.sprint = rnd() < 0.5;
+      }
+      game.input.held.jump = p.body!.againstWall || i % 240 < 12;
+      game.input.pressed.jump = game.input.held.jump && i % 6 === 0;
+      game.input.pressed.dodge = i % 200 === 0;
+      expect(insideSolid(game, p)).toBe(false);
+      farthest = Math.max(farthest, Math.hypot(p.pos.x - spawn.x, p.pos.z - spawn.z));
+    });
+    expect(farthest).toBeGreaterThan(12);
+    expect(Number.isFinite(p.pos.x + p.pos.y + p.pos.z)).toBe(true);
   });
 
   it('is stopped by a two block ledge', () => {
