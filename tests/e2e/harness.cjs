@@ -62,7 +62,9 @@ async function launch(opts = {}) {
     },
     /** Evaluate a function in the page. `window.__client.game` is the Game. */
     eval: (fn, arg) => page.evaluate(fn, arg),
-    /** Run n simulation ticks immediately (independent of frame rate), then let a frame render. */
+    /** Let the game run in real time. Use this (not step) after real keyboard or mouse input: input is read once per rendered frame. */
+    wait: (ms) => page.waitForTimeout(ms),
+    /** Run n simulation ticks immediately (independent of frame rate), then let a frame render. Input pressed through Playwright is NOT seen by these ticks. */
     async step(n) {
       await page.evaluate((k) => window.__dbg.step(k), n);
       await page.waitForTimeout(120);

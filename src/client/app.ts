@@ -11,6 +11,8 @@ import { createUi } from './ui';
 import type { UiApi } from './ui/types';
 import { createAudio } from './audio';
 import type { AudioApi } from './audio/types';
+import { createStorage } from './storage';
+import type { StorageApi } from './storage/types';
 
 export interface ClientOptions {
   canvas: HTMLCanvasElement;
@@ -44,6 +46,7 @@ export class Client {
   readonly input: InputApi;
   readonly ui: UiApi;
   readonly audio: AudioApi;
+  readonly storage: StorageApi;
   game: Game | null = null;
   state: ClientState = 'menu';
   /** Storage slot of the running game, if any. */
@@ -66,6 +69,8 @@ export class Client {
     this.input = createInput(this);
     this.ui = createUi(this);
     this.audio = createAudio(this);
+    this.storage = createStorage(this);
+    void this.storage.init().catch((err) => console.error('[storage] init failed', err));
   }
 
   /** Begin the frame loop and show the title screen (or jump straight in with ?autostart). */
@@ -102,13 +107,15 @@ export class Client {
     this.render.onGameStart(game);
     this.ui.onGameStart(game);
     this.audio.onGameStart(game);
+    this.storage.onGameStart(game, this.slot);
     this.ui.setLoading(true, 0, 'Shaping the world');
     return game;
   }
 
-  /** Leave the current game and return to the menu state. Does not save. */
+  /** Leave the current game and return to the menu state. Storage takes its final snapshot first. */
   stopGame(): void {
     if (!this.game) return;
+    this.storage.onGameEnd();
     this.ui.onGameEnd();
     this.audio.onGameEnd();
     this.render.onGameEnd();
@@ -152,6 +159,7 @@ export class Client {
     this.render.render(dt, this.state === 'playing' ? this.acc / TICK_DT : 1);
     this.ui.update(dt);
     this.audio.update(dt);
+    this.storage.update(dt);
   }
 
   dispose(): void {
@@ -160,6 +168,7 @@ export class Client {
     this.input.dispose();
     this.ui.dispose();
     this.audio.dispose();
+    this.storage.dispose();
     this.render.dispose();
   }
 }
