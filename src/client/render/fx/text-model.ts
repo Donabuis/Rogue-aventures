@@ -35,18 +35,20 @@ export interface TextLook {
   pop: number;
   /** A new amount of the same kind on the same target within this many seconds joins the label instead of adding one. 0 = never. */
   merge: number;
+  /** Numbers fan out sideways so simultaneous hits stay apart; words and gains stay centred where their caller puts them. */
+  fan: boolean;
 }
 
 export const TEXT_LOOKS: Record<TextKind, TextLook> = {
-  [TEXT_HIT]: { color: 0xffffff, size: 1, life: 0.9, rise: 1.1, pop: 0.25, merge: 0 },
-  [TEXT_CRIT]: { color: 0xffd23a, size: 1.55, life: 1.15, rise: 1.3, pop: 0.9, merge: 0 },
-  [TEXT_HURT]: { color: 0xff4a3c, size: 1.1, life: 1, rise: 1, pop: 0.35, merge: 0 },
-  [TEXT_HEAL]: { color: 0x5cf07a, size: 1, life: 1.1, rise: 1.2, pop: 0.2, merge: 0.8 },
-  [TEXT_DOT]: { color: 0xc9b9a6, size: 0.72, life: 0.9, rise: 0.8, pop: 0.15, merge: 1.2 },
-  [TEXT_MUTED]: { color: 0xb4b8c0, size: 0.8, life: 0.9, rise: 0.9, pop: 0.2, merge: 0 },
-  [TEXT_XP]: { color: 0xc79bff, size: 0.8, life: 1.4, rise: 1.4, pop: 0.2, merge: 1.5 },
-  [TEXT_GOLD]: { color: 0xffd76a, size: 0.8, life: 1.4, rise: 1.4, pop: 0.2, merge: 1.5 },
-  [TEXT_LABEL]: { color: 0xffffff, size: 1, life: 1.4, rise: 1.2, pop: 0.2, merge: 0 },
+  [TEXT_HIT]: { color: 0xffffff, size: 1, life: 0.9, rise: 1.1, pop: 0.25, merge: 0, fan: true },
+  [TEXT_CRIT]: { color: 0xffd23a, size: 1.55, life: 1.15, rise: 1.3, pop: 0.9, merge: 0, fan: true },
+  [TEXT_HURT]: { color: 0xff4a3c, size: 1.1, life: 1, rise: 1, pop: 0.35, merge: 0, fan: true },
+  [TEXT_HEAL]: { color: 0x5cf07a, size: 1, life: 1.1, rise: 1.2, pop: 0.2, merge: 0.8, fan: true },
+  [TEXT_DOT]: { color: 0xc9b9a6, size: 0.72, life: 0.9, rise: 0.8, pop: 0.15, merge: 1.2, fan: true },
+  [TEXT_MUTED]: { color: 0xb4b8c0, size: 0.8, life: 0.9, rise: 0.9, pop: 0.2, merge: 0, fan: false },
+  [TEXT_XP]: { color: 0xc79bff, size: 0.8, life: 1.4, rise: 1.4, pop: 0.2, merge: 1.5, fan: false },
+  [TEXT_GOLD]: { color: 0xffd76a, size: 0.8, life: 1.4, rise: 1.4, pop: 0.2, merge: 1.5, fan: false },
+  [TEXT_LABEL]: { color: 0xffffff, size: 1, life: 1.4, rise: 1.2, pop: 0.2, merge: 0, fan: false },
 };
 
 export const MAX_TEXTS = 40;
@@ -54,7 +56,7 @@ export const MAX_CHARS = 24;
 const POP_TIME = 0.16;
 /** A merged label stops taking new amounts this long after it first appeared, so a long poison shows a new total now and then. */
 const MERGE_CHAIN = 3;
-/** Sideways slots, in glyph heights, that successive labels take so that simultaneous hits do not stack. */
+/** Sideways slots, in glyph heights, that successive numbers take so that simultaneous hits do not stack. */
 const LANES = [0, 0.95, -0.95, 1.9, -1.9];
 
 /** A whole number the way combat text shows it: 7, 1,234, 12.3k, 4.5M. Anything above zero shows as at least 1. */
@@ -142,8 +144,8 @@ export class TextPool {
     this.life[slot] = look.life;
     this.color[slot] = color >= 0 ? color : look.color;
     this.size[slot] = look.size * scale;
-    this.lane[slot] = LANES[n % LANES.length] as number;
-    this.raise[slot] = (n % 3) * 0.35;
+    this.lane[slot] = look.fan ? (LANES[n % LANES.length] as number) : 0;
+    this.raise[slot] = look.fan ? (n % 3) * 0.35 : 0;
     this.value[slot] = 0;
     this.target[slot] = -1;
     this.write(slot, text);

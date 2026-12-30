@@ -32,7 +32,7 @@ const MOODS: Record<string, ReadonlyArray<readonly [kind: number, day: number, n
   crystal: [[MOTE_SHARD, 5, 6]],
   ocean: [],
 };
-const UNDERWATER_BUBBLES = 9;
+const UNDERWATER_BUBBLES = 14;
 
 /**
  * Motes per second of each kind for a biome mood: `daylight` is 0 at night and 1 by day, and
@@ -58,6 +58,7 @@ const QUALITY: Record<Settings['quality'], number> = { low: 0.35, medium: 0.65, 
 /** Motes appear between these distances from the camera, over ground found within this many blocks above and below it. */
 const NEAR = 2.5;
 const FAR = 17;
+const BUBBLE_FAR = 8;
 const AHEAD_SHARE = 0.65;
 const AHEAD_SPREAD = 1.1;
 const SEARCH_ABOVE = 3;
@@ -122,7 +123,10 @@ LOOKS[MOTE_DUST] = {
   style: particleStyle({ lifeMin: 3, lifeMax: 5, size0: 0.045, size1: 0.045, alpha0: 0.85, alpha1: 0.85, gravity: 0.1, drag: 0.8, wander: 0.8, wind: 1.5, flags: soft }),
   colors: [0xe2c485, 0xd2b070], low: 0.2, high: 3, drift: 0.5, vyMin: -0.1, vyMax: 0.3,
 };
-LOOKS[MOTE_BUBBLE] = { style: ST.bubble, colors: [0xdff4ff, 0xffffff], low: 0, high: 0, drift: 0.1, vyMin: 0.3, vyMax: 0.9 };
+LOOKS[MOTE_BUBBLE] = {
+  style: particleStyle({ ...ST.bubble, lifeMin: 1.2, lifeMax: 2.2, size0: 0.09, size1: 0.15 }),
+  colors: [0xdff4ff, 0xffffff], low: 0, high: 0, drift: 0.1, vyMin: 0.3, vyMax: 0.9,
+};
 
 /**
  * The y to stand at in a column, looking down from a little above the camera: under a tree this is
@@ -165,12 +169,14 @@ export class Ambient {
       for (let n = rng.count(rate * scale); n > 0; n--) {
         // Most motes appear where the camera is looking; the rest all around, so turning never finds empty air.
         const a = rng.next() < AHEAD_SHARE ? facing + rng.signed() * AHEAD_SPREAD : rng.next() * Math.PI * 2;
-        const d = NEAR + (FAR - NEAR) * Math.sqrt(rng.next());
+        // Water hides everything a few blocks away, so bubbles rise close by.
+        const far = kind === MOTE_BUBBLE ? BUBBLE_FAR : FAR;
+        const d = NEAR + (far - NEAR) * Math.sqrt(rng.next());
         const x = camX + Math.cos(a) * d;
         const z = camZ + Math.sin(a) * d;
         let y: number;
         if (kind === MOTE_BUBBLE) {
-          y = camY + rng.range(-4, 3);
+          y = camY + rng.range(-3, 1.5);
           if (!world.isLiquid(Math.floor(x), Math.floor(y), Math.floor(z))) continue;
         } else {
           const ground = groundNear(world, Math.floor(x), camY, Math.floor(z));

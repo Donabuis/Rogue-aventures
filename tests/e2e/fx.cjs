@@ -257,9 +257,27 @@ function spawnDummy({ x, z, model, team }) {
       const recent = d.slice(-3).map((x) => x.target);
       both = recent.includes(playerId) && recent.includes(foe) && (await stats()).texts >= 2;
     }
-    await run(3, 300);
     s = await stats();
     check(both && s.texts >= 2, `damage numbers on both sides (${s.texts} labels showing)`);
+    // The other kinds of label in the same picture: a crit, a heal, a dodge, experience and gold.
+    const before = s.texts;
+    await t.eval((id) => {
+      const g = window.__client.game;
+      const p = g.player;
+      const e = g.entities.get(id);
+      g.combat.dealDamage(p, e, { amount: 40, type: 'physical', critBonus: 10 });
+      p.vitals.hp = Math.max(1, p.vitals.hp - 30);
+      g.combat.heal(p, p, 25);
+      g.events.emit('combat:evade', { entity: e });
+      g.events.emit('player:xp', { player: p, amount: 120, source: 'test' });
+      g.events.emit('player:xp', { player: p, amount: 130, source: 'test' });
+      g.events.emit('item:pickup', { entity: p, stack: { key: 'gold', count: 37 } });
+    }, foe);
+    await run(4, 300);
+    s = await stats();
+    check(s.texts >= before + 5, `crit, heal, dodge, experience and gold labels (${s.texts} labels showing)`);
+    const crit = (await t.eval(() => window.__log.damage)).pop();
+    check(crit.crit && crit.amount > 0, `the forced hit was a crit for ${crit.amount}`);
     await shot('fx-combat-numbers', -1.0, -0.45);
     await t.page.mouse.up({ button: 'left' });
     await t.eval(() => (window.__client.game.paused = false));
@@ -299,6 +317,36 @@ function spawnDummy({ x, z, model, team }) {
       g.combat.removeStatus(g.player, 'shielded');
       g.combat.removeStatus(g.player, 'regen');
     });
+    await drain();
+
+    // ---- projectiles: a trail and a glow by model without any cue, and a burst when they are removed.
+    const flying = await t.eval((b) => {
+      const g = window.__client.game;
+      const models = ['proj:fire', 'proj:frost', 'proj:shock', 'proj:radiant', 'proj:orb', 'proj:arrow'];
+      window.__projectiles = models.map((model, i) => g.entities.create('projectile', 'test', { x: b.x - 8 + i * 1.6, y: b.y + 2.6, z: b.z - 3 - i * 1.5 }, {
+        vel: { x: 9, y: 0, z: 0 },
+        projectile: {
+          ownerId: null, team: 'neutral', ability: 'test', damage: 0, dtype: 'physical', radius: 0.2, ttl: 60, pierce: 0, knockback: 0, hitIds: [],
+          homing: 0, targetId: null,
+        },
+        visual: { model, scale: 1, locomotion: 'idle', action: null, flash: 0, hidden: false, opacity: 1, heldMain: null, heldOff: null, attachment: null },
+      }).id);
+      return window.__projectiles.length;
+    }, base);
+    for (let i = 0; i < 6; i++) await run(6, 90);
+    s = await stats();
+    const travelled = await t.eval((b) => window.__client.game.entities.get(window.__projectiles[0]).pos.x - (b.x - 8), base);
+    check(travelled > 3, `projectiles flew ${travelled.toFixed(1)} blocks`);
+    check(s.particles > 60 + AMBIENT_BUDGET && s.drawn > s.particles, `${flying} projectiles leave trails and glow (${s.particles} particles, ${s.drawn - s.particles} glow cubes)`);
+    await shot('fx-projectiles', 0, -0.55);
+    const quiet = (await stats()).particles;
+    await t.eval(() => {
+      const g = window.__client.game;
+      for (const id of window.__projectiles) g.entities.remove(g.entities.get(id));
+    });
+    await run(1, 250);
+    s = await stats();
+    check(s.particles >= quiet + 40, `removed projectiles burst (${quiet} -> ${s.particles} particles)`);
     await drain();
 
     // ---- cost with about 2000 particles alive: tick the game by hand and time the layer's update after each tick.

@@ -34,6 +34,10 @@ const AURA_RANGE = 40;
 const PROJECTILE_RANGE = 70;
 /** The particle origin follows the camera in steps of this size, keeping 32-bit positions precise. */
 const REBASE_DISTANCE = 128;
+/** Height above an entity's head of the words and gains shown there, in blocks: each kind has its own row above the damage numbers. */
+const WORD_HEIGHT = 0.55;
+const GOLD_HEIGHT = 0.95;
+const XP_HEIGHT = 1.3;
 /** The longest step effects take in one frame, in seconds. */
 const MAX_STEP = 0.1;
 
@@ -85,7 +89,8 @@ export function createFxLayer(ctx: RenderContext): FxApi {
   const sink: CueSink = {
     emit,
     decal(mode, shape, x, y, z, dx, dz, radius, halfAngle, length, duration, color, entityId) {
-      decals.add(mode, shape, x, y, z, dx, dz, radius, halfAngle, length, duration, color, entityId, clock);
+      // The cue's own tick, not the last frame: the fill then completes on the tick the attack lands.
+      decals.add(mode, shape, x, y, z, dx, dz, radius, halfAngle, length, duration, color, entityId, game ? game.time.elapsed : clock);
     },
     arc(x, y, z, dx, dz, radius, angle, color, duration) {
       arcs.add(x, y, z, dx, dz, radius, angle, color, duration);
@@ -127,7 +132,7 @@ export function createFxLayer(ctx: RenderContext): FxApi {
     auras.hit(target.id);
     const at = overhead(target, scratch);
     if (!within(at.x, at.y, at.z, TEXT_RANGE)) return;
-    if (ev.blocked) texts.add(TEXT_MUTED, at.x, at.y, at.z, 'Blocked');
+    if (ev.blocked) texts.add(TEXT_MUTED, at.x, at.y + WORD_HEIGHT, at.z, 'Blocked');
     if (ev.amount < 0.5) return;
     const kind = ev.dot ? TEXT_DOT : target === game?.player ? TEXT_HURT : ev.crit ? TEXT_CRIT : TEXT_HIT;
     texts.addAmount(kind, at.x, at.y, at.z, ev.amount, target.id);
@@ -140,19 +145,19 @@ export function createFxLayer(ctx: RenderContext): FxApi {
 
   function onEvade(ev: GameEvents['combat:evade']): void {
     const at = overhead(ev.entity, scratch);
-    if (within(at.x, at.y, at.z, TEXT_RANGE)) texts.add(TEXT_MUTED, at.x, at.y, at.z, 'Dodged');
+    if (within(at.x, at.y, at.z, TEXT_RANGE)) texts.add(TEXT_MUTED, at.x, at.y + WORD_HEIGHT, at.z, 'Dodged');
   }
 
   function onXp(ev: GameEvents['player:xp']): void {
     if (ev.amount < 0.5) return;
     const at = overhead(ev.player, scratch);
-    texts.addAmount(TEXT_XP, at.x, at.y + 0.5, at.z, ev.amount, ev.player.id);
+    texts.addAmount(TEXT_XP, at.x, at.y + XP_HEIGHT, at.z, ev.amount, ev.player.id);
   }
 
   function onPickup(ev: GameEvents['item:pickup']): void {
     if (ev.stack.key !== GOLD_KEY || ev.entity !== game?.player) return;
     const at = overhead(ev.entity, scratch);
-    texts.addAmount(TEXT_GOLD, at.x, at.y + 0.25, at.z, ev.stack.count, ev.entity.id);
+    texts.addAmount(TEXT_GOLD, at.x, at.y + GOLD_HEIGHT, at.z, ev.stack.count, ev.entity.id);
   }
 
   function onRemoved(ev: GameEvents['entity:removed']): void {

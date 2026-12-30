@@ -10,9 +10,9 @@ interface ProjectileLook {
   r: number;
   g: number;
   b: number;
-  /** What the trail is made of, how many pieces per second and how large. */
+  /** What the trail is made of, how many pieces per block flown and how large. */
   style: ParticleStyle;
-  rate: number;
+  density: number;
   scale: number;
   /** Sparks or embers shed beside the trail, per second (0 for none). */
   shed: ParticleStyle | null;
@@ -21,20 +21,20 @@ interface ProjectileLook {
   glow: number;
 }
 
-const look = (color: number, style: ParticleStyle, rate: number, scale: number, glow: number, shed: ParticleStyle | null = null, shedRate = 0): ProjectileLook => ({
-  r: linR(color), g: linG(color), b: linB(color), style, rate, scale, shed, shedRate, glow,
+const look = (color: number, style: ParticleStyle, density: number, scale: number, glow: number, shed: ParticleStyle | null = null, shedRate = 0): ProjectileLook => ({
+  r: linR(color), g: linG(color), b: linB(color), style, density, scale, shed, shedRate, glow,
 });
 
 const LOOKS: Record<string, ProjectileLook> = {
-  'proj:fire': look(0xff8a2a, ST.flame, 30, 0.55, 0.46, ST.ember, 8),
-  'proj:frost': look(0x9fdcff, ST.frostMote, 30, 1.2, 0.4, ST.trail, 12),
-  'proj:shock': look(0xfff27a, ST.spark, 24, 0.9, 0.4, ST.sparkle, 8),
-  'proj:radiant': look(0xfff0b0, ST.mote, 26, 1, 0.42, ST.sparkle, 6),
-  'proj:nature': look(0x7bd44a, ST.mote, 18, 0.9, 0.36, ST.leaf, 10),
-  'proj:shadow': look(0x9a5cff, ST.wisp, 24, 0.5, 0.4),
-  'proj:orb': look(0xb48cff, ST.trail, 28, 0.8, 0.42, ST.sparkle, 5),
-  'proj:arrow': look(0xf2efe6, ST.trail, 24, 0.32, 0),
-  'proj:bolt': look(0xf2efe6, ST.trail, 24, 0.36, 0),
+  'proj:fire': look(0xff8a2a, ST.flame, 4, 0.6, 0.5, ST.ember, 10),
+  'proj:frost': look(0x9fdcff, ST.frostMote, 4, 1.4, 0.44, ST.trail, 12),
+  'proj:shock': look(0xfff27a, ST.spark, 3.5, 1, 0.44, ST.sparkle, 10),
+  'proj:radiant': look(0xfff0b0, ST.mote, 3.5, 1.1, 0.46, ST.sparkle, 8),
+  'proj:nature': look(0x7bd44a, ST.mote, 3, 1, 0.4, ST.leaf, 10),
+  'proj:shadow': look(0x9a5cff, ST.wisp, 3.5, 0.5, 0.44),
+  'proj:orb': look(0xb48cff, ST.trail, 4, 0.8, 0.46, ST.sparkle, 6),
+  'proj:arrow': look(0xf2efe6, ST.trail, 2, 0.32, 0),
+  'proj:bolt': look(0xf2efe6, ST.trail, 2, 0.38, 0),
 };
 /** Projectiles with a model this file does not know take the look of their damage type. */
 const BY_TYPE: Record<DamageType, string> = {
@@ -47,8 +47,9 @@ function lookOf(e: Entity): ProjectileLook {
   return byModel ?? (LOOKS[BY_TYPE[e.projectile ? e.projectile.dtype : 'physical']] as ProjectileLook);
 }
 
-/** The longest stretch of flight one frame fills with trail, in seconds. */
+/** The longest stretch of flight one frame fills with trail, in seconds, and the fewest trail pieces per second for a slow projectile. */
 const MAX_BACKFILL = 0.1;
+const MIN_RATE = 14;
 
 /** Trails, glows and impact bursts for projectile entities, chosen by their model. They need no cue from the simulation. */
 export class Projectiles {
@@ -63,7 +64,8 @@ export class Projectiles {
     const x0 = x - e.vel.x * back;
     const y0 = y - e.vel.y * back;
     const z0 = z - e.vel.z * back;
-    const n = rng.count(l.rate * dt);
+    const flown = Math.hypot(e.vel.x, e.vel.y, e.vel.z) * back;
+    const n = rng.count(Math.max(MIN_RATE * dt, flown * l.density));
     if (n > 0) emit.line(l.style, x0, y0, z0, x, y, z, n, 0.05, 0.3, l.r, l.g, l.b, l.scale);
     if (l.shed) {
       for (let k = rng.count(l.shedRate * dt); k > 0; k--) {
