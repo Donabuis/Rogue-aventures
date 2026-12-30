@@ -664,6 +664,7 @@ export function createEntityLayer(ctx: RenderContext): RenderLayer {
             placeStatic(view, x, y, z, pitch, yaw, def.unlit ? (time * 9 + view.seed * 6) % (Math.PI * 2) : 0, scale);
           } else {
             placeStatic(view, x, y, z, 0, entityRenderYaw(e, ctx.alpha), 0, scale);
+            updatePlate(view, e, x, y, z, Math.max(e.body ? e.body.height : 0, def.size.height * scale));
           }
         }
       }

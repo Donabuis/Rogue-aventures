@@ -35,7 +35,6 @@ export const ACTION_NAMES = [
 ] as const;
 
 const A_NONE = 0;
-const A_SLASH1 = 1;
 const A_SLASH2 = 2;
 const A_SLASH3 = 3;
 const A_HEAVY = 4;

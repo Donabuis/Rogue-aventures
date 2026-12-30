@@ -105,10 +105,22 @@ const wants = (name) => !ONLY || ONLY.includes(name);
       }
     };
 
+    /** How many test entities currently have a visible model, and how many nameplates are showing. */
+    const drawn = () => t.eval(() => {
+      const scene = window.__client.render.ctx.scene;
+      const models = scene.getObjectByName('entities').children.filter((g) => g.visible && !g.isInstancedMesh && g.children.length > 0).length;
+      const plates = scene.getObjectByName('nameplates').children.filter((p) => p.visible).length;
+      const shadows = scene.getObjectByName('entities').children.find((g) => g.isInstancedMesh).count;
+      return { models, plates, shadows };
+    });
+
     const shoot = async (name, makeSpecs, camera, ticks = 20) => {
       if (!wants(name)) return;
-      await populate(makeSpecs(), camera);
+      const specs = makeSpecs();
+      await populate(specs, camera);
       await settle(ticks);
+      const d = await drawn();
+      check(d.models >= specs.length * 0.8, `${name}: ${d.models} of ${specs.length} models in view, ${d.plates} nameplates, ${d.shadows} shadows`);
       console.log('screenshot', await t.shot(`entities-${name}`));
     };
 
@@ -194,7 +206,7 @@ const wants = (name) => !ONLY || ONLY.includes(name);
         init: { npc: { role: 'villager', poiId: null, npcId: `stage:act:${i}`, dialog: '', shop: null } },
       };
     });
-    await shoot('actions', () => actionSpecs, { x: 0, z: 0, yaw: Math.PI + 0.3, pitch: -0.26, zoom: 13 });
+    await shoot('actions', () => actionSpecs, { x: -1, z: 0, yaw: Math.PI + 0.3, pitch: -0.26, zoom: 13 });
 
     // Every locomotion state.
     const locoSpecs = LOCOS.map((loco, i) => ({
@@ -203,7 +215,7 @@ const wants = (name) => !ONLY || ONLY.includes(name);
       visual: { model: `humanoid:${classes[i % 4].cls}`, locomotion: loco, attachment: loco === 'glide' ? 'glider' : null, heldMain: loco === 'run' ? 'item:sword' : null },
       init: { npc: { role: 'villager', poiId: null, npcId: `stage:loco:${i}`, dialog: '', shop: null } },
     }));
-    await shoot('locomotion', () => locoSpecs, { x: 0, z: 0.2, yaw: Math.PI + 0.35, pitch: -0.26, zoom: 14 }, 40);
+    await shoot('locomotion', () => locoSpecs, { x: -1, z: 0.2, yaw: Math.PI + 0.35, pitch: -0.26, zoom: 14 }, 40);
 
     // Drops, projectiles, feedback states and the fallback for an unknown model.
     const gear = (rarity) => ({ level: 5, rarity, affixes: [], seed: 1, upgrade: 0 });
