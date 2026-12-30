@@ -259,6 +259,7 @@ export function createTitleFlow(ui: UiContext): TitleFlow {
       button('New Journey', click(() => setView('create')), { icon: 'flag', variant: 'primary' }),
       cont,
       hint,
+      button('Journeys', click(() => ui.api.openPanel('journeys')), { icon: 'book' }),
       button('Settings', click(() => ui.api.openPanel('settings')), { icon: 'gear' }),
       button('How to Play', click(() => ui.api.openPanel('help')), { icon: 'book' }),
     );

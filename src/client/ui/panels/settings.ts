@@ -97,6 +97,7 @@ export function settingsPanel(ui: UiContext, windows: Windows): PanelDef {
       }),
       toggle('Camera shake', 'cameraShake'),
       toggle('Show FPS and chunk statistics', 'showFps'),
+      slider('Autosave', 'autosaveMinutes', 0, 15, 1, (v) => (v === 0 ? 'Off' : `every ${v} min`)),
     );
   }
 
@@ -133,6 +134,7 @@ export function settingsPanel(ui: UiContext, windows: Windows): PanelDef {
 
   function renderControls(box: HTMLElement, ctx: PanelContext): void {
     const commands: Array<{ id: string; label: string; codes: string[] }> = [];
+    for (const m of client.input.movementBindings()) commands.push(m);
     for (const action of ACTIONS) commands.push({ id: action, label: actionLabel(action), codes: client.input.bindingsFor(action) });
     for (const def of windows.defs()) {
       if (def.hotkey) commands.push({ id: panelBindKey(def.id), label: `Open ${def.title}`, codes: windows.hotkeyCodes(def) });

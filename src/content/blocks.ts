@@ -89,7 +89,7 @@ export const B = {
   CHEST: 135, BED: 136, WAYSTONE: 137, HEARTHSTONE: 138, QUEST_BOARD: 139, SHRINE: 140, SEALED_DOOR: 141,
   TREASURE_CHEST: 142, TREASURE_CHEST_OPEN: 143, DOOR_CLOSED: 144, DOOR_OPEN: 145, SPIKES: 146,
   CRYSTAL_LAMP: 147, BRAZIER: 148, RUNE_STONE: 149, RIFT_PORTAL: 150, LOOM: 151, ANVIL: 152, STABLE: 153,
-  SIGN: 154, BOSS_ALTAR: 155, BEACON: 156,
+  SIGN: 154, BOSS_ALTAR: 155, BEACON: 156, BEACON_UNLIT: 157,
   /** Returned by World.getBlock for chunks that are not loaded. Solid and invisible. */
   BARRIER: 255,
 } as const;
@@ -276,7 +276,9 @@ export const BLOCK_DEFS: BlockDef[] = [
   def(B.BOSS_ALTAR, 'boss_altar', 'Warden Altar', 0x8a2a3a, { hardness: Infinity, emissive: 9, interact: 'boss_altar', drop: null, colorTop: 0xff5a6a }),
   def(B.BEACON, 'beacon', 'Emberlight Beacon', 0x7a6a4a, { hardness: Infinity, emissive: 15, interact: 'beacon', drop: null, colorTop: 0xffd24a, tags: ['light'] }),
 
-  // Reserved id ranges for later additions: 157-199 world and structure blocks, 200-254 player building blocks.
+  def(B.BEACON_UNLIT, 'beacon_unlit', 'Cold Beacon', 0x5a5248, { hardness: Infinity, interact: 'beacon', drop: null, colorTop: 0x3a3630 }),
+
+  // Reserved id ranges for later additions: 158-199 world and structure blocks, 200-254 player building blocks.
 
   def(B.BARRIER, 'barrier', 'Barrier', 0xff00ff, { shape: 'none', opaque: false, hardness: Infinity, drop: null, sound: 'none' }),
 ];

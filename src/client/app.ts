@@ -100,8 +100,16 @@ export class Client {
     const game = new Game({ seed: opts.save ? opts.save.seed : opts.seed });
     this.game = game;
     this.slot = opts.slot ?? null;
-    if (opts.save) game.load(opts.save);
-    else game.spawnPlayer(opts.character ?? { name: 'Kindler', classKey: 'vanguard' });
+    try {
+      if (opts.save) game.load(opts.save);
+      else game.spawnPlayer(opts.character ?? { name: 'Kindler', classKey: 'vanguard' });
+    } catch (err) {
+      game.dispose();
+      this.game = null;
+      this.slot = null;
+      this.state = 'menu';
+      throw err;
+    }
     this.acc = 0;
     this.state = 'loading';
     this.render.onGameStart(game);

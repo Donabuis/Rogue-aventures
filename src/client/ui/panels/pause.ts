@@ -23,7 +23,7 @@ export function pausePanel(ui: UiContext, quitToTitle: () => void): PanelDef {
         if (!confirmQuit) {
           confirmQuit = true;
           quit.classList.add('ra-btn-danger');
-          (quit.querySelector('.ra-btn-label') as HTMLElement).textContent = 'Quit without saving?';
+          (quit.querySelector('.ra-btn-label') as HTMLElement).textContent = 'Save and quit?';
           return;
         }
         quitToTitle();
@@ -32,6 +32,8 @@ export function pausePanel(ui: UiContext, quitToTitle: () => void): PanelDef {
         h('div', 'ra-menu',
           player ? h('p', 'ra-note ra-center', `${player.name}, level ${player.level}. The world waits while you rest.`) : null,
           button('Resume', click(() => ctx.close()), { icon: 'play', variant: 'primary' }),
+          button('Save Journey', click(() => ctx.game?.events.emit('game:saveRequest', {})), { icon: 'check' }),
+          button('Journeys', click(() => ui.api.openPanel('journeys')), { icon: 'book' }),
           button('Settings', click(() => ui.api.openPanel('settings')), { icon: 'gear' }),
           button('How to Play', click(() => ui.api.openPanel('help')), { icon: 'book' }),
           quit),

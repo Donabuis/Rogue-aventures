@@ -39,7 +39,7 @@ export function helpPanel(ui: UiContext, windows: Windows): PanelDef {
       const row = (label: string, value: HTMLElement): void => {
         table.append(h('div', 'ra-control', h('span', 'ra-control-label', label), value));
       };
-      row('Move', fixed('W', 'A', 'S', 'D'));
+      for (const m of ui.client.input.movementBindings()) row(m.label, keys(m.codes));
       row('Look around', fixed('Mouse'));
       row('Camera distance', fixed('Wheel'));
       for (const action of ACTIONS) row(actionLabel(action), keys(ui.client.input.bindingsFor(action)));

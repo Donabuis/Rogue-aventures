@@ -501,7 +501,6 @@ export function inventoryPanel(ui: UiContext): PanelDef {
     title: 'Inventory',
     icon: 'bag',
     hotkey: 'KeyI',
-    hotkeys: ['Tab'],
     blocking: true,
     width: 'wide',
     render(container: HTMLElement, ctx: PanelContext): void {

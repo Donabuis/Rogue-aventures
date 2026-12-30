@@ -13,7 +13,7 @@ export const MOVE_LABELS: Record<MoveCommand, string> = {
 /** Keyboard and mouse defaults. Codes are KeyboardEvent.code values, or Mouse0 (left), Mouse1 (middle), Mouse2 (right). */
 export const DEFAULT_BINDS: Record<Command, readonly string[]> = {
   moveForward: ['KeyW', 'ArrowUp'], moveBack: ['KeyS', 'ArrowDown'], moveLeft: ['KeyA', 'ArrowLeft'], moveRight: ['KeyD', 'ArrowRight'],
-  jump: ['Space'], dodge: ['ControlLeft', 'KeyC'], sprint: ['ShiftLeft'], attack: ['Mouse0'], special: ['Mouse2'],
+  jump: ['Space'], dodge: ['ControlLeft', 'AltLeft'], sprint: ['ShiftLeft'], attack: ['Mouse0'], special: ['Mouse2'],
   ability1: ['Digit1'], ability2: ['Digit2'], ability3: ['Digit3'], ultimate: ['Digit4'], interact: ['KeyE'],
   quick1: ['KeyQ'], quick2: ['KeyZ'], quick3: ['KeyX'], quick4: ['KeyV'], pet: ['KeyF'], mount: ['KeyR'],
   lockOn: ['Mouse1', 'Tab'], build: ['KeyB'], place: [], remove: [],
