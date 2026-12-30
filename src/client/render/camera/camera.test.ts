@@ -100,7 +100,7 @@ describe('shoulder offset', () => {
     expect(liftOffset(3)).toBe(LIFT_MIN);
     expect(liftOffset(20)).toBeCloseTo(LIFT_MAX, 9);
     // Always to the right of and above the head, so the crosshair is clear of the body.
-    expect(SHOULDER_MIN).toBeGreaterThan(0.35);
+    expect(SHOULDER_MIN).toBeGreaterThan(0.25);
     expect(LIFT_MIN).toBeGreaterThan(0.2);
   });
 });

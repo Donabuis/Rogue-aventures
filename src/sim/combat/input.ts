@@ -140,7 +140,9 @@ export function installInput(ctx: Ctx): { update(dt: number): void } {
     const c = p.combat;
     if (!c || c.targetId === null) return null;
     const e = game.entities.get(c.targetId);
-    if (e && living(e) && !ctx.flag(e, 'stealth') && Math.hypot(e.pos.x - p.pos.x, e.pos.y - p.pos.y, e.pos.z - p.pos.z) <= LOCK_BREAK_RANGE) return e;
+    const near = e !== undefined && Math.hypot(e.pos.x - p.pos.x, e.pos.y - p.pos.y, e.pos.z - p.pos.z) <= LOCK_BREAK_RANGE;
+    // The id may be stale (a reloaded game hands ids out afresh): it has to be something the player can still attack.
+    if (e && near && canHitTarget(p, c.team, e, e.id) && !ctx.flag(e, 'stealth')) return e;
     c.targetId = null;
     return null;
   }
@@ -317,7 +319,9 @@ export function installInput(ctx: Ctx): { update(dt: number): void } {
     let soft: number | null = null;
     let softAngle = SOFT_TARGET;
     let assisted: Entity | null = null;
-    let assistAngle = RANGED_ASSIST_ANGLE * (input.aimAssist ?? 1);
+    let struck: Entity | null = null;
+    const assistScale = input.aimAssist ?? 1;
+    let assistAngle = RANGED_ASSIST_ANGLE * assistScale;
     const assistRange = Math.min(wall ? wall.dist : AIM_RANGE, Math.max(def.range, 8));
     candidates.length = 0;
     game.entities.queryRadius({ x: ox + dx * reach * 0.5, y: oy + dy * reach * 0.5, z: oz + dz * reach * 0.5 }, reach * 0.5 + 4, undefined, candidates);
@@ -341,6 +345,7 @@ export function installInput(ctx: Ctx): { update(dt: number): void } {
       if (t >= 0 && t < reach) {
         reach = t;
         aimTarget = e.id;
+        struck = e;
         continue;
       }
       const ex = e.pos.x - ox;
@@ -358,6 +363,8 @@ export function installInput(ctx: Ctx): { update(dt: number): void } {
     if (aimTarget === null) aimTarget = soft;
 
     aimHasPoint = true;
+    // A crosshair resting on an enemy means that enemy: go for its chest, not for the edge of the box the ray clipped.
+    if (assistScale > 0 && struck && enemy(p, struck)) assisted = struck;
     if (assisted) {
       aimTarget = assisted.id;
       aimPoint.x = assisted.pos.x;

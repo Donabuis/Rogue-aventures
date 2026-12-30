@@ -47,13 +47,16 @@ export function limitLag(s: Spring, target: number, maxLag: number): void {
 /** Camera distance at which the shoulder offset is at its widest. */
 const SHOULDER_FULL_ZOOM = 9;
 const SHOULDER_NEAR_ZOOM = 3;
-export const SHOULDER_MIN = 0.42;
-export const SHOULDER_MAX = 0.95;
+export const SHOULDER_MIN = 0.32;
+export const SHOULDER_MAX = 0.6;
 export const LIFT_MIN = 0.3;
 export const LIFT_MAX = 0.55;
 
 const zoomT = (zoom: number): number => clamp01((zoom - SHOULDER_NEAR_ZOOM) / (SHOULDER_FULL_ZOOM - SHOULDER_NEAR_ZOOM));
-/** Blocks the look-at point sits to the right of the character's head: less when zoomed in, where it would push the character off screen. */
+/**
+ * Blocks the look-at point sits to the right of the character's head: less when zoomed in, where it would push the
+ * character off screen. Kept small, so that what stands straight ahead of the character is still close to the crosshair.
+ */
 export const shoulderOffset = (zoom: number): number => lerp(SHOULDER_MIN, SHOULDER_MAX, zoomT(zoom));
 /** Blocks the look-at point sits above the character's eyes. */
 export const liftOffset = (zoom: number): number => lerp(LIFT_MIN, LIFT_MAX, zoomT(zoom));

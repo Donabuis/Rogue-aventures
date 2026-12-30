@@ -254,6 +254,54 @@ function installHelpers() {
       window.__client.input.zoom = 9;
     });
 
+    // --- field of view widens while sprinting and eases back ---
+    const fov0 = (await state()).fov;
+    await t.page.keyboard.down('ShiftLeft');
+    await t.page.keyboard.down('KeyW');
+    await t.wait(1300);
+    const fov1 = (await state()).fov;
+    await t.page.keyboard.up('KeyW');
+    await t.page.keyboard.up('ShiftLeft');
+    await t.wait(1800);
+    const fov2 = (await state()).fov;
+    check(fov1 > fov0 + 2.5 && fov1 < fov0 + 6 && Math.abs(fov2 - fov0) < 0.3, `sprinting widens the field of view and it eases back (${fov0.toFixed(1)} -> ${fov1.toFixed(1)} -> ${fov2.toFixed(1)})`);
+
+    // --- camera shake: the API, a heavy hit, and the setting that turns it off ---
+    const roll = () => t.eval(() => Math.abs(window.__client.render.ctx.camera.rotation.z));
+    const rollPeak = async (ms) => {
+      let peak = 0;
+      for (let i = 0; i < ms / 60; i++) {
+        peak = Math.max(peak, await roll());
+        await t.wait(60);
+      }
+      return peak;
+    };
+    check((await roll()) === 0, 'the camera is level at rest');
+    await t.eval(() => window.__client.render.getLayer('camera').shake(0.9));
+    const apiShake = await rollPeak(360);
+    await t.wait(1200);
+    check(apiShake > 0.004 && (await roll()) === 0, `CameraApi.shake() shakes the view and the trauma decays (peak roll ${apiShake.toFixed(4)} rad)`);
+    await t.eval(() => {
+      const g = window.__client.game;
+      g.combat.dealDamage(null, g.player, { amount: g.player.stats.final.maxHp * 0.3, type: 'true', canCrit: false });
+    });
+    const hitShake = await rollPeak(300);
+    check(hitShake > 0.002, `a hit for 30% of the player's health shakes the camera (peak roll ${hitShake.toFixed(4)} rad)`);
+    await t.wait(1200);
+    await t.eval(() => {
+      const c = window.__client;
+      c.settings.cameraShake = false;
+      c.render.getLayer('camera').shake(1);
+    });
+    const offShake = await rollPeak(240);
+    check(offShake === 0, 'with the camera shake setting off nothing shakes');
+    await t.eval(() => {
+      const c = window.__client;
+      c.settings.cameraShake = true;
+      c.game.player.vitals.hp = c.game.player.stats.final.maxHp;
+    });
+    await t.wait(900);
+
     // --- gamepad (mocked, connected mid-game) ---
     await t.eval(() => {
       const pad = { id: 'mock', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
@@ -465,6 +513,57 @@ function installHelpers() {
     const errors = await t.allErrors();
     check(errors.length === 0, `no errors on desktop${errors.length ? ': ' + errors.join(' | ').slice(0, 800) : ''}`);
 
+    // --- pointer lock refused (as in a sandboxed frame): drag-to-look, without asking again on every click ---
+    {
+      const context = await t.browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+      await context.addInitScript(() => {
+        window.__lockRequests = 0;
+        HTMLCanvasElement.prototype.requestPointerLock = function () {
+          window.__lockRequests++;
+          return Promise.reject(new DOMException('blocked by the test', 'SecurityError'));
+        };
+      });
+      const page = await context.newPage();
+      const pageErrors = [];
+      page.on('pageerror', (e) => pageErrors.push(String(e.stack || e)));
+      await page.goto(`${t.url}?autostart=1&seed=1337&class=vanguard`);
+      await page.waitForFunction(() => window.__dbg && window.__dbg.ready(), null, { timeout: 90000 });
+      await page.evaluate(() => {
+        const g = window.__client.game;
+        g.flags.ambientSpawnsOff = 1;
+        g.spawner.clearCreatures();
+        window.__client.input.yaw = 0;
+      });
+      await page.waitForTimeout(800);
+      const look = () => page.evaluate(() => ({ yaw: window.__client.input.yaw, pitch: window.__client.input.pitch, mode: window.__client.input.lookMode, locked: window.__client.input.pointerLocked, requests: window.__lockRequests }));
+      const drag = async (button, dx, dy) => {
+        await page.mouse.move(640, 360);
+        await page.mouse.down({ button });
+        await page.waitForTimeout(150);
+        for (let i = 1; i <= 5; i++) {
+          await page.mouse.move(640 + (dx * i) / 5, 360 + (dy * i) / 5, { steps: 2 });
+          await page.waitForTimeout(50);
+        }
+        await page.mouse.up({ button });
+        await page.waitForTimeout(250);
+      };
+      const l0 = await look();
+      await drag('left', -200, 0);
+      const l1 = await look();
+      check(!l1.locked && l1.mode === 'drag' && l1.requests === 1, `a refused pointer lock falls back to drag-to-look (mode "${l1.mode}", ${l1.requests} request)`);
+      check(Math.abs(angle(l0.yaw, l1.yaw) - 0.5) < 0.06, `dragging with the left button turns the camera (${angle(l0.yaw, l1.yaw).toFixed(2)} rad)`);
+      await drag('right', 0, 120);
+      const l2 = await look();
+      check(Math.abs(l2.pitch - l1.pitch + 0.3) < 0.05, `dragging with the right button tilts it (${(l2.pitch - l1.pitch).toFixed(2)} rad)`);
+      check(l2.requests === 1, 'and pointer lock is not requested again on later clicks');
+      await page.mouse.move(300, 200, { steps: 3 });
+      await page.waitForTimeout(200);
+      const l3 = await look();
+      check(l3.yaw === l2.yaw && l3.pitch === l2.pitch, 'moving the mouse without a button does not turn the camera');
+      check(pageErrors.length === 0, `no errors with pointer lock refused${pageErrors.length ? ': ' + pageErrors.join(' | ').slice(0, 600) : ''}`);
+      await context.close();
+    }
+
     // --- touch: a phone-sized context with a touch screen ---
     const context = await t.browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
     const page = await context.newPage();
@@ -569,6 +668,32 @@ function installHelpers() {
     check(cd.dim && !cd.other, 'and the button dims while that ability is on cooldown');
     console.log('touch screenshot', path.join(OUT, 'input-touch.png'));
     await page.screenshot({ path: path.join(OUT, 'input-touch.png') });
+
+    // Interact appears with something in focus, and works.
+    await page.evaluate(() => {
+      const c = window.__client;
+      const g = c.game;
+      const p = g.player;
+      window.__interacted = [];
+      g.events.on('interact', (e) => window.__interacted.push(e.focus.kind));
+      c.input.yaw = 0;
+      c.input.pitch = -0.2;
+      g.entities.create('npc', 'villager', { x: p.pos.x + 0.4, y: p.pos.y, z: p.pos.z - 1.6 }, { name: 'Mirelle', interact: { kind: 'talk', prompt: 'Talk to Mirelle', range: 4 } });
+    });
+    await page.waitForTimeout(700);
+    const prompt = await page.evaluate(() => {
+      const b = document.querySelector('.ra-tb-interact');
+      const q = b.getBoundingClientRect();
+      return { focus: !!window.__client.game.focus, hidden: b.hidden, x: q.left + q.width / 2, y: q.top + q.height / 2, w: q.width };
+    });
+    check(prompt.focus && !prompt.hidden && prompt.w > 32, 'the interact button appears when something is in focus');
+    if (!prompt.hidden) {
+      await touch('touchStart', [{ x: prompt.x, y: prompt.y, id: 7 }]);
+      await page.waitForTimeout(200);
+      await touch('touchEnd', []);
+      await page.waitForTimeout(300);
+    }
+    check((await page.evaluate(() => window.__interacted)).includes('talk'), 'and tapping it interacts');
 
     // The menu button opens the pause menu, which hides the controls.
     const menu = controls.boxes.menu;

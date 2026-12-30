@@ -183,6 +183,26 @@ describe('ranged aim assist', () => {
     expect(shootNear(game, p, 2).point!.y).not.toBeCloseTo(chestY(d), 3);
   });
 
+  it('a crosshair resting on the edge of an enemy goes for its chest, unless the assist is off', () => {
+    const { game, p } = createRig('wayfarer');
+    const d = at(game, 0, 6);
+    // 0.55 blocks off centre: outside the 0.4 body, inside the box the crosshair sees.
+    aimAlong(game, p, 0, -1);
+    game.input.aimOrigin.x += 0.55;
+    tap(game, 'attack');
+    const a = p.combat!.action!;
+    expect(a.targetId).toBe(d.id);
+    expect(a.point!.x).toBeCloseTo(d.pos.x, 6);
+    expect(a.point!.y).toBeCloseTo(chestY(d), 6);
+    game.run(ticks(0.6));
+    expect(lost(d)).toBeGreaterThan(0);
+    runUntilIdle(game, p);
+
+    game.input.aimAssist = 0;
+    tap(game, 'attack');
+    expect(p.combat!.action!.point!.x).toBeCloseTo(d.pos.x + 0.55, 6);
+  });
+
   it('needs a line of sight and a hostile', () => {
     const { game, p } = createRig('wayfarer');
     const d = at(game, 0, 20, { team: 'neutral' });

@@ -23,6 +23,8 @@ const WHEEL_ZOOM = 1.12;
 export const AIM_ASSIST_SCALE = { mouse: 1, gamepad: 1.5, touch: 1.8 } as const;
 /** Mouse events this soon after a touch are the browser's compatibility events for that touch. */
 const TOUCH_MOUSE_GUARD_MS = 800;
+/** A context menu event this soon after the right button was released on a canvas drag belongs to that drag. */
+const CONTEXT_MENU_GUARD_MS = 400;
 /** Seconds between looks for a newly connected gamepad while none is in use. */
 const PAD_PROBE = 0.5;
 
@@ -52,6 +54,7 @@ export function createInput(client: Client): InputApi {
   /** The first movement report after the pointer is captured can carry a stale jump. */
   let skipMouseMove = false;
   let lastTouchAt = -Infinity;
+  let rightReleasedAt = -Infinity;
   let padProbe = 0;
   let padPresent = false;
   let padsBroken = false;
@@ -108,7 +111,10 @@ export function createInput(client: Client): InputApi {
     if (ev.button === 1) ev.preventDefault();
     if (gameHasInput()) requestLock(true);
   };
-  const onMouseUp = (ev: MouseEvent): void => buttons.release(`Mouse${ev.button}`);
+  const onMouseUp = (ev: MouseEvent): void => {
+    if (ev.button === 2 && buttons.isDown('Mouse2')) rightReleasedAt = performance.now();
+    buttons.release(`Mouse${ev.button}`);
+  };
   const onMouseMove = (ev: MouseEvent): void => {
     if (skipMouseMove) {
       skipMouseMove = false;
@@ -140,7 +146,10 @@ export function createInput(client: Client): InputApi {
   const onPadConnected = (): void => {
     padProbe = 0;
   };
-  const noContext = (ev: Event): void => ev.preventDefault();
+  // A right-button drag can end over the interface: the menu that some systems open on release must not appear there either.
+  const noContext = (ev: Event): void => {
+    if (ev.currentTarget === canvas || buttons.isDown('Mouse2') || performance.now() - rightReleasedAt < CONTEXT_MENU_GUARD_MS) ev.preventDefault();
+  };
 
   globalThis.addEventListener('keydown', onKeyDown);
   globalThis.addEventListener('keyup', onKeyUp);
@@ -149,6 +158,7 @@ export function createInput(client: Client): InputApi {
   globalThis.addEventListener('mousemove', onMouseMove);
   canvas.addEventListener('wheel', onWheel, { passive: false });
   canvas.addEventListener('contextmenu', noContext);
+  globalThis.addEventListener('contextmenu', noContext);
   globalThis.addEventListener('blur', onBlur);
   document.addEventListener('pointerlockchange', onLockChange);
   document.addEventListener('pointerlockerror', onLockError);
@@ -271,6 +281,7 @@ export function createInput(client: Client): InputApi {
       globalThis.removeEventListener('mousemove', onMouseMove);
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('contextmenu', noContext);
+      globalThis.removeEventListener('contextmenu', noContext);
       globalThis.removeEventListener('blur', onBlur);
       document.removeEventListener('pointerlockchange', onLockChange);
       document.removeEventListener('pointerlockerror', onLockError);
