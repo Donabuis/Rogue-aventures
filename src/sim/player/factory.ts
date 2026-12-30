@@ -18,8 +18,8 @@ export interface NewCharacter {
 export function createBody(radius: number, height: number, walkSpeed: number, over: Partial<BodyComponent> = {}): BodyComponent {
   return {
     radius, height, eyeHeight: height * 0.9, mode: 'walk', onGround: false, inWater: false, submerged: false,
-    againstWall: false, groundBlock: 0, gravityScale: 1, stepHeight: 0.6, noClip: false, pushable: true, walkSpeed,
-    jumpSpeed: 9.6, canSwim: true, canClimb: false, canGlide: false, canFly: false, airTime: 0, fallPeakY: 0,
+    againstWall: false, groundBlock: 0, gravityScale: 1, stepHeight: 1.05, noClip: false, pushable: true, walkSpeed,
+    jumpSpeed: 11.6, canSwim: true, canClimb: false, canGlide: false, canFly: false, airTime: 0, fallPeakY: 0,
     dashTime: 0, dashVelX: 0, dashVelZ: 0, jumpsUsed: 0, ...over,
   };
 }
@@ -42,7 +42,7 @@ export function createPlayerEntity(game: Game, pos: Vec3, c: NewCharacter): Enti
   const stats = createStats(cls.baseStats);
   const player: PlayerComponent = {
     name: c.name, classKey: cls.key, level: 1, xp: 0, skillPoints: 0, skills: {}, loadout: [...cls.startingLoadout],
-    classes: {}, unlocks: {}, boons: [],
+    classes: {}, unlocks: { climbing: 1 }, boons: [],
     appearance: { skin: 0xe8b88a, hair: 0x4a3222, hairStyle: 0, primary: cls.outfit.primary, secondary: cls.outfit.secondary, build: 0, ...c.appearance },
     respawn: { x: pos.x, y: pos.y, z: pos.z }, worldTier: 0, maxWorldTier: 0, counters: {}, discovered: {}, bestiary: {},
     recipes: {}, liberated: {}, activePetId: null, flags: {}, hardcore: !!c.hardcore,

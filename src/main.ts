@@ -13,6 +13,8 @@ interface DebugApi {
   step(n: number): void;
   teleport(x: number, y: number, z: number): void;
   setTime(dayTime: number): void;
+  /** Grant every traversal unlock (glider, double jump, ...) to the local player. */
+  unlockAll(): void;
   errors: string[];
 }
 
@@ -44,6 +46,10 @@ window.__dbg = {
   },
   setTime(dayTime: number): void {
     if (client.game) client.game.time.dayTime = dayTime;
+  },
+  unlockAll(): void {
+    const p = client.game?.player?.player;
+    if (p) for (const k of ['glider', 'climbing', 'doubleJump', 'boat', 'mount', 'lantern']) p.unlocks[k] = Math.max(p.unlocks[k] ?? 0, 1);
   },
 };
 
