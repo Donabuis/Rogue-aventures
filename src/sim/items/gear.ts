@@ -4,7 +4,7 @@ import { clamp } from '../../core/math';
 import { AFFIX_COUNT, LEVEL_CAP, RARITY_MUL, armorSetArmor, armorSetHp, itemValueScale, tierForLevel, weaponPower } from '../balance';
 import type { StatKey, StatMod } from '../stats/types';
 import { TIER_INGOT, TIER_MIN_LEVEL } from './tiers';
-import { type Affix, type GearInstance, type ItemDef, type ItemStack, MAX_UPGRADE, RARITIES, type Rarity, type UpgradeCost } from './types';
+import { type Affix, type EquipSlot, type GearInstance, type ItemDef, type ItemStack, MAX_UPGRADE, RARITIES, type Rarity, type UpgradeCost } from './types';
 
 /**
  * Gear rules: how an ItemDef plus a GearInstance (level, rarity, affixes, upgrades) becomes stats,
@@ -207,7 +207,8 @@ export function rarityOf(stack: ItemStack): Rarity {
 
 // ---------------------------------------------------------------- creation
 
-export const isGearDef = (def: ItemDef | undefined): def is ItemDef => !!def && !!def.slot;
+/** Gear is anything worn or wielded in an equipment slot. Tools are not gear: they work from the bag. */
+export const isGearDef = (def: ItemDef | undefined): def is ItemDef & { slot: EquipSlot } => !!def && !!def.slot;
 
 /**
  * Roll a gear instance. Everything random (rarity when not given, affixes, their values, the name)

@@ -213,8 +213,6 @@ export interface ItemsApi {
   upgradeItem(e: Entity, where: number | EquipSlot): boolean;
   /** Roll a gear rarity: weighted towards common, pushed up by luck, never below `floor`. */
   rollRarity(rng: Rng, luck: number, floor?: Rarity): Rarity;
-  /** Give a new character its class starting items and equip them. Happens automatically once per character. */
-  grantStarterKit(player: Entity): void;
 }
 
 /** Armour lines: plate for vanguards, leather for wayfarers and shades, cloth for runeweavers. */

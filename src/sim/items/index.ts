@@ -21,15 +21,6 @@ import {
 
 /** A character may equip gear up to this many levels above their own. */
 export const EQUIP_LEVEL_LEEWAY = 3;
-/** Player flag set once the starting kit has been handled for a character. */
-export const STARTER_KIT_FLAG = 'items:starterKit';
-
-/** Starting kits used when a class definition lists no starting items. */
-const DEFAULT_CLASS_KIT: Record<string, string[]> = {
-  vanguard: ['worn_sword', 'worn_shield'], wayfarer: ['worn_bow'], runeweaver: ['worn_staff'], shade: ['worn_dagger'],
-};
-const DEFAULT_COMMON_KIT: ItemStack[] = [{ key: 'minor_health_potion', count: 3 }, { key: 'travel_ration', count: 2 }, { key: 'torch', count: 8 }];
-
 const QUICK_ACTIONS: Action[] = ['quick1', 'quick2', 'quick3', 'quick4'];
 const KIND_ORDER = ['weapon', 'armor', 'accessory', 'tool', 'consumable', 'food', 'material', 'block', 'key', 'quest'];
 
@@ -124,8 +115,6 @@ export function createItemsSystem(game: Game): System & ItemsApi {
   /** Harvested berry bushes: "x,y,z" -> game time at which they are ripe again. */
   const regrow = new Map<string, number>();
   const nearby: Entity[] = [];
-  /** A just-spawned player whose starting kit is checked once the other systems have had a tick to act. */
-  let kitCheck: { id: number; ticks: number } | null = null;
   let fullNoticeTimer = 0;
   let cooldownGroups: { size: number; members: Map<string, string[]> } | null = null;
   let stationIndex: { size: number; byStation: Map<string, RecipeDef[]> } | null = null;
@@ -629,10 +618,7 @@ export function createItemsSystem(game: Game): System & ItemsApi {
     if (fx?.recall && amount > 0 && !dot) cancelRecall(target, fx, true);
   }));
 
-  unsubscribe.push(events.on('player:spawned', ({ player }) => {
-    applyEquipment(player);
-    if (player.player && !player.player.flags[STARTER_KIT_FLAG]) kitCheck = { id: player.id, ticks: 2 };
-  }));
+  unsubscribe.push(events.on('player:spawned', ({ player }) => applyEquipment(player)));
 
   // ---------------------------------------------------------------- system and API
 
@@ -641,16 +627,6 @@ export function createItemsSystem(game: Game): System & ItemsApi {
 
     update(dt: number): void {
       if (fullNoticeTimer > 0) fullNoticeTimer -= dt;
-      if (kitCheck && --kitCheck.ticks <= 0) {
-        const p = game.entities.get(kitCheck.id);
-        kitCheck = null;
-        // Only a character nobody has equipped yet gets the kit, so a module that hands out its own is not doubled.
-        if (p?.player && p.inventory && !p.player.flags[STARTER_KIT_FLAG]) {
-          if (isEmpty(p.inventory)) api.grantStarterKit(p);
-          else p.player.flags[STARTER_KIT_FLAG] = 1;
-        }
-      }
-
       const p = game.player;
       const input = game.input;
       if (p && p.inventory && !input.blocked) {
@@ -1056,22 +1032,6 @@ export function createItemsSystem(game: Game): System & ItemsApi {
         }
       }
       return { tier, speed };
-    },
-
-    grantStarterKit(player: Entity): void {
-      const pc = player.player;
-      const inv = player.inventory;
-      if (!pc || !inv) return;
-      pc.flags[STARTER_KIT_FLAG] = 1;
-      const listed = classes.find(pc.classKey)?.startingItems ?? [];
-      const kit: ItemStack[] = listed.length
-        ? listed
-        : [...(DEFAULT_CLASS_KIT[pc.classKey] ?? []).map((key) => ({ key, count: 1 })), ...DEFAULT_COMMON_KIT];
-      for (const stack of kit) api.give(player, stack);
-      for (let i = 0; i < inv.slots.length; i++) {
-        const slot = items.find(inv.slots[i]?.key)?.slot;
-        if (slot && !inv.equipment[slot]) equipFrom(player, i, true);
-      }
     },
   };
 
