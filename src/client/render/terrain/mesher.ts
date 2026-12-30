@@ -1,0 +1,812 @@
+/**
+ * Chunk mesher. Pure TypeScript with no three.js or DOM, so it runs in the chunk workers, on the
+ * main thread (fallback) and in Node tests.
+ *
+ * Input: the block data of a chunk and of its eight neighbours. Output: typed arrays for an opaque
+ * and a blended mesh. Per vertex it bakes ambient occlusion, sky exposure and block light.
+ *
+ * The mesher is not re-entrant: it works in module-level scratch buffers so that meshing a chunk
+ * allocates nothing except the returned arrays.
+ */
+import { CHUNK_SIZE, WORLD_HEIGHT } from '../../../core/constants';
+import { hash3 } from '../../../core/rng';
+import { B, BLOCK_BY_ID, type BlockDef } from '../../../content/blocks';
+
+/** Blocks of neighbour data used on each side: the reach of the brightest light plus one sample cell. */
+export const LIGHT_PAD = 15;
+/** How far a liquid surface sits below the top of its block. */
+export const LIQUID_DROP = 0.125;
+/** Light levels are stored per vertex as 0..LIGHT_SCALE (four times the 0..15 cell level). */
+export const LIGHT_SCALE = 60;
+
+/** Bits of the third light byte. The low two bits are the ambient occlusion level 0..3. */
+export const PACK_LIQUID = 4;
+export const PACK_PULSE = 8;
+export const PACK_ALPHA_SHIFT = 4;
+
+export interface MeshPart {
+  vertexCount: number;
+  indexCount: number;
+  /** xyz per vertex, chunk-local blocks. */
+  positions: Float32Array;
+  /** xyz per vertex, signed normalized bytes. */
+  normals: Int8Array;
+  /** r, g, b (sRGB) and block variance per vertex, unsigned normalized bytes. */
+  colors: Uint8Array;
+  /** sky 0..60, block light 0..60, packed (ao | liquid | pulse | alpha), glow 0..255 per vertex. */
+  light: Uint8Array;
+  indices: Uint16Array | Uint32Array;
+  minY: number;
+  maxY: number;
+}
+
+export interface ChunkMesh {
+  opaque: MeshPart | null;
+  blended: MeshPart | null;
+  /** Quads emitted in total, before triangulation. */
+  quads: number;
+}
+
+/** The typed array buffers of a mesh, for transferring it between threads. */
+export function meshTransferables(mesh: ChunkMesh): ArrayBuffer[] {
+  const out: ArrayBuffer[] = [];
+  for (const part of [mesh.opaque, mesh.blended]) {
+    if (!part) continue;
+    out.push(
+      part.positions.buffer as ArrayBuffer, part.normals.buffer as ArrayBuffer, part.colors.buffer as ArrayBuffer,
+      part.light.buffer as ArrayBuffer, part.indices.buffer as ArrayBuffer,
+    );
+  }
+  return out;
+}
+
+/** Number of layers up to and including the highest one that holds a non-air block. */
+export function topLayer(blocks: Uint8Array): number {
+  const n = blocks.length;
+  let i: number;
+  if ((blocks.byteOffset & 3) === 0 && (n & 3) === 0) {
+    const words = new Uint32Array(blocks.buffer, blocks.byteOffset, n >> 2);
+    let w = words.length - 1;
+    while (w >= 0 && words[w] === 0) w--;
+    if (w < 0) return 0;
+    i = (w << 2) + 3;
+  } else {
+    i = n - 1;
+  }
+  while (i >= 0 && blocks[i] === 0) i--;
+  return i < 0 ? 0 : Math.floor(i / LAYER) + 1;
+}
+
+/** Local copy: hot loops should not read an imported binding. */
+const CS = CHUNK_SIZE;
+const LAYER = CS * CS;
+const OFF = LIGHT_PAD + 1;
+/** Padded footprint: the chunk, LIGHT_PAD neighbour blocks and a sentinel ring that stops light floods. */
+const PW = CS + OFF * 2;
+if (PW !== 64) throw new Error('the chunk mesher assumes 32-block chunks');
+const SZ = PW;
+const SY = PW * PW;
+/** Layer 0 is y = -1 (bedrock); there is room for an air layer and a sentinel above the world top. */
+const PLAYERS = WORLD_HEIGHT + 3;
+const PN = SY * PLAYERS;
+
+const SHAPE_NONE = 0;
+const SHAPE_CUBE = 1;
+const SHAPE_CROSS = 2;
+const SHAPE_LIQUID = 3;
+
+/** Light transmission: 0 blocks light, otherwise the cost of entering the cell. */
+const TRANS_CLEAR = 1;
+const TRANS_LIQUID = 2;
+const TRANS_LEAVES = 3;
+/** Sunlight sinking through deep water never drops below this level. */
+const WATER_FLOOR = 5;
+/** Emissive level at which a block renders fully self-lit. */
+const FULL_GLOW = 7;
+
+const T_SHAPE = new Uint8Array(256);
+const T_OPAQUE = new Uint8Array(256);
+const T_LIQUID = new Uint8Array(256);
+const T_TRANS = new Uint8Array(256);
+const T_EMIT = new Uint8Array(256);
+/** bit 0: emits light, bit 1: cross shape. */
+const T_INFO = new Uint8Array(256);
+const T_BLEND = new Uint8Array(256);
+const T_VARIANCE = new Uint8Array(256);
+const T_GLOW = new Uint8Array(256);
+const T_PACK = new Uint8Array(256);
+const T_VARY = new Uint8Array(256);
+const C_SIDE = new Uint8Array(256 * 3);
+const C_TOP = new Uint8Array(256 * 3);
+const C_BOTTOM = new Uint8Array(256 * 3);
+
+function setColor(table: Uint8Array, id: number, hex: number): void {
+  table[id * 3] = (hex >> 16) & 255;
+  table[id * 3 + 1] = (hex >> 8) & 255;
+  table[id * 3 + 2] = hex & 255;
+}
+
+/** Derive the mesher's lookup tables from the block table. Call again after registering blocks at runtime. */
+export function rebuildMeshTables(): void {
+  for (let id = 0; id < 256; id++) {
+    const d = BLOCK_BY_ID[id] as BlockDef;
+    const shape = d.shape === 'cube' ? SHAPE_CUBE : d.shape === 'cross' ? SHAPE_CROSS : d.shape === 'liquid' ? SHAPE_LIQUID : SHAPE_NONE;
+    const opaque = shape === SHAPE_CUBE && d.opaque;
+    const leaves = d.tags.includes('leaves');
+    T_SHAPE[id] = shape;
+    T_OPAQUE[id] = opaque ? 1 : 0;
+    T_LIQUID[id] = shape === SHAPE_LIQUID ? 1 : 0;
+    T_TRANS[id] = opaque ? (leaves ? TRANS_LEAVES : 0) : shape === SHAPE_LIQUID ? TRANS_LIQUID : TRANS_CLEAR;
+    const emit = shape === SHAPE_NONE ? 0 : Math.max(0, Math.min(15, d.emissive | 0));
+    T_EMIT[id] = emit;
+    T_INFO[id] = (emit > 0 ? 1 : 0) | (shape === SHAPE_CROSS ? 2 : 0);
+    T_BLEND[id] = d.translucent ? 1 : 0;
+    T_VARIANCE[id] = Math.round(Math.max(0, Math.min(1, d.variance)) * 255);
+    T_GLOW[id] = Math.round(Math.min(1, emit / FULL_GLOW) * 255);
+    const alpha = !d.translucent ? 15 : shape === SHAPE_LIQUID ? 11 : 6;
+    T_PACK[id] = (alpha << PACK_ALPHA_SHIFT) | (shape === SHAPE_LIQUID ? PACK_LIQUID : 0) | (shape === SHAPE_LIQUID && emit > 0 ? PACK_PULSE : 0);
+    T_VARY[id] = shape === SHAPE_CROSS && d.tags.includes('plant') && !d.climbable ? 1 : 0;
+    setColor(C_SIDE, id, d.color);
+    setColor(C_TOP, id, d.colorTop ?? d.color);
+    setColor(C_BOTTOM, id, d.colorBottom ?? d.color);
+  }
+}
+rebuildMeshTables();
+
+/**
+ * How far, in blocks, replacing one block id with another can change a chunk mesh. Faces and
+ * ambient occlusion reach the adjacent block; a change in emitted or transmitted light reaches further.
+ */
+export function editReach(oldId: number, newId: number): number {
+  if (T_TRANS[oldId & 255] !== T_TRANS[newId & 255]) return LIGHT_PAD;
+  const before = T_EMIT[oldId & 255] as number;
+  const after = T_EMIT[newId & 255] as number;
+  return before === after ? 1 : Math.max(1, before, after);
+}
+
+// Scratch volumes over the padded footprint.
+const P = new Uint8Array(PN);
+const T = new Uint8Array(PN);
+const SKY = new Uint8Array(PN);
+const BLK = new Uint8Array(PN);
+P.fill(B.BEDROCK, 0, SY);
+
+const colBottom = new Int16Array(SY);
+const colFull = new Int16Array(SY);
+const tops = new Int32Array(9);
+
+// Light flood queues, one per light level.
+const bucketData: Int32Array[] = [];
+const bucketSize = new Int32Array(16);
+for (let i = 0; i < 16; i++) bucketData.push(new Int32Array(1024));
+
+function pushBucket(level: number, cell: number): void {
+  let q = bucketData[level] as Int32Array;
+  const n = bucketSize[level] as number;
+  if (n === q.length) {
+    const bigger = new Int32Array(n * 2);
+    bigger.set(q);
+    bucketData[level] = q = bigger;
+  }
+  q[n] = cell;
+  bucketSize[level] = n + 1;
+}
+
+/** Spread light from the queued cells. Entering a cell costs its transmission value. */
+function flood(light: Uint8Array): void {
+  for (let level = 15; level >= 2; level--) {
+    const q = bucketData[level] as Int32Array;
+    const n = bucketSize[level] as number;
+    for (let j = 0; j < n; j++) {
+      const c = q[j] as number;
+      if (light[c] !== level) continue;
+      let m = c + 1;
+      let t = T[m] as number;
+      if (t !== 0 && level - t > (light[m] as number)) { light[m] = level - t; pushBucket(level - t, m); }
+      m = c - 1;
+      t = T[m] as number;
+      if (t !== 0 && level - t > (light[m] as number)) { light[m] = level - t; pushBucket(level - t, m); }
+      m = c + SZ;
+      t = T[m] as number;
+      if (t !== 0 && level - t > (light[m] as number)) { light[m] = level - t; pushBucket(level - t, m); }
+      m = c - SZ;
+      t = T[m] as number;
+      if (t !== 0 && level - t > (light[m] as number)) { light[m] = level - t; pushBucket(level - t, m); }
+      m = c + SY;
+      t = T[m] as number;
+      if (t !== 0 && level - t > (light[m] as number)) { light[m] = level - t; pushBucket(level - t, m); }
+      m = c - SY;
+      t = T[m] as number;
+      if (t !== 0 && level - t > (light[m] as number)) { light[m] = level - t; pushBucket(level - t, m); }
+    }
+  }
+  bucketSize.fill(0);
+}
+
+let crossCells = new Int32Array(1024);
+let crossCount = 0;
+
+/** Copy the 3x3 chunk neighbourhood into the padded volume and queue block light sources. */
+function loadVolume(chunks: ArrayLike<Uint8Array | null | undefined>, yTop: number): void {
+  crossCount = 0;
+  for (let n = 0; n < 9; n++) {
+    const dx = (n % 3) - 1;
+    const dz = Math.floor(n / 3) - 1;
+    const src = chunks[n];
+    const layers = tops[n] as number;
+    const x0 = dx < 0 ? CS - LIGHT_PAD : 0;
+    const x1 = dx > 0 ? LIGHT_PAD : CS;
+    const z0 = dz < 0 ? CS - LIGHT_PAD : 0;
+    const z1 = dz > 0 ? LIGHT_PAD : CS;
+    const dstX = dx * CS + OFF;
+    const dstZ = dz * CS + OFF;
+    const centre = n === 4;
+    for (let y = 0; y < yTop; y++) {
+      const dl = (y + 1) * SY + dstX;
+      if (!src || y >= layers) {
+        for (let lz = z0; lz < z1; lz++) {
+          const d = dl + (lz + dstZ) * SZ;
+          P.fill(0, d + x0, d + x1);
+          T.fill(TRANS_CLEAR, d + x0, d + x1);
+        }
+        continue;
+      }
+      const sl = y * LAYER;
+      for (let lz = z0; lz < z1; lz++) {
+        const s = sl + lz * CS;
+        const d = dl + (lz + dstZ) * SZ;
+        for (let lx = x0; lx < x1; lx++) {
+          const id = src[s + lx] as number;
+          P[d + lx] = id;
+          T[d + lx] = T_TRANS[id] as number;
+          const info = T_INFO[id] as number;
+          if (info === 0) continue;
+          if (info & 1) {
+            BLK[d + lx] = T_EMIT[id] as number;
+            pushBucket(T_EMIT[id] as number, d + lx);
+          }
+          if (centre && info & 2) {
+            if (crossCount === crossCells.length) {
+              const bigger = new Int32Array(crossCount * 2);
+              bigger.set(crossCells);
+              crossCells = bigger;
+            }
+            crossCells[crossCount++] = d + lx;
+          }
+        }
+      }
+    }
+  }
+  // One clear layer above the data, then a ceiling that light floods cannot pass.
+  const air = (yTop + 1) * SY;
+  P.fill(0, air, air + SY);
+  T.fill(0, air + SY, air + SY * 2);
+  for (let z = 1; z < PW - 1; z++) T.fill(TRANS_CLEAR, air + z * SZ + 1, air + z * SZ + PW - 1);
+}
+
+/**
+ * Sky exposure: full light falls straight down each column until something blocks or dims it,
+ * then spreads sideways with a falloff of one level per block. Caves and interiors end up dark,
+ * with a soft gradient around every opening.
+ */
+function computeSky(yTop: number): void {
+  const airLayer = yTop + 1;
+  for (let z = 1; z < PW - 1; z++) {
+    for (let x = 1; x < PW - 1; x++) {
+      const col = x + z * SZ;
+      let i = airLayer * SY + col;
+      SKY[i] = 15;
+      let level = 15;
+      let layer = yTop;
+      let full = airLayer;
+      let dimmed = false;
+      for (i -= SY; layer >= 1; i -= SY, layer--) {
+        const t = T[i] as number;
+        if (t === 0) break;
+        if (t !== TRANS_CLEAR) {
+          if (!dimmed) {
+            dimmed = true;
+            full = layer + 1;
+          }
+          if (t === TRANS_LIQUID) {
+            if (level > WATER_FLOOR) level--;
+          } else {
+            level = level > 2 ? level - 2 : 0;
+          }
+        }
+        SKY[i] = level;
+      }
+      colBottom[col] = layer + 1;
+      colFull[col] = dimmed ? full : layer + 1;
+    }
+  }
+  // Only lit cells beside a column that is not fully lit at that height can spread anything.
+  for (let z = 1; z < PW - 1; z++) {
+    for (let x = 1; x < PW - 1; x++) {
+      const col = x + z * SZ;
+      let hi = colFull[col - 1] as number;
+      if ((colFull[col + 1] as number) > hi) hi = colFull[col + 1] as number;
+      if ((colFull[col - SZ] as number) > hi) hi = colFull[col - SZ] as number;
+      if ((colFull[col + SZ] as number) > hi) hi = colFull[col + SZ] as number;
+      for (let layer = colBottom[col] as number; layer < hi; layer++) {
+        const i = col + layer * SY;
+        const v = SKY[i] as number;
+        if (v > 1) pushBucket(v, i);
+      }
+    }
+  }
+  flood(SKY);
+}
+
+class Builder {
+  pos = new Float32Array(3 * 4096);
+  nrm = new Int8Array(3 * 4096);
+  col = new Uint8Array(4 * 4096);
+  lit = new Uint8Array(4 * 4096);
+  idx = new Uint32Array(6 * 2048);
+  nv = 0;
+  ni = 0;
+  minY = Infinity;
+  maxY = -Infinity;
+
+  reset(): void {
+    this.nv = 0;
+    this.ni = 0;
+    this.minY = Infinity;
+    this.maxY = -Infinity;
+  }
+
+  /** Make room for `verts` more vertices and `indices` more indices. */
+  reserve(verts: number, indices: number): void {
+    if ((this.nv + verts) * 3 > this.pos.length) {
+      const cap = Math.max(this.nv + verts, (this.pos.length / 3) * 2);
+      const pos = new Float32Array(cap * 3);
+      pos.set(this.pos.subarray(0, this.nv * 3));
+      this.pos = pos;
+      const nrm = new Int8Array(cap * 3);
+      nrm.set(this.nrm.subarray(0, this.nv * 3));
+      this.nrm = nrm;
+      const col = new Uint8Array(cap * 4);
+      col.set(this.col.subarray(0, this.nv * 4));
+      this.col = col;
+      const lit = new Uint8Array(cap * 4);
+      lit.set(this.lit.subarray(0, this.nv * 4));
+      this.lit = lit;
+    }
+    if (this.ni + indices > this.idx.length) {
+      const idx = new Uint32Array(Math.max(this.ni + indices, this.idx.length * 2));
+      idx.set(this.idx.subarray(0, this.ni));
+      this.idx = idx;
+    }
+  }
+
+  vertex(
+    x: number, y: number, z: number, nx: number, ny: number, nz: number,
+    r: number, g: number, b: number, variance: number, sky: number, blk: number, packed: number, glow: number,
+  ): void {
+    const v = this.nv++;
+    const p = v * 3;
+    const q = v * 4;
+    this.pos[p] = x;
+    this.pos[p + 1] = y;
+    this.pos[p + 2] = z;
+    this.nrm[p] = nx;
+    this.nrm[p + 1] = ny;
+    this.nrm[p + 2] = nz;
+    this.col[q] = r;
+    this.col[q + 1] = g;
+    this.col[q + 2] = b;
+    this.col[q + 3] = variance;
+    this.lit[q] = sky;
+    this.lit[q + 1] = blk;
+    this.lit[q + 2] = packed;
+    this.lit[q + 3] = glow;
+    if (y < this.minY) this.minY = y;
+    if (y > this.maxY) this.maxY = y;
+  }
+
+  finish(): MeshPart | null {
+    if (this.nv === 0) return null;
+    const nv = this.nv;
+    const ni = this.ni;
+    const indices = nv <= 65535 ? new Uint16Array(ni) : new Uint32Array(ni);
+    indices.set(this.idx.subarray(0, ni));
+    return {
+      vertexCount: nv, indexCount: ni, positions: this.pos.slice(0, nv * 3), normals: this.nrm.slice(0, nv * 3),
+      colors: this.col.slice(0, nv * 4), light: this.lit.slice(0, nv * 4), indices, minY: this.minY, maxY: this.maxY,
+    };
+  }
+}
+
+const opaqueOut = new Builder();
+const blendedOut = new Builder();
+let quadCount = 0;
+
+// Greedy meshing masks for one slice: block and occlusion key, sky light key, block light key.
+const maskA = new Int32Array(CS * WORLD_HEIGHT);
+const maskS = new Int32Array(CS * WORLD_HEIGHT);
+const maskB = new Int32Array(CS * WORLD_HEIGHT);
+const KEY_SURFACE = 1 << 16;
+/** The four corner values do not change along the mask's first / second axis, so merging that way is lossless. */
+const KEY_UNIFORM_A = 1 << 17;
+const KEY_UNIFORM_B = 1 << 18;
+const KEY_VALID = 1 << 19;
+
+const DIR_PX = 0;
+const DIR_PY = 2;
+const DIR_NY = 3;
+const DIR_NZ = 5;
+/** Signed-byte normals per face direction: +X, -X, +Y, -Y, +Z, -Z. */
+const NORMALS = new Int8Array([127, 0, 0, -127, 0, 0, 0, 127, 0, 0, -127, 0, 0, 0, 127, 0, 0, -127]);
+
+const qx = new Float32Array(4);
+const qy = new Float32Array(4);
+const qz = new Float32Array(4);
+
+/** Average light of the open cells around a vertex, scaled to 0..LIGHT_SCALE. */
+function vertexLight(front: number, sideA: number, sideB: number, corner: number, oa: number, ob: number, oc: number): number {
+  let sum = front;
+  let n = 1;
+  if (oa === 0) {
+    sum += sideA;
+    n++;
+  }
+  if (ob === 0) {
+    sum += sideB;
+    n++;
+  }
+  if (oc === 0 && (oa & ob) === 0) {
+    sum += corner;
+    n++;
+  }
+  return n === 4 ? sum : n === 2 ? sum * 2 : n === 1 ? sum * 4 : Math.round((sum * 4) / 3);
+}
+
+/** Write the quad whose corners are in qx/qy/qz (mask order: a-b-, a+b-, a+b+, a-b+). */
+function emitQuad(id: number, dir: number, ka: number, ks: number, kb: number): void {
+  const out = T_BLEND[id] ? blendedOut : opaqueOut;
+  out.reserve(4, 6);
+  const colors = dir === DIR_PY ? C_TOP : dir === DIR_NY ? C_BOTTOM : C_SIDE;
+  const r = colors[id * 3] as number;
+  const g = colors[id * 3 + 1] as number;
+  const b = colors[id * 3 + 2] as number;
+  const variance = T_VARIANCE[id] as number;
+  const glow = T_GLOW[id] as number;
+  const pack = T_PACK[id] as number;
+  const nx = NORMALS[dir * 3] as number;
+  const ny = NORMALS[dir * 3 + 1] as number;
+  const nz = NORMALS[dir * 3 + 2] as number;
+  const base = out.nv;
+  const pos = out.pos;
+  const nrm = out.nrm;
+  const col = out.col;
+  const lit = out.lit;
+  let m02 = 0;
+  let m13 = 0;
+  let minY = out.minY;
+  let maxY = out.maxY;
+  for (let c = 0; c < 4; c++) {
+    const ao = (ka >> (8 + c * 2)) & 3;
+    const sky = (ks >> (c * 6)) & 63;
+    const blk = (kb >> (c * 6)) & 63;
+    const p = (base + c) * 3;
+    const q = (base + c) * 4;
+    const y = qy[c] as number;
+    pos[p] = qx[c] as number;
+    pos[p + 1] = y;
+    pos[p + 2] = qz[c] as number;
+    nrm[p] = nx;
+    nrm[p + 1] = ny;
+    nrm[p + 2] = nz;
+    col[q] = r;
+    col[q + 1] = g;
+    col[q + 2] = b;
+    col[q + 3] = variance;
+    lit[q] = sky;
+    lit[q + 1] = blk;
+    lit[q + 2] = pack | ao;
+    lit[q + 3] = glow;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+    const brightness = ao * 20 + sky + blk;
+    if (c & 1) m13 += brightness;
+    else m02 += brightness;
+  }
+  out.nv = base + 4;
+  out.minY = minY;
+  out.maxY = maxY;
+  // Split along the brighter diagonal so a single dark corner shades the same way whichever corner it is.
+  const reversed = dir === DIR_PX || dir === DIR_PY || dir === DIR_NZ;
+  const idx = out.idx;
+  let i = out.ni;
+  if (m02 >= m13) {
+    idx[i++] = base;
+    idx[i++] = base + (reversed ? 2 : 1);
+    idx[i++] = base + (reversed ? 1 : 2);
+    idx[i++] = base;
+    idx[i++] = base + (reversed ? 3 : 2);
+    idx[i++] = base + (reversed ? 2 : 3);
+  } else {
+    idx[i++] = base + 1;
+    idx[i++] = base + (reversed ? 3 : 2);
+    idx[i++] = base + (reversed ? 2 : 3);
+    idx[i++] = base + 1;
+    idx[i++] = base + (reversed ? 0 : 3);
+    idx[i++] = base + (reversed ? 3 : 0);
+  }
+  out.ni = i;
+  quadCount++;
+}
+
+/**
+ * Mesh all cube and liquid faces that point in one direction: build a mask of visible faces per
+ * slice, then merge equal neighbours into rectangles. `y0..y1` is the layer range that can hold faces.
+ */
+function sweep(dir: number, y0: number, y1: number): void {
+  const axis = dir >> 1;
+  const positive = (dir & 1) === 0;
+  const nY = y1 - y0;
+  // Strides of the slice axis and the two mask axes: X faces use (z, y), Y faces (x, z), Z faces (x, y).
+  const SS = axis === 0 ? 1 : axis === 1 ? SY : SZ;
+  const SA = axis === 0 ? SZ : 1;
+  const SB = axis === 1 ? SZ : SY;
+  const nS = axis === 1 ? nY : CS;
+  const nB = axis === 1 ? CS : nY;
+  const N = positive ? SS : -SS;
+  const base = OFF + OFF * SZ + (y0 + 1) * SY;
+
+  for (let s = 0; s < nS; s++) {
+    let faces = 0;
+    for (let b = 0; b < nB; b++) {
+      const row = base + s * SS + b * SB;
+      const mrow = b * CS;
+      for (let a = 0; a < CS; a++) {
+        const k = mrow + a;
+        const c = row + a * SA;
+        const id = P[c] as number;
+        if (id === 0) {
+          maskA[k] = 0;
+          continue;
+        }
+        const shape = T_SHAPE[id] as number;
+        const nb = P[c + N] as number;
+        let surface = 0;
+        if (shape === SHAPE_CUBE) {
+          if (T_OPAQUE[nb] || (nb === id && !T_OPAQUE[id])) {
+            maskA[k] = 0;
+            continue;
+          }
+        } else if (shape === SHAPE_LIQUID) {
+          let visible: boolean;
+          if (axis === 1) {
+            if (T_LIQUID[nb]) {
+              visible = false;
+            } else if (!positive) {
+              visible = (T_SHAPE[nb] as number) !== SHAPE_CUBE;
+            } else if (!T_OPAQUE[nb]) {
+              visible = true;
+            } else {
+              // Under a ceiling the surface only shows next to open water, through the gap its lowered surface leaves.
+              visible = isOpenLiquid(c + 1) || isOpenLiquid(c - 1) || isOpenLiquid(c + SZ) || isOpenLiquid(c - SZ);
+            }
+          } else {
+            const ns = T_SHAPE[nb] as number;
+            visible = ns === SHAPE_NONE || ns === SHAPE_CROSS;
+            if (visible && !T_LIQUID[P[c + SY] as number]) surface = KEY_SURFACE;
+          }
+          if (!visible) {
+            maskA[k] = 0;
+            continue;
+          }
+        } else {
+          maskA[k] = 0;
+          continue;
+        }
+
+        // Occlusion and light come from the 3x3 cells in the layer in front of the face.
+        const f = c + N;
+        const oa0 = T_OPAQUE[P[f - SA] as number] as number;
+        const oa1 = T_OPAQUE[P[f + SA] as number] as number;
+        const ob0 = T_OPAQUE[P[f - SB] as number] as number;
+        const ob1 = T_OPAQUE[P[f + SB] as number] as number;
+        const o00 = T_OPAQUE[P[f - SA - SB] as number] as number;
+        const o10 = T_OPAQUE[P[f + SA - SB] as number] as number;
+        const o11 = T_OPAQUE[P[f + SA + SB] as number] as number;
+        const o01 = T_OPAQUE[P[f - SA + SB] as number] as number;
+        const ao0 = oa0 & ob0 ? 0 : 3 - oa0 - ob0 - o00;
+        const ao1 = oa1 & ob0 ? 0 : 3 - oa1 - ob0 - o10;
+        const ao2 = oa1 & ob1 ? 0 : 3 - oa1 - ob1 - o11;
+        const ao3 = oa0 & ob1 ? 0 : 3 - oa0 - ob1 - o01;
+
+        let lf = SKY[f] as number;
+        const s0 = vertexLight(lf, SKY[f - SA] as number, SKY[f - SB] as number, SKY[f - SA - SB] as number, oa0, ob0, o00);
+        const s1 = vertexLight(lf, SKY[f + SA] as number, SKY[f - SB] as number, SKY[f + SA - SB] as number, oa1, ob0, o10);
+        const s2 = vertexLight(lf, SKY[f + SA] as number, SKY[f + SB] as number, SKY[f + SA + SB] as number, oa1, ob1, o11);
+        const s3 = vertexLight(lf, SKY[f - SA] as number, SKY[f + SB] as number, SKY[f - SA + SB] as number, oa0, ob1, o01);
+        lf = BLK[f] as number;
+        const b0 = vertexLight(lf, BLK[f - SA] as number, BLK[f - SB] as number, BLK[f - SA - SB] as number, oa0, ob0, o00);
+        const b1 = vertexLight(lf, BLK[f + SA] as number, BLK[f - SB] as number, BLK[f + SA - SB] as number, oa1, ob0, o10);
+        const b2 = vertexLight(lf, BLK[f + SA] as number, BLK[f + SB] as number, BLK[f + SA + SB] as number, oa1, ob1, o11);
+        const b3 = vertexLight(lf, BLK[f - SA] as number, BLK[f + SB] as number, BLK[f - SA + SB] as number, oa0, ob1, o01);
+
+        let key = id | (ao0 << 8) | (ao1 << 10) | (ao2 << 12) | (ao3 << 14) | surface | KEY_VALID;
+        if (ao0 === ao1 && ao3 === ao2 && s0 === s1 && s3 === s2 && b0 === b1 && b3 === b2) key |= KEY_UNIFORM_A;
+        if (ao0 === ao3 && ao1 === ao2 && s0 === s3 && s1 === s2 && b0 === b3 && b1 === b2) key |= KEY_UNIFORM_B;
+        maskA[k] = key;
+        maskS[k] = s0 | (s1 << 6) | (s2 << 12) | (s3 << 18);
+        maskB[k] = b0 | (b1 << 6) | (b2 << 12) | (b3 << 18);
+        faces++;
+      }
+    }
+    if (faces === 0) continue;
+
+    const plane = s + (positive ? 1 : 0);
+    for (let b = 0; b < nB && faces > 0; b++) {
+      for (let a = 0; a < CS; a++) {
+        const k = b * CS + a;
+        const ka = maskA[k] as number;
+        if (ka === 0) continue;
+        const ks = maskS[k] as number;
+        const kb = maskB[k] as number;
+        let w = 1;
+        if (ka & KEY_UNIFORM_A) {
+          while (a + w < CS && maskA[k + w] === ka && maskS[k + w] === ks && maskB[k + w] === kb) w++;
+        }
+        let h = 1;
+        if (ka & KEY_UNIFORM_B) {
+          grow: while (b + h < nB) {
+            const r = k + h * CS;
+            for (let i = 0; i < w; i++) {
+              if (maskA[r + i] !== ka || maskS[r + i] !== ks || maskB[r + i] !== kb) break grow;
+            }
+            h++;
+          }
+        }
+        for (let j = 0; j < h; j++) {
+          const r = k + j * CS;
+          for (let i = 0; i < w; i++) maskA[r + i] = 0;
+        }
+        faces -= w * h;
+
+        const id = ka & 255;
+        if (axis === 1) {
+          const y = y0 + plane - (positive && T_LIQUID[id] ? LIQUID_DROP : 0);
+          qx[0] = a; qy[0] = y; qz[0] = b;
+          qx[1] = a + w; qy[1] = y; qz[1] = b;
+          qx[2] = a + w; qy[2] = y; qz[2] = b + h;
+          qx[3] = a; qy[3] = y; qz[3] = b + h;
+        } else {
+          const yb0 = y0 + b;
+          const yb1 = y0 + b + h - (ka & KEY_SURFACE ? LIQUID_DROP : 0);
+          if (axis === 0) {
+            qx[0] = plane; qy[0] = yb0; qz[0] = a;
+            qx[1] = plane; qy[1] = yb0; qz[1] = a + w;
+            qx[2] = plane; qy[2] = yb1; qz[2] = a + w;
+            qx[3] = plane; qy[3] = yb1; qz[3] = a;
+          } else {
+            qx[0] = a; qy[0] = yb0; qz[0] = plane;
+            qx[1] = a + w; qy[1] = yb0; qz[1] = plane;
+            qx[2] = a + w; qy[2] = yb1; qz[2] = plane;
+            qx[3] = a; qy[3] = yb1; qz[3] = plane;
+          }
+        }
+        emitQuad(id, dir, ka, ks, kb);
+        a += w - 1;
+      }
+    }
+  }
+}
+
+/** A liquid cell whose surface is exposed (nothing opaque and no liquid above it). */
+function isOpenLiquid(cell: number): boolean {
+  if (!T_LIQUID[P[cell] as number]) return false;
+  const above = P[cell + SY] as number;
+  return !T_LIQUID[above] && !T_OPAQUE[above];
+}
+
+const CROSS_SEED = 0x51ab37;
+/** Corner inset of the crossed quads, and how far a plant may sit off-centre. */
+const CROSS_INSET = 0.15;
+const CROSS_JITTER = 0.14;
+
+/** Cross-shaped blocks: two crossed quads, each emitted for both sides, with per-position variation for plants. */
+function emitCrosses(cx: number, cz: number): void {
+  const out = opaqueOut;
+  for (let n = 0; n < crossCount; n++) {
+    const cell = crossCells[n] as number;
+    const id = P[cell] as number;
+    const x = (cell & (PW - 1)) - OFF;
+    const z = ((cell >> 6) & (PW - 1)) - OFF;
+    const y = Math.floor(cell / SY) - 1;
+    const h = hash3(CROSS_SEED, cx * CS + x, y, cz * CS + z);
+    const vary = T_VARY[id] as number;
+    const ox = x + (vary ? ((h & 255) / 255 - 0.5) * 2 * CROSS_JITTER : 0);
+    const oz = z + (vary ? (((h >> 8) & 255) / 255 - 0.5) * 2 * CROSS_JITTER : 0);
+    const top = y + (vary ? 0.62 + 0.38 * (((h >> 16) & 255) / 255) : 1);
+    const shade = 1 + ((h >>> 24) / 255 - 0.5) * 2 * ((T_VARIANCE[id] as number) / 255);
+    const rootShade = vary ? shade * 0.7 : shade;
+    const r = C_SIDE[id * 3] as number;
+    const g = C_SIDE[id * 3 + 1] as number;
+    const b = C_SIDE[id * 3 + 2] as number;
+    const sky = (SKY[cell] as number) * 4;
+    const blk = (BLK[cell] as number) * 4;
+    const pack = (T_PACK[id] as number) | 3;
+    const glow = T_GLOW[id] as number;
+    const lo = CROSS_INSET;
+    const hi = 1 - CROSS_INSET;
+    out.reserve(16, 24);
+    for (let q = 0; q < 4; q++) {
+      // Quads 0 and 1 lie on one diagonal (front and back), quads 2 and 3 on the other.
+      const flip = (q & 1) === 1;
+      const ax = ox + (flip ? hi : lo);
+      const bx = ox + (flip ? lo : hi);
+      const az = oz + (q < 2 ? (flip ? hi : lo) : flip ? lo : hi);
+      const bz = oz + (q < 2 ? (flip ? lo : hi) : flip ? hi : lo);
+      const base = out.nv;
+      for (let c = 0; c < 4; c++) {
+        const upper = c >= 2;
+        const first = c === 0 || c === 3;
+        const k = upper ? shade : rootShade;
+        out.vertex(
+          first ? ax : bx, upper ? top : y, first ? az : bz, 0, 127, 0,
+          Math.min(255, r * k), Math.min(255, g * k), Math.min(255, b * k), 0, sky, blk, pack, glow,
+        );
+      }
+      const idx = out.idx;
+      let i = out.ni;
+      idx[i++] = base;
+      idx[i++] = base + 1;
+      idx[i++] = base + 2;
+      idx[i++] = base;
+      idx[i++] = base + 2;
+      idx[i++] = base + 3;
+      out.ni = i;
+      quadCount++;
+    }
+  }
+}
+
+/**
+ * Build the mesh of chunk (cx, cz).
+ *
+ * `chunks` holds the block arrays of the 3x3 neighbourhood in row order, index (dx + 1) + (dz + 1) * 3,
+ * so the chunk itself is at index 4. A missing neighbour counts as air. Arrays may be cut off above
+ * their highest non-air layer (any whole number of layers); everything above is air.
+ */
+export function meshChunk(cx: number, cz: number, chunks: ArrayLike<Uint8Array | null | undefined>): ChunkMesh {
+  const centre = chunks[4];
+  if (!centre) throw new Error('meshChunk needs the centre chunk');
+  let yTop = 0;
+  for (let n = 0; n < 9; n++) {
+    const c = chunks[n];
+    const top = c ? Math.min(WORLD_HEIGHT, topLayer(c)) : 0;
+    tops[n] = top;
+    if (top > yTop) yTop = top;
+  }
+  const cTop = tops[4] as number;
+  if (cTop === 0) return { opaque: null, blended: null, quads: 0 };
+
+  SKY.fill(0, SY, (yTop + 2) * SY);
+  BLK.fill(0, SY, (yTop + 2) * SY);
+  loadVolume(chunks, yTop);
+  flood(BLK);
+  computeSky(yTop);
+
+  // Layers below the lowest one with a non-opaque block (in the chunk and its border ring) are buried.
+  let yLo = 0;
+  search: for (; yLo < cTop; yLo++) {
+    const layer = (yLo + 1) * SY;
+    for (let z = OFF - 1; z <= OFF + CS; z++) {
+      const row = layer + z * SZ;
+      for (let x = OFF - 1; x <= OFF + CS; x++) if (T[row + x] !== 0) break search;
+    }
+  }
+  const y0 = yLo > 0 ? yLo - 1 : 0;
+
+  opaqueOut.reset();
+  blendedOut.reset();
+  quadCount = 0;
+  if (y0 < cTop) for (let dir = 0; dir < 6; dir++) sweep(dir, y0, cTop);
+  emitCrosses(cx, cz);
+  return { opaque: opaqueOut.finish(), blended: blendedOut.finish(), quads: quadCount };
+}
