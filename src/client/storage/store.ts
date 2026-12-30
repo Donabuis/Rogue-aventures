@@ -13,7 +13,7 @@ import {
 import type { BackendKind, FallenHero, SaveMeta } from './types';
 
 export const MAX_SLOTS = 20;
-export const MAX_FALLEN = 40;
+const MAX_FALLEN = 40;
 export const EMERGENCY_PREFIX = 'rogue-aventures:emergency:';
 export const SLOTS_FULL_MESSAGE = `All ${MAX_SLOTS} journey slots are in use. Delete a journey, or export it to a file and then delete it, to make room.`;
 

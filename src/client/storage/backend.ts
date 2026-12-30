@@ -40,7 +40,7 @@ const DB_VERSION = 1;
 const STORES: readonly StoreName[] = ['saves', 'meta'];
 const OPEN_TIMEOUT_MS = 4000;
 const PROBE_KEY = '@probe';
-export const LOCAL_PREFIX = 'rogue-aventures:db:';
+const LOCAL_PREFIX = 'rogue-aventures:db:';
 
 function request<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -203,7 +203,7 @@ export interface BackendSources {
   localStorage(): KeyValueStorage | null | undefined;
 }
 
-export const browserSources: BackendSources = {
+const browserSources: BackendSources = {
   indexedDB: () => globalThis.indexedDB,
   localStorage: () => globalThis.localStorage,
 };

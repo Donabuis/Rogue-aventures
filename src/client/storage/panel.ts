@@ -5,7 +5,6 @@
  */
 import { classes } from '../../content';
 import type { PanelDef } from '../ui/types';
-import { MAX_SLOTS } from './store';
 import type { FallenHero, SaveMeta, StorageInfo } from './types';
 
 export const JOURNEYS_PANEL = 'journeys';
@@ -85,7 +84,7 @@ export function createJourneysPanel(source: JourneysSource): JourneysPanel {
       const importButton = button('Import a journey file', () => void source.importFromPicker(), 'primary');
       importButton.disabled = full;
       const slots = el('p', 'ra-note ra-center', full
-        ? `All ${MAX_SLOTS} journey slots are in use. Delete a journey on the title screen to import another.`
+        ? `All ${info.maxSlots} journey slots are in use. Delete a journey on the title screen to import another.`
         : `${saves.length} of ${info.maxSlots} journey slots in use.`);
 
       container.append(

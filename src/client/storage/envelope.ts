@@ -116,7 +116,7 @@ export function fromBase64(text: string): Uint8Array {
   return bytes;
 }
 
-export const canCompress = (): boolean =>
+const canCompress = (): boolean =>
   typeof CompressionStream === 'function' && typeof DecompressionStream === 'function' && typeof Response === 'function';
 
 async function through(input: BlobPart, transform: GenericTransformStream): Promise<Uint8Array> {

@@ -271,6 +271,19 @@ describe('when the game is saved', () => {
     expect(await savedLevel(t.backend, slot)).toBe(2);
   });
 
+  it('closing the page while dead stores the character as it wakes up', async () => {
+    const t = await begin();
+    const { game } = t;
+    game.combat.kill(game.player!, null);
+    t.hidePage(false);
+    expect(t.emergency.items.size).toBe(0);
+    t.hidePage(true);
+    const copy = await decodeSave(parseEnvelope(t.emergency.getItem(EMERGENCY_PREFIX + t.host.slot!)!));
+    expect(copy.entities.find((e) => e.player)!.vitals!.hp).toBeGreaterThan(0);
+    await t.storage.flush();
+    expect(t.backend.writes).toHaveLength(1);
+  });
+
   it('leaving while dead stores the character as it wakes up', async () => {
     const t = await begin();
     const { game } = t;
