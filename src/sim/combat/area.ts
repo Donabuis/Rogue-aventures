@@ -139,7 +139,8 @@ export function installAreas(ctx: Ctx): { zones: Zone[] } {
       } else {
         zone.ttl -= dt;
         zone.timer -= dt;
-        if (zone.timer <= 0 && zone.ttl > 0) {
+        // No burst in the closing moments: a 6 s zone on a 0.75 s interval bursts 8 times, not 9.
+        if (zone.timer <= 0 && zone.ttl > zone.interval * 0.5) {
           zone.timer += zone.interval;
           burst(zone);
         }

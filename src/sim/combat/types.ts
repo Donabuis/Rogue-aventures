@@ -156,8 +156,11 @@ export type AbilityEffect =
    * `lift` (0..1) turns that share of the knockback upwards.
    */
   | { type: 'aoe'; at: 'self' | 'aim' | 'target'; range?: number; radius: number; damage?: Scaling; dtype?: DamageType; delay?: number; knockback?: number; statuses?: StatusApply[]; heal?: Scaling; affects?: 'enemies' | 'allies' | 'all'; visual?: string; length?: number; across?: boolean; duration?: number; interval?: number; maxTargets?: number; sequence?: number; strikes?: number; follow?: boolean; lift?: number; poise?: number }
-  /** Move the user quickly along the aim direction (backwards for a negative distance), damaging what it passes through. */
-  | { type: 'dash'; distance: number; duration: number; iframes?: number; damage?: Scaling; width?: number; dtype?: DamageType; knockback?: number; poise?: number; statuses?: StatusApply[] }
+  /**
+   * Move the user quickly along the aim direction (backwards for a negative distance), damaging what it passes through.
+   * With `stop` the dash ends on reaching the first enemy in its way instead of passing through (lunges, charges).
+   */
+  | { type: 'dash'; distance: number; duration: number; iframes?: number; damage?: Scaling; width?: number; dtype?: DamageType; knockback?: number; poise?: number; statuses?: StatusApply[]; stop?: boolean }
   /** Instantly relocate along the aim direction, stopping at walls. */
   | { type: 'blink'; distance: number }
   | { type: 'status'; target: 'self' | 'allies' | 'target'; status: string; duration?: number; stacks?: number; radius?: number }

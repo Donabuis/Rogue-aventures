@@ -41,7 +41,7 @@ export const ABILITIES: AbilityDef[] = [
     description: 'Lunge a few steps and slam into the first enemies in reach, stunning them for 1.2 seconds.',
     cooldown: 8, staminaCost: 20, windup: 0.12, recovery: 0.3, range: 5, anim: 'thrust', sfx: 'swing_heavy', vfx: 'trail',
     effects: [
-      { type: 'dash', distance: 3.5, duration: 0.16 },
+      { type: 'dash', distance: 3.5, duration: 0.16, stop: true },
       { type: 'melee', delay: 0.15, range: 2.4, arc: deg(120), damage: { base: 4, power: 1.6 }, knockback: 3, poise: 80, statuses: [{ key: 'stun', duration: 1.2 }] },
     ],
   },

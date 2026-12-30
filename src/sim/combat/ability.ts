@@ -1,4 +1,4 @@
-import { GRAVITY } from '../../core/constants';
+import { GRAVITY, TICK_DT } from '../../core/constants';
 import type { Entity } from '../../core/entity';
 import { type Vec3, approachAngle, clamp, clamp01, forwardFromYaw, lerp, wrapAngle, yawFromDir } from '../../core/math';
 import { abilities } from '../../content';
@@ -32,6 +32,8 @@ const BLINK_STEP = 0.5;
 /** Blocks a blink climbs per step over rising ground. */
 const BLINK_RISE = 1.05;
 const LEAP_MIN = 0.5;
+/** Gap left between a stopping dash and the enemy that stopped it. */
+const CONTACT_GAP = 0.3;
 /** Seconds into a leap before touching the ground counts as landing. */
 const LEAP_LIFTOFF = 0.12;
 
@@ -448,6 +450,28 @@ export function installAbilities(ctx: Ctx): Pick<CombatApi, 'useAbility' | 'useA
     }
   }
 
+  /** True when an enemy stands right in the way of the dashing user. */
+  function obstructed(user: Entity, a: ActiveAction, e: Effect<'dash'>): boolean {
+    flatAim(user, a);
+    const back = e.distance < 0 ? -1 : 1;
+    const team = teamOf(user);
+    // Far enough ahead that one tick of travel cannot carry the user past the contact point.
+    const ahead = CONTACT_GAP + (Math.abs(e.distance) / Math.max(TICK_DT, e.duration)) * TICK_DT;
+    candidates.length = 0;
+    game.entities.queryRadius(user.pos, ahead + 6, undefined, candidates);
+    for (let i = 0; i < candidates.length; i++) {
+      const t = candidates[i] as Entity;
+      if (!canHitTarget(user, team, t, a.targetId)) continue;
+      if (t.pos.y > user.pos.y + heightOf(user) || t.pos.y + heightOf(t) < user.pos.y) continue;
+      const dx = t.pos.x - user.pos.x;
+      const dz = t.pos.z - user.pos.z;
+      const along = (dx * dirX + dz * dirZ) * back;
+      const reach = radiusOf(user) + radiusOf(t);
+      if (along > 0 && along <= reach + ahead && Math.abs(dx * dirZ - dz * dirX) <= reach) return true;
+    }
+    return false;
+  }
+
   function blink(user: Entity, a: ActiveAction, e: Effect<'blink'>): void {
     flatAim(user, a);
     const r = radiusOf(user);
@@ -635,7 +659,7 @@ export function installAbilities(ctx: Ctx): Pick<CombatApi, 'useAbility' | 'useA
       if (e !== undefined) {
         if (s.kind === 'dash' && e.type === 'dash') {
           sweep(user, a, def, e);
-          done = a.t >= s.at || (user.body !== undefined && user.body.dashTime <= 0);
+          done = a.t >= s.at || (user.body !== undefined && user.body.dashTime <= 0) || (e.stop === true && obstructed(user, a, e));
           if (done) halt(user);
         } else if (s.kind === 'land' && e.type === 'leap') {
           done = a.t >= s.at || !user.body || (a.t > LEAP_LIFTOFF && user.body.onGround);
