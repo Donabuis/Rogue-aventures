@@ -140,18 +140,18 @@ export function skyColors(dayTime: number, skyTint: number, fogColor: number, ou
   out.moonlight = elevation < MOON_TAKEOVER;
   if (out.moonlight) {
     setHex(out.light, 0x9db6ff);
-    out.lightIntensity = 0.3 * smooth(0, 0.3, MOON_TAKEOVER - elevation);
+    out.lightIntensity = 0.42 * smooth(0, 0.3, MOON_TAKEOVER - elevation);
   } else {
     mixHex(out.light, 0xff9a52, 0xfff3de, smooth(0, 0.45, elevation));
     out.lightIntensity = 1.65 * smooth(MOON_TAKEOVER, 0.4, elevation);
   }
 
-  mixHex(out.ambientSky, 0x4d63a6, 0xc3dcff, day);
+  mixHex(out.ambientSky, 0x5f78c4, 0xc3dcff, day);
   out.ambientSky.r += (out.horizon.r - out.ambientSky.r) * 0.25;
   out.ambientSky.g += (out.horizon.g - out.ambientSky.g) * 0.25;
   out.ambientSky.b += (out.horizon.b - out.ambientSky.b) * 0.25;
   mixHex(out.ambientGround, 0x1a1e2c, 0x8a7a5a, day);
-  out.ambientIntensity = 0.5 + 0.6 * day;
+  out.ambientIntensity = 0.62 + 0.48 * day;
 
   mixHex(out.cloudTop, 0x2a3350, 0xffffff, day);
   mixHex(out.cloudBottom, 0x141a2c, 0xc2cede, day);
@@ -193,6 +193,8 @@ export function applyWeatherToSky(sky: SkyColors, dim: number, tint: Rgb, tintAm
   sky.glowAmount *= 1 - dim;
   dimColor(sky.cloudTop, dim, 1 - dim * 0.55);
   dimColor(sky.cloudBottom, dim, 1 - dim * 0.55);
+  tintColor(sky.cloudTop, tint, level, tintAmount * 0.45);
+  tintColor(sky.cloudBottom, tint, level * 0.8, tintAmount * 0.6);
   return sky;
 }
 

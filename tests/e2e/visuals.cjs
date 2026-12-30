@@ -106,8 +106,8 @@ const wants = (name) => !only || only.includes(name);
 
     // 4. Night with stars and moon.
     if (wants('night')) {
-      await t.eval(() => window.__dbg.setTime(0.93));
-      await view(spawn, -1.35, 0.42, 7);
+      await t.eval(() => window.__dbg.setTime(0.9));
+      await view(spawn, -1.45, 0.5, 7);
       await shot('night');
     }
 
@@ -157,17 +157,18 @@ const wants = (name) => !only || only.includes(name);
       await t.eval(() => window.__dbg.setTime(0.5));
       const pool = await t.eval(({ sea, spawn }) => {
         const gen = window.__client.game.world.generator;
-        for (let r = 8; r < 600; r += 4) {
+        let best = null;
+        for (let r = 8; r < 700 && !(best && best.depth >= 8); r += 4) {
           for (let a = 0; a < 24; a++) {
             const x = Math.round(spawn.x + Math.cos((a / 24) * Math.PI * 2) * r);
             const z = Math.round(spawn.z + Math.sin((a / 24) * Math.PI * 2) * r);
-            const ground = gen.surfaceHeight(x, z);
-            if (ground < sea - 7 && ground > sea - 20) return { x: x + 0.5, y: ground + 2, z: z + 0.5 };
+            const depth = sea - 1 - gen.surfaceHeight(x, z);
+            if (depth >= 5 && depth < 20 && (!best || depth > best.depth)) best = { x: x + 0.5, y: sea - depth, z: z + 0.5, depth };
           }
         }
-        return null;
+        return best;
       }, { sea: SEA_LEVEL, spawn });
-      check(!!pool, `found deep water${pool ? ` at ${pool.x}, ${pool.z}` : ''}`);
+      check(!!pool, `found deep water${pool ? ` at ${pool.x}, ${pool.z}, ${pool.depth} blocks deep` : ''}`);
       if (pool) {
         await view(pool, 0.8, 0.1, 3);
         const under = await t.eval(() => window.__client.render.ctx.env.underwater);
