@@ -282,7 +282,7 @@ describe('markers and doors', () => {
                 break;
               case 'chest':
                 expect(below, where).toBe(B.TREASURE_CHEST);
-                expect(['chest:common', 'chest:rare', 'chest:epic', 'key'], where).toContain(m.key);
+                expect(['key', 'chest:common', 'chest:rare', 'chest:epic'].indexOf(m.key ?? ''), where).toBe(m.n);
                 break;
               case 'lore':
                 expect(below, where).toBe(B.RUNE_STONE);
@@ -334,6 +334,53 @@ describe('markers and doors', () => {
       }
     }
     expect(doors).toBeGreaterThan(150);
+  });
+
+  it('lets someone walk from the plaza through the doors to every NPC, bed and station of a settlement', () => {
+    let reachedMarkers = 0;
+    for (const { gen, probe, zones } of sampleLands()) {
+      for (const zone of zones) {
+        const town = landPlaces(gen, zone).settlement;
+        if (!town) continue;
+        const reach = town.radius + 2;
+        const key = (x: number, y: number, z: number): number => (x - town.x + 64) + (z - town.z + 64) * 128 + (y - town.y + 32) * 16384;
+        const stand = (x: number, y: number, z: number): boolean =>
+          BLOCK_SOLID[probe.get(x, y - 1, z)] === 1 && BLOCK_SOLID[probe.get(x, y, z)] === 0 && BLOCK_SOLID[probe.get(x, y + 1, z)] === 0;
+        const walked = new Set<number>([key(town.x, town.y, town.z + 2)]);
+        const queue: Array<[number, number, number]> = [[town.x, town.y, town.z + 2]];
+        while (queue.length > 0) {
+          const [x, y, z] = queue.pop() as [number, number, number];
+          for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            for (const dy of [-1, 0, 1]) {
+              const nx = x + dx;
+              const ny = y + dy;
+              const nz = z + dz;
+              if (Math.hypot(nx - town.x, nz - town.z) > reach || walked.has(key(nx, ny, nz)) || !stand(nx, ny, nz)) continue;
+              // Stepping up or down needs head room over the lower of the two cells.
+              if (dy === 1 && BLOCK_SOLID[probe.get(x, y + 2, z)] === 1) continue;
+              if (dy === -1 && BLOCK_SOLID[probe.get(nx, y + 1, nz)] === 1) continue;
+              walked.add(key(nx, ny, nz));
+              queue.push([nx, ny, nz]);
+            }
+          }
+        }
+        for (const m of gen.poiDetail(town.id)?.markers ?? []) {
+          const x = Math.floor(m.x);
+          const z = Math.floor(m.z);
+          const where = `${town.id} (${zone.biome}) ${m.type}:${m.key ?? ''} at ${x},${m.y},${z}`;
+          if (m.type === 'npc') {
+            expect(walked.has(key(x, m.y, z)), `${where} can be walked to`).toBe(true);
+          } else {
+            // Markers on blocks: someone can stand next to the block.
+            let beside = false;
+            for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) for (let dy = -2; dy <= 0; dy++) beside ||= walked.has(key(x + dx, m.y + dy, z + dz));
+            expect(beside, `${where} can be reached`).toBe(true);
+          }
+          reachedMarkers++;
+        }
+      }
+    }
+    expect(reachedMarkers).toBeGreaterThan(600);
   });
 
   it('stands lairs on flat, open arenas with altar, beacon and braziers', () => {

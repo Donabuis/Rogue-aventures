@@ -279,17 +279,22 @@ export function buildSettlement(poi: PlannedPoi): Blueprint {
   beside.sort((p, q) => Math.hypot(p[0] - cx, p[1] - cz) - Math.hypot(q[0] - cx, q[1] - cz) || p[0] - q[0] || p[1] - q[1]);
   const giver = beside.find((p) => free(p[0], p[1]) && (p[0] !== cx || p[1] !== cz)) ?? [cx - 1, cz + 1];
   stand(giver[0], giver[1], 'questgiver', Math.atan2(giver[0] - cx, giver[1] - cz));
-  if (free(cx - 2, cz)) stand(cx - 2, cz, 'villager', Math.PI / 2);
+  // The plaza is kept empty within two blocks of the waystone (new characters appear there), so these spots are always free.
+  stand(cx - 2, cz, 'villager', -Math.PI / 2);
   for (let i = 2; i < 6; i++) {
     const [lx, lz] = spot(i, spec.plaza + 1);
     if (free(lx, lz)) lampPost(bp, st, lx, top(lx, lz), lz);
   }
-  // Guards stand where the first two roads leave the plaza.
+  // Guards stand where the first two roads leave the plaza, or failing that by the waystone.
+  let guards = 0;
   poi.roadAngles.slice(0, 2).forEach((a) => {
     const gx = Math.round(cx + Math.cos(a) * (spec.plaza + 2) - Math.sin(a) * 2.6);
     const gz = Math.round(cz + Math.sin(a) * (spec.plaza + 2) + Math.cos(a) * 2.6);
-    if (free(gx, gz)) stand(gx, gz, 'guard', Math.atan2(-Math.cos(a), -Math.sin(a)));
+    if (!free(gx, gz)) return;
+    stand(gx, gz, 'guard', Math.atan2(-Math.cos(a), -Math.sin(a)));
+    guards++;
   });
+  if (guards === 0) stand(cx + 2, cz + 1, 'guard', Math.PI);
   if (spec.ring > 0) {
     poi.roadAngles.forEach((a) => {
       const lx = Math.round(cx + Math.cos(a) * spec.ring - Math.sin(a) * 3);
