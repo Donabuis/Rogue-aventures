@@ -46,6 +46,63 @@ export interface BodyComponent {
   dashVelZ: number;
   /** Jumps used since last grounded (for double-jump unlocks). */
   jumpsUsed: number;
+  /** Working state of the movement system, created on the body's first update. Read-only for other modules. */
+  rt?: BodyRuntime;
+}
+
+/**
+ * Transient movement state kept on the body so it survives saves and stays JSON-serializable.
+ * Owned by the movement system: other modules may read it but must never write it.
+ */
+export interface BodyRuntime {
+  /** Seconds left in which a jump still counts as a ground jump after walking off a ledge. */
+  coyote: number;
+  /** Seconds left in which a jump press is remembered. */
+  jumpBuffer: number;
+  /** Rising from a jump whose height is cut when the button is released. */
+  jumpCut: boolean;
+  sprinting: boolean;
+  /** Sprint ran out of stamina and must be released before it can start again. */
+  sprintLatch: boolean;
+  /** Being lifted onto a ledge: an automatic step-up, or a mantle when `riseForced`. */
+  rising: boolean;
+  riseForced: boolean;
+  riseY: number;
+  riseSpeed: number;
+  riseDirX: number;
+  riseDirZ: number;
+  riseTime: number;
+  /** While mode is 'climb': true on a wall (stamina, wall-relative input), false on a ladder or vines. */
+  wallClimb: boolean;
+  /** Unit axis direction from the body towards the wall being climbed. */
+  wallX: number;
+  wallZ: number;
+  /** Seconds until a wall can be grabbed again. */
+  climbLock: number;
+  /** Current forward speed and turn rate of the glider. */
+  glideSpeed: number;
+  glideTurn: number;
+  /** The glider was opened by `intent.glide` and closes when that is released. */
+  glideByIntent: boolean;
+  /** The current dash is a dodge roll. */
+  rolling: boolean;
+  /** The one airborne dodge has been used since last grounded. */
+  airDodged: boolean;
+  /** Seconds until the next dodge roll is allowed. */
+  dodgeCooldown: number;
+  /** Seconds of slowed movement after a roll. */
+  recover: number;
+  /** Seconds of reduced ground friction after an impulse, so knockback carries. */
+  slide: number;
+  /** Separation displacement to apply on the next update. */
+  pushX: number;
+  pushZ: number;
+  /** Distance travelled since the last footstep, swim stroke or climb cue. */
+  stride: number;
+  /** Cue counter, for deterministic pitch variation. */
+  steps: number;
+  /** Seconds until block contact damage can tick again. */
+  contactTimer: number;
 }
 
 /** What an entity wants to do this tick. Written by the player controller or by AI, consumed by movement. */
@@ -75,6 +132,11 @@ export interface PhysicsApi {
   applyImpulse(e: Entity, ix: number, iy: number, iz: number): void;
   /** Start a dash/roll: the body moves along (dirX, dirZ) at `speed` for `duration` seconds, ignoring input. */
   dash(e: Entity, dirX: number, dirZ: number, speed: number, duration: number): void;
+  /**
+   * Dodge roll along (dirX, dirZ) (the facing direction when zero): spends stamina, grants i-frames and plays
+   * the roll. False when it cannot start (dead, staggered, swimming, on cooldown, out of stamina, already used in the air).
+   */
+  dodge(e: Entity, dirX: number, dirZ: number): boolean;
   /** True when a body of the given size fits at `pos` without touching solid blocks. */
   isBoxFree(pos: Vec3, radius: number, height: number): boolean;
   /**
