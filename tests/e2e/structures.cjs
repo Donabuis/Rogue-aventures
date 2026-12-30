@@ -31,16 +31,19 @@ const seed = process.argv[2] || '1337';
       const dungeonMarkers = gen.poiDetail(dungeon.id).markers;
       const boss = dungeonMarkers.find((m) => m.type === 'boss');
       const epic = dungeonMarkers.find((m) => m.type === 'chest' && m.key === 'chest:epic');
-      // The nearest settlement that is not built in the starting land's style.
+      // The nearest settlement in a clearly different style: first try past the timber-built temperate lands.
       let other = null;
       let otherZone = null;
-      for (let r = 1; r <= 4 && !other; r++) {
-        for (let cz = -r; cz <= r && !other; cz++) {
-          for (let cx = -r; cx <= r && !other; cx++) {
-            const z = gen.zoneById(`z:${cx}:${cz}`);
-            if (!z || z.biome === 'ocean' || z.biome === zone.biome || z.biome === 'forest') continue;
-            other = settlementOf(inZone(z)) || null;
-            otherZone = z;
+      for (const skip of [['meadow', 'forest', 'pinewood'], [zone.biome]]) {
+        for (let r = 1; r <= 4 && !other; r++) {
+          for (let cz = -r; cz <= r && !other; cz++) {
+            for (let cx = -r; cx <= r && !other; cx++) {
+              if (Math.max(Math.abs(cx), Math.abs(cz)) !== r) continue;
+              const z = gen.zoneById(`z:${cx}:${cz}`);
+              if (!z || z.biome === 'ocean' || skip.includes(z.biome)) continue;
+              other = settlementOf(inZone(z)) || null;
+              otherZone = z;
+            }
           }
         }
       }
