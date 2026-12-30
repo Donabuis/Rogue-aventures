@@ -324,7 +324,6 @@ export class SaveStore {
           const meta = deriveMeta(data, slot, env.savedAt, typeof env.meta.zone === 'string' ? env.meta.zone : undefined, env.meta.origin);
           this.metas.set(slot, meta);
           keep = !(await this.write(backend, slot, data, meta));
-          if (!keep) this.opts.notify(`Recovered the last moments of ${meta.name}'s journey.`, 'info');
         }
       } catch {
         // An unreadable emergency copy is worth nothing: it is dropped below.
