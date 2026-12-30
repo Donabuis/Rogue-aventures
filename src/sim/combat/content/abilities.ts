@@ -110,7 +110,7 @@ export const ABILITIES: AbilityDef[] = [
     effects: [{ type: 'projectile', visual: 'proj:arrow', speed: 54, damage: { base: 3, power: 1.35 }, gravity: 4, radius: 0.18, lifetime: 1.6, knockback: 3, pierce: 2, poise: 25 }],
   },
   {
-    key: 'wayfarer_aimed', name: 'Aimed Shot', icon: 'bow', kind: 'special', classKey: 'wayfarer',
+    key: 'wayfarer_aimed', name: 'Long Draw', icon: 'bow', kind: 'special', classKey: 'wayfarer',
     description: 'Hold to draw for up to 1.2 seconds, release to fire. A full draw flies faster, hits far harder and pierces several enemies.',
     cooldown: 0, staminaCost: 8, windup: 0.15, recovery: 0.25, range: 48, anim: 'shoot', mobile: true, sfx: 'bow_release',
     charge: { time: 1.2, minMul: 0.6, maxMul: 2.6, speedMin: 0.75, speedMax: 1.5 },
@@ -141,7 +141,7 @@ export const ABILITIES: AbilityDef[] = [
     effects: [{ type: 'aoe', at: 'aim', radius: 4, duration: 6, interval: 0.75, damage: { base: 1, power: 0.35 }, dtype: 'nature', statuses: [{ key: 'slow', duration: 1.5 }], visual: 'nature_burst' }],
   },
   {
-    key: 'wayfarer_mark', name: "Hunter's Mark", icon: 'alert', kind: 'active', classKey: 'wayfarer',
+    key: 'wayfarer_mark', name: 'Quarry Mark', icon: 'alert', kind: 'active', classKey: 'wayfarer',
     description: 'Mark the enemy under your crosshair. For 10 seconds it takes 20% more damage from every source.',
     cooldown: 12, mpCost: 10, windup: 0.15, recovery: 0.2, range: 40, anim: 'cast', mobile: true, sfx: 'debuff', tags: ['target'],
     effects: [{ type: 'status', target: 'target', status: 'marked', duration: 10 }],
@@ -200,13 +200,13 @@ export const ABILITIES: AbilityDef[] = [
     effects: [{ type: 'aoe', at: 'aim', radius: 1.4, length: 8, across: true, duration: 5, interval: 0.5, damage: { base: 1, power: 0.4 }, dtype: 'fire', statuses: [{ key: 'burn' }], visual: 'explosion_fire' }],
   },
   {
-    key: 'runeweaver_frostnova', name: 'Frost Nova', icon: 'frost', kind: 'active', classKey: 'runeweaver',
+    key: 'runeweaver_frostnova', name: 'Rime Nova', icon: 'frost', kind: 'active', classKey: 'runeweaver',
     description: 'A ring of frost bursts out around you, pushing enemies back and chilling them twice over. A third chill freezes.',
     cooldown: 10, mpCost: 22, windup: 0.25, recovery: 0.3, range: 5.5, anim: 'cast_up', sfx: 'cast_frost',
     effects: [{ type: 'aoe', at: 'self', radius: 5.5, damage: { base: 4, power: 1.5 }, dtype: 'frost', knockback: 4, poise: 40, statuses: [{ key: 'chill', stacks: 2 }], visual: 'explosion_frost' }],
   },
   {
-    key: 'runeweaver_icelance', name: 'Ice Lance', icon: 'frost', kind: 'active', classKey: 'runeweaver',
+    key: 'runeweaver_icelance', name: 'Rime Lance', icon: 'frost', kind: 'active', classKey: 'runeweaver',
     description: 'A fast lance of ice that pierces enemies and chills them. Deals 50% more damage to chilled or frozen targets.',
     cooldown: 7, mpCost: 18, windup: 0.3, recovery: 0.25, range: 36, anim: 'cast', sfx: 'cast_frost',
     effects: [{ type: 'projectile', visual: 'proj:frost', speed: 58, damage: { base: 5, power: 1.9 }, dtype: 'frost', radius: 0.22, lifetime: 0.8, pierce: 3, poise: 20, statuses: [{ key: 'chill' }], bonusVs: { statuses: ['chill', 'frozen'], mul: 1.5 } }],
@@ -218,7 +218,7 @@ export const ABILITIES: AbilityDef[] = [
     effects: [{ type: 'projectile', visual: 'proj:shock', speed: 70, damage: { base: 4, power: 1.5 }, dtype: 'shock', radius: 0.3, lifetime: 0.4, pierce: 3, chain: 9, poise: 15, statuses: [{ key: 'shock' }] }],
   },
   {
-    key: 'runeweaver_surge', name: 'Arcane Surge', icon: 'speed', kind: 'active', classKey: 'runeweaver',
+    key: 'runeweaver_surge', name: 'Rune Surge', icon: 'speed', kind: 'active', classKey: 'runeweaver',
     description: 'For 8 seconds you cast, move and recover cooldowns faster while mana floods back.',
     cooldown: 18, windup: 0.2, recovery: 0.2, range: 0, anim: 'cast_up', mobile: true, sfx: 'buff', vfx: 'magic_ring',
     effects: [
@@ -256,7 +256,7 @@ export const ABILITIES: AbilityDef[] = [
     effects: [{ type: 'melee', range: 2.4, arc: deg(80), damage: { base: 1, power: 0.7 }, knockback: 1.5, poise: 16, repeat: { count: 2, interval: 0.12 } }],
   },
   {
-    key: 'shade_shadowstep', name: 'Shadowstep', icon: 'shadow', kind: 'special', classKey: 'shade',
+    key: 'shade_shadowstep', name: 'Duskstep', icon: 'shadow', kind: 'special', classKey: 'shade',
     description: 'Dart 6 blocks straight through enemies, untouchable on the way. Your next hit within 3 seconds is a guaranteed critical strike.',
     cooldown: 6, staminaCost: 20, windup: 0, recovery: 0.1, range: 6, anim: 'thrust', sfx: 'cast_shadow', vfx: 'shadow_burst',
     effects: [

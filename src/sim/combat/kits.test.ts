@@ -364,7 +364,7 @@ describe('wayfarer', () => {
     expect(game.combat.hasStatus(d, 'slow')).toBe(false);
   });
 
-  it("hunter's mark makes the target take 20% more damage for 10 seconds", () => {
+  it("quarry mark makes the target take 20% more damage for 10 seconds", () => {
     const { game, p } = createRig('wayfarer');
     const d = spawnDummy(game, 0.5, -9);
     cast(game, p, 'wayfarer_mark', d);
