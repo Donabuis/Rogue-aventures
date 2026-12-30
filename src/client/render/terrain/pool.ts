@@ -1,5 +1,5 @@
 import type { WorldGenerator } from '../../../sim/world/types';
-import { type ChunkMesh, meshChunk } from './mesher';
+import { type ChunkMesh, meshChunk, rebuildMeshTables } from './mesher';
 import type { WorkerRequest, WorkerResponse } from './protocol';
 
 export type ChunkJob =
@@ -47,6 +47,8 @@ export class ChunkWorkPool {
     private readonly client: PoolClient,
     options: PoolOptions = {},
   ) {
+    // The block table may have grown since the mesher derived its lookup tables (workers do the same on start).
+    rebuildMeshTables();
     if (options.mainThread || typeof Worker === 'undefined') return;
     const count = options.workers ?? defaultWorkerCount();
     for (let i = 0; i < count; i++) {
@@ -62,10 +64,6 @@ export class ChunkWorkPool {
   /** 'workers' while at least one worker is alive, otherwise 'main'. */
   get mode(): 'workers' | 'main' {
     return this.slots.length > 0 ? 'workers' : 'main';
-  }
-
-  get workerCount(): number {
-    return this.slots.length;
   }
 
   /** Jobs currently running in workers. */

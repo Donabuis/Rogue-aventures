@@ -17,6 +17,8 @@ const FRAME_BUDGET_MS = 3;
 const LOADING_BUDGET_MS = 12;
 /** New chunk geometries handed to the GPU per frame while playing. */
 const MAX_UPLOADS_PER_FRAME = 6;
+/** Chunks unloaded per frame, so a teleport does not free hundreds of meshes at once. */
+const MAX_UNLOADS_PER_FRAME = 24;
 const MAX_FAILURES = 3;
 const LAYER = CHUNK_SIZE * CHUNK_SIZE;
 
@@ -50,6 +52,8 @@ function releaseArray(this: THREE.BufferAttribute): void {
   // The data lives on the GPU now; drop the CPU copy.
   (this as { array: unknown }).array = null;
 }
+
+function noRaycast(): void {}
 
 function buildGeometry(part: MeshPart): THREE.BufferGeometry {
   const geometry = new THREE.BufferGeometry();
@@ -90,6 +94,8 @@ export function createTerrainLayer(ctx: RenderContext): TerrainLayerApi {
   let pcx = 0;
   let pcz = 0;
   let located = false;
+  /** Chunks beyond the keep range are still waiting to be unloaded. */
+  let unloading = false;
   /** Nothing can be scheduled until something changes. */
   let settled = false;
   let serial = 0;
@@ -291,18 +297,26 @@ export function createTerrainLayer(ctx: RenderContext): TerrainLayerApi {
     }
   }
 
-  function unloadFar(): void {
+  /** Unload chunks beyond the keep range, a limited number per call. Returns true when some are left. */
+  function unloadFar(): boolean {
     const world = (game as Game).world;
     const limit = radius + KEEP_MARGIN;
     const doomed: Entry[] = [];
     for (const entry of entries.values()) {
-      if (Math.max(Math.abs(entry.cx - pcx), Math.abs(entry.cz - pcz)) > limit) doomed.push(entry);
+      if (Math.max(Math.abs(entry.cx - pcx), Math.abs(entry.cz - pcz)) <= limit) continue;
+      if (doomed.length === MAX_UNLOADS_PER_FRAME) return finishUnload(world, doomed, true);
+      doomed.push(entry);
     }
+    return finishUnload(world, doomed, false);
+  }
+
+  function finishUnload(world: Game['world'], doomed: Entry[], more: boolean): boolean {
     for (const entry of doomed) {
       // Removing a loaded chunk comes back through 'world:chunkUnloaded', which drops the entry.
       if (entry.chunk) world.removeChunk(entry.cx, entry.cz);
       removeEntry(entry);
     }
+    return more;
   }
 
   function applyGenerated(deadline: number): void {
@@ -342,6 +356,8 @@ export function createTerrainLayer(ctx: RenderContext): TerrainLayerApi {
     mesh.updateMatrix();
     mesh.receiveShadow = true;
     mesh.castShadow = !blended;
+    // Chunk geometry keeps no CPU copy; block picking goes through World.raycast.
+    mesh.raycast = noRaycast;
     // Water and glass go before other transparent objects, which then draw over them where they are in front.
     if (blended) mesh.renderOrder = -1;
     group.add(mesh);
@@ -389,6 +405,7 @@ export function createTerrainLayer(ctx: RenderContext): TerrainLayerApi {
     generated.length = 0;
     meshes.length = 0;
     located = false;
+    unloading = false;
     loadedCount = 0;
     meshedCount = 0;
     triangles = 0;
@@ -436,8 +453,9 @@ export function createTerrainLayer(ctx: RenderContext): TerrainLayerApi {
         pcz = cz;
         located = true;
         settled = false;
-        unloadFar();
+        unloading = true;
       }
+      if (unloading) unloading = unloadFar();
       pollRevisions();
 
       const loading = !isReady();
@@ -465,7 +483,7 @@ export function createTerrainLayer(ctx: RenderContext): TerrainLayerApi {
     },
 
     stats() {
-      let pending = generated.length + meshes.length;
+      let pending = generated.length + meshes.length + (unloading ? 1 : 0);
       if (located) {
         for (let i = 0; i < offsets.length; i += 3) {
           const entry = entries.get(chunkKey(pcx + (offsets[i] as number), pcz + (offsets[i + 1] as number)));

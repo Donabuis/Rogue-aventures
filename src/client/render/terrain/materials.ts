@@ -67,25 +67,34 @@ float terrainHash(vec3 p) {
 
 /** Per-block brightness jitter from the integer block position, so merged quads still show single blocks. */
 const FRAGMENT_COLOR = /* glsl */ `
-float tJitter = (terrainHash(floor(vTerrainCell)) - 0.5) * 4.4 * vTerrainMisc.x;
+float tJitter = (terrainHash(floor(vTerrainCell)) - 0.5) * 3.6 * vTerrainMisc.x;
 diffuseColor.rgb *= vTerrainColor * max(0.0, 1.0 + tJitter);
 #ifdef TERRAIN_BLENDED
   diffuseColor.a *= vTerrainMisc.w;
 #endif
 `;
 
-/** Liquid surfaces: animated ripples that tilt the shading normal. Wave numbers are whole fractions of the 1024-block wrap. */
+/** Wave number of a wave that repeats `n` times over the 1024-block wrap of vTerrainCell, so it has no seam there. */
+const k = (n: number): string => ((2 * Math.PI * n) / 1024).toFixed(7);
+
+/** Liquid surfaces: animated ripples that tilt the shading normal and brighten or darken the surface. */
 const FRAGMENT_NORMAL = /* glsl */ `
 #ifdef TERRAIN_BLENDED
+  float tShimmer = 0.0;
   if (vTerrainMisc.y > 0.5 && abs(vTerrainUp) > 0.5) {
     vec2 tP = vTerrainCell.xz;
     float tT = uTerrainTime;
-    vec2 tSlope = vec2(0.5890, 0.1963) * cos(dot(tP, vec2(0.5890, 0.1963)) + tT * 1.1) * 0.10;
-    tSlope += vec2(-0.2945, 0.8836) * cos(dot(tP, vec2(-0.2945, 0.8836)) + tT * 1.4) * 0.07;
-    tSlope += vec2(1.5708, 1.3744) * cos(dot(tP, vec2(1.5708, 1.3744)) - tT * 2.1) * 0.03;
-    tSlope += vec2(-2.1598, 0.9817) * cos(dot(tP, vec2(-2.1598, 0.9817)) + tT * 2.6) * 0.02;
+    vec2 tK = vec2(${k(96)}, ${k(32)});
+    vec2 tSlope = tK * cos(dot(tP, tK) + tT * 1.1) * 0.10;
+    tK = vec2(${k(-48)}, ${k(144)});
+    tSlope += tK * cos(dot(tP, tK) + tT * 1.4) * 0.07;
+    tK = vec2(${k(256)}, ${k(224)});
+    tSlope += tK * cos(dot(tP, tK) - tT * 2.1) * 0.03;
+    tK = vec2(${k(-352)}, ${k(160)});
+    tSlope += tK * cos(dot(tP, tK) + tT * 2.6) * 0.02;
     vec3 tRipple = normalize(vec3(-tSlope.x, 1.0, -tSlope.y));
     normal = normalize((viewMatrix * vec4(tRipple, 0.0)).xyz) * sign(vTerrainUp) * faceDirection;
+    tShimmer = dot(tSlope, vec2(0.6, 0.8));
   }
 #endif
 `;
@@ -106,6 +115,7 @@ const FRAGMENT_OUTPUT = /* glsl */ `
 vec3 tGlow = diffuseColor.rgb * uTerrainGlow;
 #ifdef TERRAIN_BLENDED
   if (vTerrainMisc.y > 0.5) {
+    outgoingLight *= 1.0 + tShimmer;
     vec3 tView = normalize(vViewPosition);
     float tFresnel = pow(1.0 - saturate(dot(normal, tView)), 3.0);
     outgoingLight = mix(outgoingLight, uTerrainTint * tSkyLight, tFresnel * 0.55);
@@ -117,7 +127,7 @@ vec3 tGlow = diffuseColor.rgb * uTerrainGlow;
   }
 #else
   if (vTerrainMisc.z > 0.5) {
-    float tFlow = sin(dot(vTerrainCell, vec3(0.5890, 0.9, 0.3927)) + uTerrainTime * 0.6) * sin(dot(vTerrainCell, vec3(-0.3927, 0.5, 0.7854)) - uTerrainTime * 0.45);
+    float tFlow = sin(dot(vTerrainCell, vec3(${k(96)}, 0.9, ${k(64)})) + uTerrainTime * 0.6) * sin(dot(vTerrainCell, vec3(${k(-64)}, 0.5, ${k(128)})) - uTerrainTime * 0.45);
     float tBeat = sin(uTerrainTime * 0.9 + terrainHash(floor(vTerrainCell) + 17.0) * 6.2832);
     tGlow *= 0.82 + 0.3 * tFlow + 0.1 * tBeat;
   }

@@ -1,7 +1,7 @@
 import { loadContent } from '../../../content/load';
 import { createWorldGenerator } from '../../../sim/world/generator';
 import type { WorldGenerator } from '../../../sim/world/types';
-import { meshChunk, meshTransferables } from './mesher';
+import { meshChunk, meshTransferables, rebuildMeshTables } from './mesher';
 import type { WorkerRequest, WorkerResponse } from './protocol';
 
 /** Chunk worker: generates chunk block data and builds chunk meshes off the main thread. */
@@ -18,6 +18,8 @@ scope.onmessage = (event) => {
   try {
     if (msg.type === 'init') {
       loadContent();
+      // Content packs may have registered blocks after the mesher derived its tables.
+      rebuildMeshTables();
       generator = createWorldGenerator(msg.seed);
       scope.postMessage({ type: 'ready' });
     } else if (msg.type === 'generate') {
