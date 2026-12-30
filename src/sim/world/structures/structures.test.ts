@@ -37,6 +37,25 @@ function zonesAround(gen: WorldGenerator, reach: number): ZoneInfo[] {
   return out;
 }
 
+/** One land of every biome (the first found going outwards from the origin), so every building style is exercised. */
+function zonePerBiome(gen: WorldGenerator): ZoneInfo[] {
+  const found = new Map<string, ZoneInfo>();
+  for (let r = 2; r <= 9; r++) {
+    for (const zone of zonesAround(gen, r)) {
+      if (zone.biome !== 'ocean' && !found.has(zone.biome)) found.set(zone.biome, zone);
+    }
+  }
+  return [...found.values()];
+}
+
+/** The lands whose blocks the detailed checks read: around the origin for every seed, plus one of each biome. */
+function sampleLands(): Array<{ gen: WorldGenerator; probe: Probe; zones: ZoneInfo[] }> {
+  return SEEDS.map((seed, i) => {
+    const gen = createWorldGenerator(seed);
+    return { gen, probe: new Probe(gen), zones: i === 0 ? [...zonesAround(gen, 1), ...zonePerBiome(gen)] : zonesAround(gen, 1) };
+  });
+}
+
 const blueprintOf = (gen: WorldGenerator, poi: Poi): Blueprint => {
   const field = structuresOf(gen);
   const planned = field.find(poi.id);
@@ -46,6 +65,8 @@ const blueprintOf = (gen: WorldGenerator, poi: Poi): Blueprint => {
 
 const same = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((v, i) => v === b[i]);
 const passable = (id: number): boolean => BLOCK_SOLID[id] === 0 || id === B.SEALED_DOOR;
+/** Trunks of trees, giant mushrooms and cacti: what must not grow on a structure's pad (canopies may overhang it). */
+const isTrunk = (id: number): boolean => BLOCK_BY_ID[id].tags.includes('wood');
 
 describe('determinism', () => {
   it('builds byte-identical chunks whatever the order, also across structures that span chunks', () => {
@@ -154,7 +175,7 @@ describe('land planning', () => {
         expect(markers.filter((m) => m.type === 'bed').length, `${where} beds`).toBeGreaterThanOrEqual(1);
         const buildings = blueprintOf(gen, town).doors.length;
         expect(buildings, `${where} buildings of a ${town.type}`).toBeGreaterThanOrEqual(SETTLEMENTS[town.type as 'town'].minBuildings);
-        expect(buildings).toBeLessThanOrEqual(14);
+        expect(buildings).toBeLessThanOrEqual(SETTLEMENTS[town.type as 'town'].maxBuildings);
         const lairMarkers = gen.poiDetail(lair.id)?.markers ?? [];
         expect(lairMarkers.filter((m) => m.type === 'boss' && m.key === '').length, `${where} altar`).toBe(1);
       }
@@ -231,10 +252,10 @@ describe('markers and doors', () => {
   it('places every marker on a standable spot and on the block it stands for', () => {
     const creatures = new Set(CREATURES.map((c) => c.key));
     const seen = new Map<string, number>();
-    for (const seed of SEEDS) {
-      const gen = createWorldGenerator(seed);
-      const probe = new Probe(gen);
-      for (const zone of zonesAround(gen, 1)) {
+    const biomes = new Set<string>();
+    for (const { gen, probe, zones } of sampleLands()) {
+      for (const zone of zones) {
+        biomes.add(zone.biome);
         for (const poi of landPlaces(gen, zone).all) {
           const detail = gen.poiDetail(poi.id);
           expect(detail).toBeDefined();
@@ -287,6 +308,7 @@ describe('markers and doors', () => {
         }
       }
     }
+    expect(biomes.size).toBe(12);
     for (const type of ['npc', 'chest', 'spawner', 'boss', 'entrance', 'waystone', 'questboard', 'station', 'bed', 'lore']) {
       expect(seen.get(type) ?? 0, `${type} markers`).toBeGreaterThan(5);
     }
@@ -294,10 +316,8 @@ describe('markers and doors', () => {
 
   it('keeps every doorway two blocks high with room to stand on both sides', () => {
     let doors = 0;
-    for (const seed of SEEDS) {
-      const gen = createWorldGenerator(seed);
-      const probe = new Probe(gen);
-      for (const zone of zonesAround(gen, 1)) {
+    for (const { gen, probe, zones } of sampleLands()) {
+      for (const zone of zones) {
         for (const poi of landPlaces(gen, zone).all) {
           for (const d of blueprintOf(gen, poi).doors) {
             const where = `${poi.id} door at ${d.x},${d.y},${d.z}`;
@@ -317,12 +337,12 @@ describe('markers and doors', () => {
   });
 
   it('stands lairs on flat, open arenas with altar, beacon and braziers', () => {
-    for (const seed of SEEDS) {
-      const gen = createWorldGenerator(seed);
-      const probe = new Probe(gen);
-      for (const zone of zonesAround(gen, 2)) {
+    const kinds = new Set<string>();
+    for (const { gen, probe, zones } of sampleLands()) {
+      for (const zone of zones) {
         const lair = landPlaces(gen, zone).lair;
         if (!lair) continue;
+        kinds.add(lair.variant ?? '');
         const count = new Map<number, number>();
         const floor = lair.y - 1;
         let open = 0;
@@ -346,6 +366,7 @@ describe('markers and doors', () => {
         expect([Math.floor(boss.x), boss.y, Math.floor(boss.z)]).toEqual([lair.x, lair.y + 1, lair.z]);
       }
     }
+    expect([...kinds].sort()).toEqual(['hall', 'pit', 'ring']);
   });
 });
 
@@ -356,10 +377,9 @@ describe('dungeons', () => {
     let dark = 0;
     let lit = 0;
     let spikes = 0;
-    for (const seed of SEEDS) {
-      const gen = createWorldGenerator(seed);
-      const probe = new Probe(gen);
-      for (const zone of zonesAround(gen, 1)) {
+    for (const { gen, probe, zones } of sampleLands()) {
+      const seed = gen.seed;
+      for (const zone of zones) {
         for (const poi of landPlaces(gen, zone).dungeons) {
           const bp = blueprintOf(gen, poi);
           const layout = bp.dungeon;
@@ -463,11 +483,23 @@ describe('dungeons', () => {
 
 describe('terrain integration', () => {
   it('levels the ground under structures and keeps trees, caves and water out of them', () => {
-    for (const seed of SEEDS) {
-      const gen = createWorldGenerator(seed);
-      const probe = new Probe(gen);
-      for (const zone of zonesAround(gen, 1)) {
-        const town = landPlaces(gen, zone).settlement;
+    for (const { gen, probe, zones } of sampleLands()) {
+      for (const zone of zones) {
+        const land = landPlaces(gen, zone);
+        // Small places stand on level pads as wide as their footprint, clear of anything that grew there.
+        for (const p of [...land.minor, ...land.waystones]) {
+          if (p.type === 'mine' || p.type === 'treasure') continue;
+          const bp = blueprintOf(gen, p);
+          for (let dz = -p.radius; dz <= p.radius; dz++) {
+            for (let dx = -p.radius; dx <= p.radius; dx++) {
+              if (dx * dx + dz * dz > p.radius * p.radius) continue;
+              expect(gen.surfaceHeight(p.x + dx, p.z + dz), `${p.id} pad at ${dx},${dz}`).toBe(p.y - 1);
+              const on = probe.get(p.x + dx, p.y, p.z + dz);
+              if (bp.at(p.x + dx, p.y, p.z + dz) < 0) expect(isTrunk(on), `${p.id} has ${BLOCK_BY_ID[on].key} at ${dx},${dz}`).toBe(false);
+            }
+          }
+        }
+        const town = land.settlement;
         if (!town) continue;
         const r = town.radius;
         const bp = blueprintOf(gen, town);
@@ -484,9 +516,9 @@ describe('terrain integration', () => {
               const id = probe.get(x, y, z);
               expect(BLOCK_SOLID[id], `${town.id} ground at ${dx},${y - h},${dz} is ${BLOCK_BY_ID[id].key}`).toBe(1);
             }
-            // Where nothing was built on the pad, nothing natural stands on it either (wild gourds aside): no trunk or cactus.
+            // Where nothing was built on the pad, no tree, giant mushroom or cactus stands on it either.
             const on = probe.get(x, h + 1, z);
-            if (bp.at(x, h + 1, z) < 0 && on !== B.PUMPKIN) expect(BLOCK_SOLID[on], `${town.id} has ${BLOCK_BY_ID[on].key} at ${dx},${dz}`).toBe(0);
+            if (bp.at(x, h + 1, z) < 0) expect(isTrunk(on), `${town.id} has ${BLOCK_BY_ID[on].key} at ${dx},${dz}`).toBe(false);
           }
         }
       }

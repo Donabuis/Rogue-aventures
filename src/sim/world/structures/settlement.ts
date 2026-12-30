@@ -367,11 +367,11 @@ function house(bp: Blueprint, st: Style, lot: Lot, index: number, rng: Rng): voi
     }
   } else {
     f.fill(-hw - 1, 1, -1, hw + 1, wallH + 2 * (Math.max(hw, mid) + 2), d, B.AIR);
-    if (stilt > 0) f.fill(-hw, 1 - stilt, 0, hw, -1, d - 1, B.AIR);
+    if (stilt > 1) f.fill(-hw, 1 - stilt, 0, hw, -1, d - 1, B.AIR);
     f.fill(-hw, 0, 0, hw, 0, d - 1, st.floor);
     for (const u of [-hw, hw]) {
       for (const v of [0, d - 1]) {
-        if (stilt > 0) f.fill(u, 1 - stilt, v, u, -1, v, st.post);
+        if (stilt > 1) f.fill(u, 1 - stilt, v, u, -1, v, st.post);
       }
     }
     for (let dy = 1; dy <= wallH; dy++) {
