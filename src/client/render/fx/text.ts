@@ -5,7 +5,6 @@ import { linB, linG, linR } from './util';
 const FIRST_CODE = 32;
 const GLYPHS = 95;
 const COLUMNS = 16;
-const ROWS = 6;
 const CELL = 64;
 const ATLAS_W = COLUMNS * CELL;
 const ATLAS_H = 512;
