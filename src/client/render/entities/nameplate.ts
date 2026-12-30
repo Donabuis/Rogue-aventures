@@ -9,7 +9,7 @@ const H = 80;
 const BAR_W = 168;
 const BAR_H = 11;
 /** World size of a plate at close range, in blocks. */
-const PLATE_W = 2.3;
+const PLATE_W = 1.9;
 const PLATE_H = (PLATE_W * H) / W;
 const FONT = 'bold 26px system-ui, "Segoe UI", sans-serif';
 

@@ -325,7 +325,7 @@ const drakeWings = (m: ModelBuilder, d: QuadDims, span: number, chord: number): 
   for (const side of [-1, 1]) {
     const x0 = side * (d.bw / 2 - 0.6);
     const y = d.bt - 0.4;
-    m.part(side < 0 ? 'wingL' : 'wingR', 'body', x0, y + 0.4, -d.bl / 4);
+    m.part(side < 0 ? 'wingL' : 'wingR', 'body', x0, y + 0.4, -d.bl / 4).order('YXZ');
     m.box('accent', side * (d.bw / 2 + span / 2 - 0.6), y, -d.bl / 4 - chord * 0.15, span, 0.9, 1);
     m.box('wing', side * (d.bw / 2 + span * 0.3 - 0.6), y + 0.15, -d.bl / 4 + chord * 0.35, span * 0.6, 0.5, chord);
     m.box('wing', side * (d.bw / 2 + span * 0.78 - 0.6), y + 0.15, -d.bl / 4 + chord * 0.22, span * 0.44, 0.5, chord * 0.7, 0.9);
@@ -497,7 +497,7 @@ const imp = (): ModelDef => bruteModel({
     m.box('body', 0, d.legH + 0.4, d.td / 2 + 2, 0.8, 0.8, 4.4);
     m.box('accent', 0, d.legH + 0.1, d.td / 2 + 4.8, 1.8, 1.4, 1.6);
     for (const side of [-1, 1]) {
-      m.part(side < 0 ? 'wingL' : 'wingR', 'torso', side * 1.2, d.legH + d.th - 1, d.td / 2);
+      m.part(side < 0 ? 'wingL' : 'wingR', 'torso', side * 1.2, d.legH + d.th - 1, d.td / 2).order('YXZ');
       m.box('accent', side * 3.4, d.legH + d.th - 1.2, d.td / 2 + 0.4, 5, 0.7, 0.8);
       m.box('wing', side * 3.6, d.legH + d.th - 1.05, d.td / 2 + 2, 4.6, 0.4, 3);
       m.box('wing', side * 5.2, d.legH + d.th - 1.05, d.td / 2 + 3.2, 2, 0.4, 1.6, 0.9);
@@ -571,7 +571,7 @@ function birdModel(s: BirdSpec): ModelDef {
   m.pair('eyes', hw / 2 - 0.1, hy + hh * 0.55, hz - hl / 5, 0.4, 1, 1);
   const wy = top - 1.5;
   for (const side of [-1, 1]) {
-    m.part(side < 0 ? 'wingL' : 'wingR', 'body', side * (bw / 2 - 0.2), wy + 0.4, -bl / 8);
+    m.part(side < 0 ? 'wingL' : 'wingR', 'body', side * (bw / 2 - 0.2), wy + 0.4, -bl / 8).order('YXZ');
     const x0 = bw / 2 - 0.2;
     if (s.membrane) {
       m.box('accent', side * (x0 + s.span / 2), wy + 0.1, -bl / 8 - s.chord * 0.3, s.span, 0.7, 0.8);

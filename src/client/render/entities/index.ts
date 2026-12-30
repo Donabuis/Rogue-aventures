@@ -22,9 +22,9 @@ import { getStat } from '../../../sim/stats/stats';
 import type { World } from '../../../sim/world/world';
 import type { RenderContext, RenderLayer } from '../core';
 import { entityRenderPos, entityRenderYaw } from '../core';
-import { POSE_STRIDE, PoseController, resolveRoles } from './anim';
+import { POSE_STRIDE, PoseController, resolveRoles, virtualSlot } from './anim';
 import { findModel } from './catalog';
-import { itemHold } from './models-items';
+import { CARRY_ANGLE, itemHold } from './models-items';
 import { HEALTH_STEPS, type Nameplate, NameplatePool, type PlateTone, threatBucket } from './nameplate';
 import { resolveEntityModel, resolveItemModel } from './resolve';
 import { type AnchorDef, type ModelDef, type PartDef, type Rig, buildPartGeometry, buildRig, paletteKey, resolvePalette } from './voxel';
@@ -148,6 +148,11 @@ interface RigInfo {
 interface Attached {
   mesh: THREE.Mesh;
   geo: ModelGeometry;
+  /** Pose slot that says how far the item is raised to its carry angle, or -1. */
+  wrist: number;
+  carry: number;
+  /** Rest pitch from the anchor. */
+  baseRx: number;
 }
 
 type ViewMode = 'animated' | 'drop' | 'projectile' | 'static';
@@ -291,7 +296,7 @@ export function createEntityLayer(ctx: RenderContext): RenderLayer {
   }
 
   /** Hang a single-part model on one of the view's anchors. */
-  function attach(view: View, def: ModelDef, colors: Record<string, number> | null, anchorName: string): Attached | null {
+  function attach(view: View, def: ModelDef, colors: Record<string, number> | null, anchorName: string, carry = 0): Attached | null {
     const host = view.def;
     if (!host || !view.rig) return null;
     const anchor = host.anchors[anchorName];
@@ -306,7 +311,8 @@ export function createEntityLayer(ctx: RenderContext): RenderLayer {
     // Items are authored in blocks at their own voxel size; the host's scale applies on top.
     applyAnchor(mesh, anchor, pivot, host.voxel);
     parent.add(mesh);
-    return { mesh, geo };
+    const wrist = carry > 0 ? virtualSlot(host.archetype, `@${anchorName}`, host.parts.length) : -1;
+    return { mesh, geo, wrist, carry, baseRx: anchor.rot[0] };
   }
 
   function clearModel(view: View): void {
@@ -341,6 +347,7 @@ export function createEntityLayer(ctx: RenderContext): RenderLayer {
       const mesh = new THREE.Mesh(geo.parts[i], material);
       mesh.matrixAutoUpdate = false;
       mesh.frustumCulled = false;
+      mesh.rotation.order = (def.parts[i] as PartDef).order;
       mesh.position.set((rig.rest[i * 3] as number) * def.voxel, (rig.rest[i * 3 + 1] as number) * def.voxel, (rig.rest[i * 3 + 2] as number) * def.voxel);
       mesh.updateMatrix();
       view.meshes.push(mesh);
@@ -382,16 +389,18 @@ export function createEntityLayer(ctx: RenderContext): RenderLayer {
       detach(view, 'heldOff');
       view.heldMainKey = main;
       view.heldOffKey = off;
-      let mainHold = 'grip';
+      let leftFree = true;
       if (main) {
         const item = resolveItemModel(main);
-        mainHold = itemHold(item.def.key);
-        view.heldMain = attach(view, item.def, item.colors, mainHold === 'bow' ? 'handL' : mainHold === 'shield' ? 'shieldL' : 'handR');
+        const hold = itemHold(item.def.key);
+        leftFree = hold !== 'bow' && hold !== 'shield';
+        view.heldMain = attach(view, item.def, item.colors, hold === 'bow' ? 'handL' : hold === 'shield' ? 'shieldL' : 'handR', CARRY_ANGLE[hold]);
       }
       // A bow or a main-hand shield already occupies the left arm.
-      if (off && mainHold === 'grip') {
+      if (off && leftFree) {
         const item = resolveItemModel(off);
-        view.heldOff = attach(view, item.def, item.colors, itemHold(item.def.key) === 'shield' ? 'shieldL' : 'handL');
+        const hold = itemHold(item.def.key);
+        view.heldOff = attach(view, item.def, item.colors, hold === 'shield' ? 'shieldL' : 'handL', CARRY_ANGLE[hold]);
       }
     }
     if (extra !== view.attachmentKey) {
@@ -441,6 +450,14 @@ export function createEntityLayer(ctx: RenderContext): RenderLayer {
       m.scale.set(p[o + 6] as number, p[o + 7] as number, p[o + 8] as number);
       m.updateMatrix();
     }
+    raiseHeld(view.heldMain, p);
+    raiseHeld(view.heldOff, p);
+  }
+
+  function raiseHeld(held: Attached | null, p: Float32Array): void {
+    if (!held || held.wrist < 0) return;
+    held.mesh.rotation.x = held.baseRx + held.carry * (p[held.wrist * POSE_STRIDE] as number);
+    held.mesh.updateMatrix();
   }
 
   function placeStatic(view: View, x: number, y: number, z: number, rx: number, ry: number, rz: number, s: number): void {
@@ -557,7 +574,7 @@ export function createEntityLayer(ctx: RenderContext): RenderLayer {
     const glow = view.glow;
     glow.visible = true;
     glow.material.opacity = 0.55 + Math.sin(time * 3 + view.seed * 6) * 0.15;
-    glow.scale.setScalar(1.9 + Math.sin(time * 2.1 + view.seed * 6) * 0.15);
+    glow.scale.setScalar(1.5 + Math.sin(time * 2.1 + view.seed * 6) * 0.12);
   }
 
   return {

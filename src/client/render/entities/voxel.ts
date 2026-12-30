@@ -30,6 +30,11 @@ export interface PartDef {
   /** Joint position in model space, voxel units. The part rotates about this point. */
   pivot: [number, number, number];
   boxes: BoxDef[];
+  /**
+   * Euler order of the part's animated rotation. The default 'XYZ' swings limbs about the body's
+   * axes; 'YXZ' rolls a part about its own length before sweeping it, which is how wings fold.
+   */
+  order: 'XYZ' | 'YXZ';
 }
 
 /** A named attachment point (hands, back, above the head). */
@@ -123,7 +128,7 @@ export class ModelBuilder {
     let p = this.byName.get(name);
     if (!p) {
       if (parent !== null && !this.byName.has(parent)) throw new Error(`[${this.key}] part "${name}" has unknown parent "${parent}"`);
-      p = { name, parent, pivot: [px, py, pz], boxes: [] };
+      p = { name, parent, pivot: [px, py, pz], boxes: [], order: 'XYZ' };
       this.parts.push(p);
       this.byName.set(name, p);
     }
@@ -131,8 +136,11 @@ export class ModelBuilder {
     return this;
   }
 
-  has(name: string): boolean {
-    return this.byName.has(name);
+  /** Set the rotation order of the current part. */
+  order(order: PartDef['order']): this {
+    if (!this.current) throw new Error(`[${this.key}] order before part`);
+    this.current.order = order;
+    return this;
   }
 
   /** Add a box centred on (cx, cz) with its base at y. */

@@ -72,10 +72,15 @@ const ACTION_CLASS = [
   C_LUNGE, C_HEAVY, C_CHANNEL, C_SWING,
 ];
 
-/** Part names each archetype's animator drives, in the order its code indexes them. Missing parts are skipped. */
+/**
+ * Part names each archetype's animator drives, in the order its code indexes them. Missing parts
+ * are skipped. Names starting with '@' are virtual slots appended after the real parts: '@handR'
+ * and '@handL' carry, in their rx channel, how much a held item is raised to its carry angle
+ * (1 while idle or travelling, 0 while an attack needs the weapon in line with the swing).
+ */
 export const ARCHETYPE_ROLES: Record<Archetype, readonly string[]> = {
-  humanoid: ['torso', 'head', 'armL', 'armR', 'legL', 'legR', 'tail', 'wingL', 'wingR', 'jaw'],
-  brute: ['torso', 'head', 'armL', 'armR', 'legL', 'legR', 'tail', 'wingL', 'wingR', 'jaw'],
+  humanoid: ['torso', 'head', 'armL', 'armR', 'legL', 'legR', 'tail', 'wingL', 'wingR', 'jaw', '@handR', '@handL'],
+  brute: ['torso', 'head', 'armL', 'armR', 'legL', 'legR', 'tail', 'wingL', 'wingR', 'jaw', '@handR', '@handL'],
   quadruped: ['body', 'head', 'legFL', 'legFR', 'legBL', 'legBR', 'tail', 'jaw', 'neck', 'wingL', 'wingR', 'tail2'],
   drake: ['body', 'head', 'legFL', 'legFR', 'legBL', 'legBR', 'tail', 'jaw', 'neck', 'wingL', 'wingR', 'tail2'],
   bird: ['body', 'head', 'wingL', 'wingR', 'tail', 'legL', 'legR'],
@@ -88,12 +93,40 @@ export const ARCHETYPE_ROLES: Record<Archetype, readonly string[]> = {
   static: [],
 };
 
+const isVirtual = (role: string): boolean => role.startsWith('@');
+
+/** Number of virtual pose slots an archetype appends after the model's parts. */
+export function virtualSlotCount(archetype: Archetype): number {
+  let n = 0;
+  for (const role of ARCHETYPE_ROLES[archetype]) if (isVirtual(role)) n++;
+  return n;
+}
+
+/** Floats needed for a pose of a model with `partCount` parts. */
+export const poseSize = (archetype: Archetype, partCount: number): number => (partCount + 1 + virtualSlotCount(archetype)) * POSE_STRIDE;
+
+/** Pose slot of a virtual role ('@handR') for a model with `partCount` parts, or -1 when the archetype has none. */
+export function virtualSlot(archetype: Archetype, role: string, partCount: number): number {
+  let n = 0;
+  for (const r of ARCHETYPE_ROLES[archetype]) {
+    if (!isVirtual(r)) continue;
+    if (r === role) return partCount + 1 + n;
+    n++;
+  }
+  return -1;
+}
+
 /** Pose slot of every role of an archetype in a rig (-1 when the model has no such part). */
 export function resolveRoles(archetype: Archetype, rig: Rig): Int16Array {
   const roles = ARCHETYPE_ROLES[archetype];
   const out = new Int16Array(roles.length);
   for (let i = 0; i < roles.length; i++) {
-    const idx = rig.names.indexOf(roles[i] as string);
+    const role = roles[i] as string;
+    if (isVirtual(role)) {
+      out[i] = virtualSlot(archetype, role, rig.names.length);
+      continue;
+    }
+    const idx = rig.names.indexOf(role);
     out[i] = idx < 0 ? -1 : idx + 1;
   }
   return out;
@@ -206,7 +239,7 @@ export function resetPose(p: Float32Array): void {
 
 // ------------------------------------------------------------------------------------------ bipeds
 
-function bipedWalk(p: Float32Array, r: Int16Array, a: AnimInput, sway: number): void {
+function bipedWalk(p: Float32Array, r: Int16Array, a: AnimInput, sway: number, lean: number): void {
   const s = Math.sin(a.phase);
   const c = Math.cos(a.phase);
   const pace = clamp01(a.speedN * 5 + 0.25);
@@ -217,8 +250,8 @@ function bipedWalk(p: Float32Array, r: Int16Array, a: AnimInput, sway: number): 
   move(p, r[5] as number, 0, Math.max(0, -c) * 0.9 * pace, 0);
   rot(p, r[2] as number, -s * amp * 0.85, 0, -0.08 - 0.1 * a.run);
   rot(p, r[3] as number, s * amp * 0.85, 0, 0.08 + 0.1 * a.run);
-  rot(p, r[0] as number, -(0.04 + 0.2 * a.run) * pace, s * 0.09 * (1 + a.run), Math.sin(a.phase) * sway);
-  rot(p, r[1] as number, (0.02 + 0.13 * a.run) * pace, -s * 0.06, -Math.sin(a.phase) * sway * 0.6);
+  rot(p, r[0] as number, -(0.04 + 0.2 * a.run) * pace * lean, s * 0.09 * (1 + a.run), Math.sin(a.phase) * sway);
+  rot(p, r[1] as number, (0.02 + 0.13 * a.run) * pace * lean, -s * 0.06, -Math.sin(a.phase) * sway * 0.6);
   p[PY] += (0.5 - 0.5 * Math.cos(a.phase * 2)) * a.params.bob * (1 + a.run) * pace;
   rot(p, r[6] as number, -0.15, -s * 0.3, 0);
 }
@@ -233,10 +266,13 @@ function humanoidLoco(p: Float32Array, r: Int16Array, a: AnimInput): void {
   const k = a.params;
   const t = a.time + a.seed * 20;
   const breath = Math.sin(t * 1.7);
+  const busyHands = a.loco === 'climb' || a.loco === 'swim' || a.loco === 'glide' || a.loco === 'roll' || a.loco === 'fly';
+  rot(p, r[10] as number, busyHands ? 0 : 1, 0, 0);
+  rot(p, r[11] as number, busyHands ? 0 : 1, 0, 0);
   switch (a.loco) {
     case 'walk':
     case 'run':
-      bipedWalk(p, r, a, 0);
+      bipedWalk(p, r, a, 0, 1);
       break;
     case 'jump':
       rot(p, T, -0.08, 0, 0);
@@ -377,6 +413,12 @@ function humanoidAction(p: Float32Array, r: Int16Array, a: AnimInput): void {
   const AL = r[2] as number;
   const AR = r[3] as number;
   const u = a.u;
+  if (a.action !== A_HURT && a.action !== A_EAT && a.action !== A_INTERACT && a.action !== A_ROAR) {
+    // Attacks, casts and guards bring the weapon down from its carry angle into line with the arm.
+    const lower = envelope(u, 0.1, 0.85);
+    mix(p, r[10] as number, 0, 0, 0, lower);
+    mix(p, r[11] as number, 0, 0, 0, a.action === A_BLOCK ? 0 : lower);
+  }
   switch (a.action) {
     case A_SLASH2: {
       const e = envelope(u);
@@ -416,7 +458,9 @@ function humanoidAction(p: Float32Array, r: Int16Array, a: AnimInput): void {
       const e = envelope(u, 0.1, 0.72);
       const w = easeOut(seg(u, 0, 0.3));
       const s = easeOut(seg(u, 0.3, 0.48));
-      mix(p, AR, lerp(-0.75 * w, 1.52, s), 0, lerp(0.25 * w, -0.1, s), e);
+      // The weapon points along the forearm's forward axis, so a stab drives the whole arm forward.
+      mix(p, AR, lerp(0.1, 0.42, s), 0, lerp(0.3 * w, -0.12, s), e);
+      move(p, AR, 0, 1.4 * s * e, lerp(1.6 * w, -2.2, s) * e);
       mix(p, T, -0.26 * s, lerp(-0.42 * w, 0.36, s), 0, e);
       mix(p, H, 0.2 * s, lerp(0.3 * w, -0.25, s), 0, e);
       mix(p, AL, -0.5 * s, 0, -0.3, e);
@@ -453,7 +497,7 @@ function humanoidAction(p: Float32Array, r: Int16Array, a: AnimInput): void {
     }
     case A_CAST_UP: {
       const e = envelope(u, 0.25, 0.75);
-      mix(p, AR, 2.9, 0, 0.38, e);
+      mix(p, AR, 2.1, 0, 0.3, e);
       mix(p, AL, 2.9, 0, -0.38, e);
       mix(p, T, 0.1, 0, 0, e);
       mix(p, H, 0.32, 0, 0, e);
@@ -529,9 +573,13 @@ const humanoid: Animator = (p, r, a) => {
   if (a.action !== A_NONE) humanoidAction(p, r, a);
 };
 
+/** Wings use the 'YXZ' order: rx rolls the wing about its own span, then ry sweeps it back along the body. */
 function wingsFolded(p: Float32Array, wl: number, wr: number, flutter: number): void {
-  rot(p, wl, 0, 1.3, 0.18 + flutter);
-  rot(p, wr, 0, -1.3, -0.18 - flutter);
+  rot(p, wl, 1.2, 1.35, 0.1 + flutter);
+  rot(p, wr, 1.2, -1.35, -0.1 - flutter);
+  // A folded wing is half its span: the outer half tucks under the inner one.
+  scale(p, wl, 0.55, 1, 1);
+  scale(p, wr, 0.55, 1, 1);
 }
 function wingsFlap(p: Float32Array, wl: number, wr: number, beat: number, amp: number, sweep: number): void {
   const z = 0.12 + beat * amp;
@@ -547,6 +595,8 @@ const brute: Animator = (p, r, a) => {
   const k = a.params;
   const t = a.time + a.seed * 20;
   const upright = a.loco === 'sleep' || a.loco === 'dead' || a.loco === 'swim' || a.loco === 'fly' ? 0 : 1;
+  rot(p, r[10] as number, 1, 0, 0);
+  rot(p, r[11] as number, 1, 0, 0);
   if (a.loco === 'idle') {
     const breath = Math.sin(t * 1.3);
     scale(p, T, 1 + 0.02 * breath, 1 + 0.025 * breath, 1 + 0.03 * breath);
@@ -555,7 +605,7 @@ const brute: Animator = (p, r, a) => {
     rot(p, AR, -0.05 * Math.sin(t * 0.8), 0, 0.1);
     rot(p, r[6] as number, 0, Math.sin(t * 1.2) * 0.3, 0);
   } else if (a.loco === 'walk' || a.loco === 'run') {
-    bipedWalk(p, r, a, 0.09);
+    bipedWalk(p, r, a, 0.09, 0.35);
   } else {
     humanoidLoco(p, r, a);
   }
@@ -569,6 +619,9 @@ const brute: Animator = (p, r, a) => {
   if (a.action === A_NONE) return;
   const u = a.u;
   const JAW = r[9] as number;
+  const lower = envelope(u, 0.1, 0.85);
+  mix(p, r[10] as number, 0, 0, 0, lower);
+  mix(p, r[11] as number, 0, 0, 0, lower);
   switch (ACTION_CLASS[a.action]) {
     case C_HEAVY: {
       const e = envelope(u, 0.1, 0.82);
@@ -1822,7 +1875,7 @@ export class PoseController {
   private lean = 0;
 
   constructor(readonly archetype: Archetype, private readonly roles: Int16Array, partCount: number, params: AnimParams, seed: number) {
-    this.pose = new Float32Array((partCount + 1) * POSE_STRIDE);
+    this.pose = new Float32Array(poseSize(archetype, partCount));
     this.from = new Float32Array(this.pose.length);
     resetPose(this.pose);
     this.input = createAnimInput(params);

@@ -10,8 +10,11 @@ const STEEL = 0xc8ced6;
 const WOOD = 0x6b4a2e;
 const GOLD = 0xd9a441;
 
-/** How a held item sits on the character: in the fist, in the bow hand, or strapped to the forearm. */
-export type ItemHold = 'grip' | 'bow' | 'shield';
+/**
+ * How a held item sits on the character: in the fist, in the fist but carried upright (polearms),
+ * in the bow hand, or strapped to the forearm.
+ */
+export type ItemHold = 'grip' | 'pole' | 'bow' | 'shield';
 
 const item = (name: string, colors: Record<string, number> = {}): ModelBuilder =>
   new ModelBuilder(`item:${name}`, 'static', ITEM_VOXEL).colors({ main: STEEL, hilt: WOOD, accent: GOLD, ...colors }).part('item');
@@ -199,5 +202,10 @@ export const PROJECTILE_BUILDERS: ReadonlyArray<() => ModelDef> = [
 
 export const MISC_BUILDERS: ReadonlyArray<() => ModelDef> = [glider, crate, placeholder];
 
-const HOLDS: Record<string, ItemHold> = { 'item:bow': 'bow', 'item:shield': 'shield' };
+const HOLDS: Record<string, ItemHold> = {
+  'item:bow': 'bow', 'item:shield': 'shield', 'item:staff': 'pole', 'item:spear': 'pole', 'item:torch': 'pole',
+};
 export const itemHold = (modelKey: string): ItemHold => HOLDS[modelKey] ?? 'grip';
+
+/** How far (radians) an item is tipped up from pointing straight ahead while it is merely carried. */
+export const CARRY_ANGLE: Record<ItemHold, number> = { grip: 0.6, pole: 1.3, bow: 0.25, shield: 0 };

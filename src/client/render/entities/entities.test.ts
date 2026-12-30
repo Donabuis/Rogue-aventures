@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Entity } from '../../../core/entity';
-import { ACTION_NAMES, ARCHETYPE_ROLES, LOCOMOTIONS, POSE_STRIDE, PoseController, createAnimInput, actionId, resolveRoles, samplePose } from './anim';
+import { ACTION_NAMES, ARCHETYPE_ROLES, LOCOMOTIONS, POSE_STRIDE, PoseController, actionId, createAnimInput, poseSize, resolveRoles, samplePose, virtualSlot } from './anim';
 import { CREATURE_MODEL_KEYS, MODEL_KEYS, findModel } from './catalog';
 import { BUILD_COUNT, HAIR_STYLE_COUNT, HUMANOID_OUTFITS, humanoidModel } from './models-humanoid';
 import { resolveEntityModel, resolveItemModel } from './resolve';
@@ -139,7 +139,7 @@ describe('animation', () => {
       const def = defOf(key);
       const rig = buildRig(def);
       const roles = resolveRoles(def.archetype, rig);
-      const pose = new Float32Array((rig.names.length + 1) * POSE_STRIDE);
+      const pose = new Float32Array(poseSize(def.archetype, rig.names.length));
       const a = createAnimInput(def.anim);
       for (const loco of LOCOMOTIONS) {
         for (const time of [0, 0.13, 1.7, 5.21]) {
@@ -180,7 +180,7 @@ describe('animation', () => {
     const rig = buildRig(def);
     const roles = resolveRoles(def.archetype, rig);
     const sample = (set: (a: ReturnType<typeof createAnimInput>) => void): number[] => {
-      const pose = new Float32Array((rig.names.length + 1) * POSE_STRIDE);
+      const pose = new Float32Array(poseSize(def.archetype, rig.names.length));
       const a = createAnimInput(def.anim);
       set(a);
       samplePose(def.archetype, pose, roles, a);
@@ -191,6 +191,23 @@ describe('animation', () => {
     expect(sample((a) => { a.action = actionId('slash1'); a.u = 0.3; })).not.toEqual(idle);
     const dead = sample((a) => { a.loco = 'dead'; a.stateTime = 2; });
     expect(dead[0]).toBeCloseTo(Math.PI / 2, 1);
+  });
+
+  it('raises held weapons to a carry angle and lowers them to strike', () => {
+    const def = defOf('humanoid');
+    const rig = buildRig(def);
+    const roles = resolveRoles(def.archetype, rig);
+    const hand = virtualSlot(def.archetype, '@handR', rig.names.length);
+    expect(hand).toBe(rig.names.length + 1);
+    expect(virtualSlot('quadruped', '@handR', 5)).toBe(-1);
+    const pose = new Float32Array(poseSize(def.archetype, rig.names.length));
+    const a = createAnimInput(def.anim);
+    samplePose(def.archetype, pose, roles, a);
+    expect(pose[hand * POSE_STRIDE]).toBe(1);
+    a.action = actionId('thrust');
+    a.u = 0.45;
+    samplePose(def.archetype, pose, roles, a);
+    expect(pose[hand * POSE_STRIDE]).toBeLessThan(0.05);
   });
 
   it('cross-fades between states instead of snapping, and stays finite', () => {
