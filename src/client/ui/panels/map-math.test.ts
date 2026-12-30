@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   LODS, MAX_SCALE, MIN_SCALE, type MapView, TILE_CELLS, TILE_SAMPLES, nearestPoint, packColor, paintTile, panBy, pickLod, sampleCoord, sampleRow,
-  screenToWorld, tileSpan, tilesInView, viewBounds, worldToScreen, zoomAbout,
+  screenToWorld, setViewUnit, tileSpan, tilesInView, viewBounds, viewLod, worldToScreen, zoomAbout,
 } from './map-math';
 
-const view = (over: Partial<MapView> = {}): MapView => ({ cx: 100, cz: -50, scale: 0.5, width: 800, height: 400, ...over });
+const view = (over: Partial<MapView> = {}): MapView => ({ cx: 100, cz: -50, scale: 0.5, width: 800, height: 400, unit: 1, ...over });
 
 describe('view transform', () => {
   it('maps the view centre to the canvas centre, north up and east right', () => {
@@ -37,9 +37,30 @@ describe('levels of detail and tiles', () => {
   it('uses coarser cells as the map zooms out', () => {
     expect(pickLod(MAX_SCALE)).toBe(LODS[0]);
     expect(pickLod(0.42)).toBe(LODS[0]);
-    expect(pickLod(0.15)).toBe(LODS[1]);
-    expect(pickLod(MIN_SCALE)).toBe(LODS[2]);
-    for (let s = MIN_SCALE; s <= MAX_SCALE; s *= 1.3) expect(LODS).toContain(pickLod(s));
+    expect(pickLod(0.2)).toBe(LODS[1]);
+    expect(pickLod(0.1)).toBe(LODS[2]);
+    expect(pickLod(MIN_SCALE)).toBe(LODS[LODS.length - 1]);
+    // However far the map is zoomed and whatever the screen, a full-size map never needs more than a few hundred tiles.
+    for (const unit of [0.85, 1, 2.8]) {
+      for (let s = MIN_SCALE; s <= MAX_SCALE; s *= 1.07) {
+        const v = view({ scale: s * unit, width: 830 * unit, height: 500 * unit, unit });
+        expect(LODS).toContain(viewLod(v));
+        expect(viewLod(v)).toBe(pickLod(s));
+        expect(tilesInView(v, viewLod(v)).length).toBeLessThan(260);
+      }
+    }
+  });
+
+  it('keeps the same world in view when the interface scale changes, and scales the zoom limits with it', () => {
+    const v = view({ scale: 0.4 });
+    const before = viewBounds(v);
+    setViewUnit(v, 2);
+    v.width *= 2;
+    v.height *= 2;
+    expect(v.scale).toBe(0.8);
+    expect(viewBounds(v)).toEqual(before);
+    zoomAbout(v, 1e-6, 0, 0);
+    expect(v.scale).toBe(MIN_SCALE * 2);
   });
 
   it('lists the tiles a view touches, nearest the centre first', () => {

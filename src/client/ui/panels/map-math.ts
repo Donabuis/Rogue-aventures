@@ -10,13 +10,13 @@
 export const TILE_CELLS = 32;
 /** Samples per tile side: one extra row and column, so borders can be found without the neighbouring tile. */
 export const TILE_SAMPLES = TILE_CELLS + 1;
-/** Blocks per cell at each level of detail, finest first. */
-export const LODS: readonly number[] = [6, 18, 54];
-/** Screen pixels per block. */
+/** Blocks per cell at each level of detail, finest first. Each level doubles the last, which bounds the tiles a view needs. */
+export const LODS: readonly number[] = [6, 12, 24, 48];
+/** Zoom limits and the opening zoom, in design pixels per block (see MapView.unit). */
 export const MIN_SCALE = 0.05;
 export const MAX_SCALE = 1.5;
 export const DEFAULT_SCALE = 0.42;
-/** A cell should not be drawn larger than this many screen pixels when a finer level exists. */
+/** A cell should not be drawn larger than this many design pixels when a coarser level would do. */
 const MAX_CELL_PX = 3.2;
 
 export interface MapView {
@@ -28,15 +28,29 @@ export interface MapView {
   /** Canvas size in screen pixels. */
   width: number;
   height: number;
+  /**
+   * Screen pixels per design pixel (the interface scale). Zoom limits and the level of detail follow it, so a
+   * larger screen shows the same stretch of world in more pixels instead of more world in ever more tiles.
+   */
+  unit: number;
 }
 
-export const clampScale = (scale: number): number => Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
+export const clampScale = (scale: number, unit = 1): number => Math.min(MAX_SCALE * unit, Math.max(MIN_SCALE * unit, scale));
 
-/** The coarsest level whose cells still look fine at this scale. */
+/** The coarsest level whose cells still look fine at a zoom of `scale` design pixels per block. */
 export function pickLod(scale: number): number {
   let cell = LODS[0] as number;
   for (const c of LODS) if (c * scale <= MAX_CELL_PX) cell = c;
   return cell;
+}
+
+/** Level of detail a view should be drawn at. */
+export const viewLod = (view: MapView): number => pickLod(view.scale / view.unit);
+
+/** Adopt a new interface scale, keeping the same stretch of world in view. */
+export function setViewUnit(view: MapView, unit: number): void {
+  view.scale *= unit / view.unit;
+  view.unit = unit;
 }
 
 /** World (x, z) to canvas pixels. North (-Z) is up, east (+X) is right. */
@@ -61,7 +75,7 @@ export function panBy(view: MapView, dx: number, dy: number): void {
 /** Zoom by `factor`, keeping the world point under the screen point (sx, sy) where it is. */
 export function zoomAbout(view: MapView, factor: number, sx: number, sy: number): void {
   const before = screenToWorld(view, sx, sy);
-  view.scale = clampScale(view.scale * factor);
+  view.scale = clampScale(view.scale * factor, view.unit);
   view.cx = before.x - (sx - view.width / 2) / view.scale;
   view.cz = before.z - (sy - view.height / 2) / view.scale;
 }

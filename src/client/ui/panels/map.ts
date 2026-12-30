@@ -7,6 +7,7 @@ import type { Entity } from '../../../core/entity';
 import type { Game } from '../../../core/game';
 import { biomes } from '../../../content';
 import type { PlayerComponent } from '../../../sim/progression/types';
+import { ZONE_SIZE } from '../../../sim/world/generator';
 import type { Poi, WorldGenerator, ZoneInfo } from '../../../sim/world/types';
 import type { UiContext } from '../context';
 import { button, h, icon, setChildren } from '../dom';
@@ -17,8 +18,8 @@ import { hideTooltip, showTooltipAt, tooltipBody } from '../tooltip';
 import type { MapActionLabel, PanelContext, PanelDef } from '../types';
 import { emptyNote, smallButton } from './common';
 import {
-  DEFAULT_SCALE, LODS, type MapView, TILE_CELLS, TILE_SAMPLES, nearestPoint, packColor, paintTile, panBy, pickLod, sampleRow, screenToWorld,
-  tileKey, tileSpan, tilesInView, viewBounds, worldToScreen, zoomAbout,
+  DEFAULT_SCALE, LODS, type MapView, TILE_CELLS, TILE_SAMPLES, nearestPoint, packColor, paintTile, panBy, sampleRow, screenToWorld, setViewUnit,
+  tileKey, tileSpan, tilesInView, viewBounds, viewLod, worldToScreen, zoomAbout,
 } from './map-math';
 
 /** The action other modules attach to points of interest (see UiApi.setMapAction). */
@@ -116,10 +117,9 @@ export function mapPanel(ui: UiContext, action: MapActionState): PanelDef {
     const pixels = new Uint32Array(image.data.buffer);
 
     const keep = saved && saved.generator === generator ? saved : null;
-    const view: MapView = { cx: keep?.cx ?? player.pos.x, cz: keep?.cz ?? player.pos.z, scale: keep?.scale ?? DEFAULT_SCALE, width: 1, height: 1 };
+    const view: MapView = { cx: keep?.cx ?? player.pos.x, cz: keep?.cz ?? player.pos.z, scale: keep?.scale ?? DEFAULT_SCALE, width: 1, height: 1, unit: 1 };
     let follow = keep?.follow ?? true;
     let ratio = 1;
-    let unit = 1;
     let needsDraw = true;
     let stamp = -1;
     let tick = 0;
@@ -211,7 +211,7 @@ export function mapPanel(ui: UiContext, action: MapActionState): PanelDef {
     /** Sample and paint what the view needs, stopping when this frame's time is used up. */
     function work(): void {
       if (settled) return;
-      const cell = pickLod(view.scale);
+      const cell = viewLod(view);
       const wanted = tilesInView(view, cell);
       const start = performance.now();
       for (const { tx, tz } of wanted) {
@@ -244,7 +244,7 @@ export function mapPanel(ui: UiContext, action: MapActionState): PanelDef {
       ratio = r;
       canvas.width = Math.round(w * r);
       canvas.height = Math.round(hgt * r);
-      unit = parseFloat(getComputedStyle(canvas).getPropertyValue('--u')) || 1;
+      setViewUnit(view, parseFloat(getComputedStyle(canvas).getPropertyValue('--u')) || 1);
       invalidate();
     }
 
@@ -273,14 +273,15 @@ export function mapPanel(ui: UiContext, action: MapActionState): PanelDef {
     }
 
     function drawZoneLabels(c: CanvasRenderingContext2D): void {
-      const sizeOnScreen = 420 * view.scale;
-      if (sizeOnScreen < 34 * unit) return;
+      // Width of a typical land in design pixels decides how much is written on it.
+      const landSize = (ZONE_SIZE * view.scale) / view.unit;
+      if (landSize < 34) return;
       c.textAlign = 'center';
       c.textBaseline = 'middle';
       c.lineJoin = 'round';
-      const named = sizeOnScreen >= 96 * unit;
-      const nameSize = Math.min(17, Math.max(11, sizeOnScreen / 13)) * unit;
-      const levelSize = Math.max(10.5, nameSize * 0.82);
+      const named = landSize >= 96;
+      const nameSize = Math.min(17, Math.max(11, landSize / 13)) * view.unit;
+      const levelSize = Math.max(10.5 * view.unit, nameSize * 0.82);
       for (const zone of store.zones) {
         worldToScreen(view, zone.center.x, zone.center.z, point);
         if (point.x < -80 || point.y < -30 || point.x > view.width + 80 || point.y > view.height + 30) continue;
@@ -296,22 +297,22 @@ export function mapPanel(ui: UiContext, action: MapActionState): PanelDef {
         const tone = TONE_COLORS[levelTone(level, pc.level)] as string;
         const freed = pc.liberated[zone.id] === 1;
         // Labels sit above the centre of a land, which is where its town (and often the character) is drawn.
-        const nameY = point.y - 30 * unit - levelSize;
-        const levelY = named ? nameY + nameSize * 0.62 + levelSize * 0.62 : point.y - 20 * unit;
+        const nameY = point.y - 30 * view.unit - levelSize;
+        const levelY = named ? nameY + nameSize * 0.62 + levelSize * 0.62 : point.y - 20 * view.unit;
         const levelText = !named ? `${level}` : zone.safe ? `Lv ${level} · Haven` : `Lv ${level}`;
         if (named) label(c, zone.name, point.x, nameY, nameSize, '#f6eeda');
         label(c, levelText, point.x, levelY, levelSize, tone);
         if (freed) {
-          const s = (named ? 18 : 14) * unit;
+          const s = (named ? 18 : 14) * view.unit;
           const img = iconImage(BEACON[0], BEACON[1]);
           const half = c.measureText(levelText).width / 2;
-          if (img.complete && img.naturalWidth > 0) c.drawImage(img, point.x - half - s - 3 * unit, levelY - s / 2, s, s);
+          if (img.complete && img.naturalWidth > 0) c.drawImage(img, point.x - half - s - 3 * view.unit, levelY - s / 2, s, s);
         }
       }
     }
 
     function drawPois(c: CanvasRenderingContext2D): void {
-      const size = Math.max(14, Math.min(22, 26 * Math.sqrt(view.scale))) * unit;
+      const size = Math.max(14, Math.min(22, 26 * Math.sqrt(view.scale / view.unit))) * view.unit;
       for (const poi of pois) {
         worldToScreen(view, poi.x, poi.z, point);
         if (point.x < -size || point.y < -size || point.x > view.width + size || point.y > view.height + size) continue;
@@ -321,7 +322,7 @@ export function mapPanel(ui: UiContext, action: MapActionState): PanelDef {
           c.arc(point.x, point.y, size * 0.78, 0, Math.PI * 2);
           c.fillStyle = 'rgba(16, 19, 27, 0.55)';
           c.fill();
-          c.lineWidth = 2 * unit;
+          c.lineWidth = 2 * view.unit;
           c.strokeStyle = '#ffc27a';
           c.stroke();
         }
@@ -332,7 +333,7 @@ export function mapPanel(ui: UiContext, action: MapActionState): PanelDef {
 
     function drawPlayer(c: CanvasRenderingContext2D): void {
       worldToScreen(view, player.pos.x, player.pos.z, point);
-      const s = unit * 1.25;
+      const s = view.unit * 1.25;
       c.save();
       c.translate(Math.min(view.width - 8, Math.max(8, point.x)), Math.min(view.height - 8, Math.max(8, point.y)));
       // The character faces -Z at yaw 0, which is up on a north-up map; yaw grows counter-clockwise.
@@ -366,9 +367,11 @@ export function mapPanel(ui: UiContext, action: MapActionState): PanelDef {
       c.fillStyle = BACKDROP;
       c.fillRect(0, 0, view.width, view.height);
       c.imageSmoothingEnabled = false;
-      const current = pickLod(view.scale);
-      // Coarser and finer tiles that are already cached stand in until the wanted level has been sampled.
-      for (let i = LODS.length - 1; i >= 0; i--) if (LODS[i] !== current) drawTiles(c, LODS[i] as number);
+      const current = viewLod(view);
+      const level = LODS.indexOf(current);
+      // Cached tiles of the coarser levels and of the next finer one stand in until the wanted level has been sampled.
+      for (let i = LODS.length - 1; i > level; i--) drawTiles(c, LODS[i] as number);
+      if (level > 0) drawTiles(c, LODS[level - 1] as number);
       drawTiles(c, current);
       c.imageSmoothingEnabled = true;
       drawZoneLabels(c);
@@ -450,7 +453,7 @@ export function mapPanel(ui: UiContext, action: MapActionState): PanelDef {
 
     function hover(ev: PointerEvent): void {
       const at = local(ev);
-      const hit = nearestPoint(view, pois, at.x, at.y, POI_HIT_PX * unit);
+      const hit = nearestPoint(view, pois, at.x, at.y, POI_HIT_PX * view.unit);
       const poi = hit >= 0 ? (pois[hit] as Poi) : null;
       const world = screenToWorld(view, at.x, at.y);
       const zone = poi ? null : generator.zoneAt(world.x, world.z);
@@ -468,7 +471,7 @@ export function mapPanel(ui: UiContext, action: MapActionState): PanelDef {
     }
 
     function click(at: { x: number; y: number }): void {
-      const hit = nearestPoint(view, pois, at.x, at.y, POI_HIT_PX * unit * 1.3);
+      const hit = nearestPoint(view, pois, at.x, at.y, POI_HIT_PX * view.unit * 1.3);
       if (hit >= 0) {
         selectedPoi = pois[hit] as Poi;
         selectedZone = null;
@@ -537,7 +540,7 @@ export function mapPanel(ui: UiContext, action: MapActionState): PanelDef {
       invalidate();
     }, { passive: false });
     canvas.addEventListener('keydown', (ev) => {
-      const step = 60 * unit;
+      const step = 60 * view.unit;
       if (ev.code === 'ArrowLeft') panBy(view, step, 0);
       else if (ev.code === 'ArrowRight') panBy(view, -step, 0);
       else if (ev.code === 'ArrowUp') panBy(view, 0, step);
@@ -579,7 +582,7 @@ export function mapPanel(ui: UiContext, action: MapActionState): PanelDef {
       info, legend));
 
     detach = (): void => {
-      saved = { generator, cx: view.cx, cz: view.cz, scale: view.scale, follow };
+      saved = { generator, cx: view.cx, cz: view.cz, scale: view.scale / view.unit, follow };
       hideTooltip(canvas);
     };
 

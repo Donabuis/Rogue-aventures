@@ -88,6 +88,8 @@ export function inventoryPanel(ui: UiContext): PanelDef {
       blocker: (stack) => itemsApi.equipBlocker(player, stack),
     };
 
+    let pending: Pending | null = null;
+
     // --- cells -----------------------------------------------------------------------------------
     const cellEls = new Map<string, HTMLElement>();
     function slotCell(source: DragSource, className: string, emptyIcon?: string): ItemCell {
@@ -97,6 +99,7 @@ export function inventoryPanel(ui: UiContext): PanelDef {
       cell.el.tabIndex = 0;
       cellEls.set(id, cell.el);
       attachTooltip(cell.el, () => {
+        if (pending?.dragging) return null;
         const stack = stackAt(source);
         if (stack) return itemInfoNode(playerItemInfo(game, player, stack, source.kind !== 'equip'));
         if (source.kind === 'equip') return tooltipBody(SLOT_LABELS[source.slot], 'Nothing equipped.');
@@ -368,7 +371,6 @@ export function inventoryPanel(ui: UiContext): PanelDef {
     }
 
     // --- pointer handling: click to select, drag to move ------------------------------------------------
-    let pending: Pending | null = null;
     let ghost: HTMLElement | null = null;
     let hoverEl: Element | null = null;
 

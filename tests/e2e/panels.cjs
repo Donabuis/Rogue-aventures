@@ -107,12 +107,12 @@ const windowProblems = (t) => t.eval(() => {
     });
     console.log('setup', JSON.stringify(setup));
     check(setup.level >= 5 && setup.points >= 4, `levelled to ${setup.level} with ${setup.points} skill points`);
-    await frames(t, 4);
-
     // --- HUD additions -------------------------------------------------------------------------------
+    // Fifteen pickups arrived at once: the feed keeps the newest five and lets the rest fade.
+    await t.page.waitForFunction(() => !document.querySelector('.ra-points-badge').hidden && document.querySelectorAll('.ra-feed-line.ra-out').length >= 10, null, { timeout: 20000 });
     const hud = await t.eval(() => ({
       badge: !document.querySelector('.ra-points-badge').hidden && document.querySelector('.ra-points-badge').textContent,
-      feed: [...document.querySelectorAll('.ra-feed-line')].map((e) => e.textContent),
+      feed: [...document.querySelectorAll('.ra-feed-line:not(.ra-out)')].map((e) => e.textContent),
       xp: document.querySelector('.ra-xp-tick').textContent,
     }));
     console.log('hud', JSON.stringify(hud));
@@ -123,14 +123,23 @@ const windowProblems = (t) => t.eval(() => {
       const g = window.__client.game;
       g.items.giveKey(g.player, 'berries', 2);
       g.items.giveKey(g.player, 'berries', 3);
-      const line = [...document.querySelectorAll('.ra-feed-line')].find((e) => e.textContent.includes('Berries'));
-      return { lines: [...document.querySelectorAll('.ra-feed-line')].filter((e) => e.textContent.includes('Berries')).length, text: line && line.textContent };
+      const lines = [...document.querySelectorAll('.ra-feed-line:not(.ra-out)')].filter((e) => e.textContent.includes('Berries'));
+      return { lines: lines.length, text: lines[0] && lines[0].textContent };
     });
     check(merged.lines === 1 && /x(5|10)$/.test(merged.text), `repeated pickups merge into one line (${merged.text})`);
+
+    // A new character who opens no window for a minute is shown the window keys, once.
+    check(await t.eval(() => document.querySelector('.ra-hint').hidden), 'no window-keys hint at first');
+    await t.eval(() => window.__client.ui.update(61));
+    await frames(t, 2);
+    const hint = await t.eval(() => ({ hidden: document.querySelector('.ra-hint').hidden, text: [...document.querySelectorAll('.ra-hint-item')].map((e) => e.textContent).join(' ') }));
+    check(!hint.hidden && hint.text === 'IInventory KSkills MMap', `after a minute without opening a window the hint shows (${hint.text})`);
 
     // --- inventory -----------------------------------------------------------------------------------
     await press(t, 'KeyI');
     check(await isOpen(t, 'inventory'), 'I opens the inventory');
+    await frames(t, 2);
+    check(await t.eval(() => document.querySelector('.ra-hint').hidden && window.__client.game.player.player.flags.uiWindowKeysHint === 1), 'opening a window dismisses the hint for good');
     check(await t.eval(() => window.__client.ui.isBlocking()), 'the inventory blocks game input');
     check((await t.eval(() => document.querySelectorAll('.ra-inv-grid .ra-item').length)) === 40, '40 pack slots');
     check(await t.eval((i) => document.querySelector(`[data-slot="bag:${i}"]`).classList.contains('ra-item-blocked'), setup.cloth), 'gear of another class is marked');

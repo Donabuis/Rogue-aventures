@@ -96,7 +96,7 @@
 .ra-inv-quicklabel { font: 700 calc(var(--u) * 10.5)/1 var(--ra-font); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ra-parch-dim); }
 
 /* --- skills ------------------------------------------------------------------------------------- */
-.ra-skills { display: flex; flex-direction: column; gap: calc(var(--u) * 14); user-select: none; -webkit-user-select: none; }
+.ra-skills { display: flex; flex-direction: column; gap: calc(var(--u) * 11); user-select: none; -webkit-user-select: none; }
 .ra-sk-head { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 22); align-items: start; }
 .ra-sk-class { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: calc(var(--u) * 8) calc(var(--u) * 12); }
 .ra-sk-classname { font: 800 calc(var(--u) * 20)/1.1 var(--ra-font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ra-class, var(--ra-ember)); }
@@ -147,7 +147,7 @@
 .ra-sk-tree { display: grid; grid-template-columns: repeat(3, minmax(0, 2fr)) minmax(0, 1fr); gap: calc(var(--u) * 14); }
 .ra-sk-branch { min-width: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 6); padding: calc(var(--u) * 9) calc(var(--u) * 6) calc(var(--u) * 6); background: rgba(255, 255, 255, 0.03); }
 .ra-sk-branchname { text-align: center; font: 800 calc(var(--u) * 12)/1.2 var(--ra-font-display); letter-spacing: 0.16em; text-indent: 0.16em; text-transform: uppercase; color: var(--ra-class, var(--ra-ember)); }
-.ra-sk-field { position: relative; height: calc(var(--u) * 74 * var(--rows, 4)); }
+.ra-sk-field { position: relative; height: calc(var(--u) * 65 * var(--rows, 4)); }
 .ra-sk-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .ra-sk-lines line { stroke: var(--ra-slate-500); stroke-width: calc(var(--u) * 3); stroke-dasharray: calc(var(--u) * 5) calc(var(--u) * 4); }
 .ra-sk-lines line.ra-on { stroke: var(--ra-class, var(--ra-ember)); stroke-dasharray: none; }
@@ -290,7 +290,7 @@
 .ra-compact .ra-sk-branchname { font-size: calc(var(--u) * 10.5); letter-spacing: 0.08em; text-indent: 0.08em; }
 .ra-compact .ra-sk-node { width: calc(var(--u) * 48); height: calc(var(--u) * 48); margin: calc(var(--u) * -24) 0 0 calc(var(--u) * -24); }
 .ra-compact .ra-sk-nodeicon { font-size: calc(var(--u) * 30); }
-.ra-compact .ra-sk-field { height: calc(var(--u) * 68 * var(--rows, 4)); }
+.ra-compact .ra-sk-field { height: calc(var(--u) * 62 * var(--rows, 4)); }
 .ra-compact .ra-craft-cols { grid-template-columns: minmax(0, 1fr); }
 .ra-compact .ra-craft-list { max-height: calc(var(--u) * 290); }
 .ra-compact .ra-craft-tools { flex-wrap: wrap; gap: calc(var(--u) * 10); }

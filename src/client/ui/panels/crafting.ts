@@ -141,7 +141,6 @@ export function craftingPanel(ui: UiContext): PanelDef {
       const def = itemDefs.find(recipe.output.item);
       const total = made * recipe.output.count;
       game.events.emit('ui:toast', { text: `Crafted ${itemName(recipe.output.item)}${total > 1 ? ` x${total}` : ''}`, kind: 'good', icon: def?.icon ?? 'hammer' });
-      dirty = true;
     }
 
     function drawDetail(): void {
@@ -253,7 +252,6 @@ export function craftingPanel(ui: UiContext): PanelDef {
       const upgrade = smallButton('Upgrade', () => {
         if (!itemsApi.upgradeItem(player, where)) return;
         game.events.emit('ui:toast', { text: `${itemsApi.displayName(stack)} improved`, kind: 'good', icon: 'hammer' });
-        dirty = true;
       }, { variant: 'primary', icon: 'hammer' });
       upgrade.dataset.act = 'upgrade';
       upgrade.disabled = !cost || !affordable;

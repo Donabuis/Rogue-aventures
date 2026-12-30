@@ -300,7 +300,12 @@ export function skillsPanel(ui: UiContext): PanelDef {
         return;
       }
       const node = view.node;
-      const learn = smallButton((pc.skills[node.key] ?? 0) > 0 ? 'Learn next rank' : 'Learn', () => spend(node), { variant: 'primary', icon: 'star' });
+      const rank = pc.skills[node.key] ?? 0;
+      if (rank >= node.maxRank) {
+        detail.replaceChildren(nodeInfo(node, false));
+        return;
+      }
+      const learn = smallButton(rank > 0 ? 'Learn next rank' : 'Learn', () => spend(node), { variant: 'primary', icon: 'star' });
       learn.dataset.act = 'learn';
       learn.disabled = !canSpend(node, pc);
       detail.replaceChildren(nodeInfo(node, false), h('div', 'ra-inv-actions', learn));
