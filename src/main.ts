@@ -48,8 +48,8 @@ window.__dbg = {
     if (client.game) client.game.time.dayTime = dayTime;
   },
   unlockAll(): void {
-    const p = client.game?.player?.player;
-    if (p) for (const k of ['glider', 'climbing', 'doubleJump', 'boat', 'mount', 'lantern']) p.unlocks[k] = Math.max(p.unlocks[k] ?? 0, 1);
+    const g = client.game;
+    if (g?.player) for (const k of ['glider', 'climbing', 'doubleJump', 'boat', 'mount', 'lantern']) g.progression.grantUnlock(g.player, k, 1);
   },
 };
 
