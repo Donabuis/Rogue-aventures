@@ -33,6 +33,9 @@ const DROP_PICKUP_DELAY = 0.6;
 /** Delay on items the holder threw away, so they are not vacuumed straight back up. */
 const DROP_DISCARD_DELAY = 2.5;
 const MAGNET_RADIUS = 2.2;
+/** Discarded items are tossed in an arc that lands them outside the magnet radius, so they stay where they fall. */
+const THROW_SPEED = 4.6;
+const THROW_LIFT = 4;
 const COLLECT_RADIUS = 0.75;
 const MAGNET_SPEED = 9;
 const MERGE_RADIUS = 1;
@@ -594,7 +597,8 @@ export function createItemsSystem(game: Game): System & ItemsApi {
 
   unsubscribe.push(events.on('interact', ({ player, focus }) => {
     const b = focus.block;
-    if (focus.type !== 'block' || !b || game.world.getBlock(b.x, b.y, b.z) !== b.id) return;
+    // The focus may be a tick old: act only if the block is still there and still offers this interaction.
+    if (focus.type !== 'block' || !b || game.world.getBlock(b.x, b.y, b.z) !== b.id || blockDef(b.id).interact !== focus.kind) return;
     if (focus.kind === 'harvest') harvest(player, b);
     else if (focus.kind === 'crate') breakCrate(player, b);
     else if (focus.kind === 'treasure') openTreasure(player, b);
@@ -836,8 +840,9 @@ export function createItemsSystem(game: Game): System & ItemsApi {
       const reach = (e.body?.radius ?? 0.3) + 0.6;
       const drop = api.spawnDrop({ x: e.pos.x - Math.sin(e.yaw) * reach, y: e.pos.y + 0.8, z: e.pos.z - Math.cos(e.yaw) * reach }, thrown);
       (drop.drop as NonNullable<Entity['drop']>).pickupDelay = DROP_DISCARD_DELAY;
-      drop.vel.x = -Math.sin(e.yaw) * 2.5;
-      drop.vel.z = -Math.cos(e.yaw) * 2.5;
+      drop.vel.x = -Math.sin(e.yaw) * THROW_SPEED;
+      drop.vel.y = THROW_LIFT;
+      drop.vel.z = -Math.cos(e.yaw) * THROW_SPEED;
       changed(e);
     },
 
