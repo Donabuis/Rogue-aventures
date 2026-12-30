@@ -215,13 +215,13 @@ export function createMinimap(ui: UiContext): Minimap {
     for (const poi of pois) {
       const x = centre + (poi.x - p.pos.x) * toMap;
       const y = centre + (poi.z - p.pos.z) * toMap;
-      if (x < 6 || y < 6 || x > BASE_PX - 6 || y > BASE_PX - 6) continue;
+      if (x < 8 || y < 8 || x > BASE_PX - 8 || y > BASE_PX - 8) continue;
       const [id, color] = POI_ICONS[poi.type] ?? ['flag', '#e8d5a8'];
       const img = iconImage(id, color);
       c.globalAlpha = discovered && discovered[poi.id] ? 1 : 0.6;
       c.fillStyle = 'rgba(16, 19, 27, 0.78)';
-      c.fillRect(Math.round(x) - 8, Math.round(y) - 8, 16, 16);
-      if (img.complete && img.naturalWidth > 0) c.drawImage(img, Math.round(x) - 7, Math.round(y) - 7, 14, 14);
+      c.fillRect(Math.round(x) - 9, Math.round(y) - 9, 18, 18);
+      if (img.complete && img.naturalWidth > 0) c.drawImage(img, Math.round(x) - 8, Math.round(y) - 8, 16, 16);
       c.globalAlpha = 1;
     }
 

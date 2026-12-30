@@ -8,7 +8,7 @@ import type { ZoneInfo } from '../../sim/world/types';
 import type { UiContext } from './context';
 import { classBinding, h, icon, numberBinding, retrigger, setIcon, styleBinding, textBinding } from './dom';
 import {
-  abilityFallbackName, bearingFromYaw, cssColor, formatClock, formatCooldown, formatDuration, formatNumber, keyLabel, levelTone,
+  abilityFallbackName, bearingFromYaw, compassPoint, cssColor, formatClock, formatCooldown, formatDuration, formatNumber, keyLabel, levelTone,
   quantize, titleCase,
 } from './format';
 import { createMinimap } from './minimap';
@@ -84,6 +84,8 @@ interface Slot {
   iconEl: HTMLElement;
   /** Content currently drawn: ability or item key, '' when empty. */
   shown: string | null;
+  /** Quick items only: where the item's cooldown lives in CombatComponent.cooldowns (`item:<key>`). */
+  cdKey: string;
   /** Largest cooldown seen for the shown content, used when the registry has no duration for it. */
   cdTotal: number;
   tipTitle: string;
@@ -109,10 +111,16 @@ function createSlot(spec: SlotSpec): Slot {
   const box = h('div', 'ra-slot-box', iconEl, cdEl, cdText, countEl, keyEl);
   const el = h('div', `ra-slot ra-slot-${spec.kind}`, box, nameEl);
   const slot: Slot = {
-    spec, el, iconEl, shown: null, cdTotal: 0, tipTitle: '', tipText: '',
-    setKey: textBinding(keyEl), setName: textBinding(nameEl), setCount: numberBinding(countEl, (n) => (n > 1 ? formatNumber(n) : '')),
-    setCd: numberCss(cdEl, '--cd'), setCdText: numberBinding(cdText, (tenths) => formatCooldown(tenths / 10)), setEmpty: classBinding(el, 'ra-slot-empty'), setCooling: classBinding(el, 'ra-slot-cooling'),
-    setStarved: classBinding(el, 'ra-slot-starved'), setActive: classBinding(el, 'ra-slot-active'),
+    spec, el, iconEl, shown: null, cdKey: '', cdTotal: 0, tipTitle: '', tipText: '',
+    setKey: textBinding(keyEl),
+    setName: textBinding(nameEl),
+    setCount: numberBinding(countEl, (n) => (n > 1 ? formatNumber(n) : '')),
+    setCd: numberCss(cdEl, '--cd'),
+    setCdText: numberBinding(cdText, (tenths) => formatCooldown(tenths / 10)),
+    setEmpty: classBinding(el, 'ra-slot-empty'),
+    setCooling: classBinding(el, 'ra-slot-cooling'),
+    setStarved: classBinding(el, 'ra-slot-starved'),
+    setActive: classBinding(el, 'ra-slot-active'),
   };
   attachTooltip(box, () => (slot.tipTitle ? tooltipBody(slot.tipTitle, slot.tipText) : null));
   return slot;
@@ -209,7 +217,7 @@ export function createHud(ui: UiContext): Hud {
   const compassTrack = h('div', 'ra-compass-track');
   for (let deg = -COMPASS_PAD_DEG; deg <= 360 + COMPASS_PAD_DEG; deg += 15) {
     const norm = ((deg % 360) + 360) % 360;
-    const label = norm % 45 === 0 ? ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][norm / 45] : '';
+    const label = norm % 45 === 0 ? compassPoint(norm) : '';
     const mark = h('span', `ra-compass-mark${label ? (label.length === 1 ? ' ra-compass-major' : ' ra-compass-minor') : ''}${norm === 0 ? ' ra-compass-north' : ''}`, label);
     mark.style.left = `calc(var(--u) * ${(deg + COMPASS_PAD_DEG) * COMPASS_PX_PER_DEG})`;
     compassTrack.append(mark);
@@ -337,6 +345,7 @@ export function createHud(ui: UiContext): Hud {
         const def = items.find(stack.key);
         if (slot.shown !== stack.key) {
           slot.shown = stack.key;
+          slot.cdKey = `item:${stack.key}`;
           slot.cdTotal = def?.useCooldown ?? 0;
           const name = def?.name ?? titleCase(stack.key);
           setIcon(slot.iconEl, def?.icon ?? spec.fallbackIcon, def?.color ?? 0xf0e4c8);
@@ -348,7 +357,7 @@ export function createHud(ui: UiContext): Hud {
         slot.setCount(stack.count);
         slot.setStarved(false);
         slot.setActive(false);
-        updateCooldown(slot, combat.cooldowns[`item:${stack.key}`] ?? 0);
+        updateCooldown(slot, combat.cooldowns[slot.cdKey] ?? 0);
         continue;
       }
       let key: string | null | undefined;

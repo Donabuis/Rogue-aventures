@@ -2,6 +2,7 @@
 import { GAME_TITLE } from '../../core/constants';
 import { rand2 } from '../../core/rng';
 import { classes } from '../../content';
+import { loadContent } from '../../content/load';
 import type { Appearance, ClassDef } from '../../sim/progression/types';
 import type { UiContext } from './context';
 import { button, h, icon } from './dom';
@@ -24,7 +25,7 @@ export interface TitleFlow {
 type View = 'main' | 'create' | 'saves';
 
 const SKIN_TONES = [0xf6d7b8, 0xe8b88a, 0xd19a6a, 0xb97a4e, 0x8d5a38, 0x5f3b25, 0xa9b996, 0x9fb0d0];
-const HAIR_COLORS = [0x1b1614, 0x4a3222, 0x7a4a26, 0xb5762f, 0xe0c068, 0xf1ead8, 0x9a9a9a, 0xb33a2a, 0x3f6fb5, 0x6a3f8f, 0x3f8f5a, 0xe77fa8];
+const HAIR_COLORS = [0x1b1614, 0x4a3222, 0x7a4a26, 0xb5762f, 0xe0c068, 0xf1ead8, 0x9a9a9a, 0xb33a2a, 0x3f6fb5, 0x6a3f8f, 0x3f8f5a];
 const OUTFIT_COLORS = [0x8a8f98, 0x4f7a3a, 0x3f4f9a, 0x2f2a3a, 0x9a3a32, 0x7a5536, 0xe8e2d0, 0x2f7f86, 0x6a3f8f, 0xc86a2a, 0x39424f];
 const TRIM_COLORS = [0xd9a441, 0x7a5536, 0xc9b458, 0xb76bff, 0xe8e2d0, 0x9a3a32, 0x2f7f86, 0x6fb04a, 0x4c8fff, 0x1e222b, 0xff8b3d];
 export const HAIR_STYLES = ['Cropped', 'Tousled', 'Long', 'Topknot', 'Braid', 'Shaved'];
@@ -113,17 +114,17 @@ function createBackdrop(): { canvas: HTMLCanvasElement; resize(): void; draw(tim
         ctx.fillStyle = l.color;
         for (let x = 0; x < cols; x++) {
           const wx = x + scroll;
-          let top = ridge(layer, wx);
-          if (l.trees) {
-            // Blocky trees: a trunk column with a three-wide canopy, placed by a per-column hash.
-            for (let o = -1; o <= 1; o++) {
-              if (rand2(77 + layer, wx + o, 3) < 0.045) {
-                const ground = ridge(layer, wx + o);
-                top = Math.min(top, o === 0 ? ground - 7 : ground - 6);
-              }
-            }
-          }
+          const top = ridge(layer, wx);
           ctx.fillRect(x, top, 1, rows - top);
+          if (!l.trees) continue;
+          // Blocky trees: a one-wide trunk under a three-wide canopy, placed by a per-column hash.
+          for (let o = -1; o <= 1; o++) {
+            if (rand2(77 + layer, wx + o, 3) >= 0.05) continue;
+            const ground = ridge(layer, wx + o);
+            const tall = 6 + Math.floor(rand2(78 + layer, wx + o, 4) * 3);
+            if (o === 0) ctx.fillRect(x, ground - tall, 1, tall);
+            else ctx.fillRect(x, ground - tall + 1, 1, 3);
+          }
         }
       }
       for (let i = 0; i < 46; i++) {
@@ -542,6 +543,8 @@ export function createTitleFlow(ui: UiContext): TitleFlow {
       return visible;
     },
     show(): void {
+      // No Game exists yet on the title screen, so make sure the class registry is filled.
+      loadContent();
       visible = true;
       el.hidden = false;
       backdrop.resize();

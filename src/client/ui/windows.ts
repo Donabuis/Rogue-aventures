@@ -19,6 +19,8 @@ export interface Windows {
   closeAll(): void;
   toggle(id: string): void;
   isOpen(id: string): boolean;
+  /** True when a panel with this id is registered. */
+  has(id: string): boolean;
   isBlocking(): boolean;
   isPausing(): boolean;
   /** Handle a key press during play: toggles the panel bound to it. True when the key was used. */
@@ -145,6 +147,7 @@ export function createWindows(ui: UiContext): Windows {
       else api.open(id);
     },
     isOpen: (id: string) => stack.isOpen(id),
+    has: (id: string) => defs.has(id),
     isBlocking: () => stack.isBlocking(),
     isPausing: () => stack.isPausing(),
     hotkey(code: string): boolean {

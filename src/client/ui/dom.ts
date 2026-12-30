@@ -11,10 +11,6 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, className?: str
   return el;
 }
 
-export function clear(el: Element): void {
-  el.replaceChildren();
-}
-
 /** An icon wrapped in a span. `size` is in design pixels; omit to follow the font size. */
 export function icon(id: string, color?: string | number, size?: number, className = 'ra-ico'): HTMLSpanElement {
   const span = document.createElement('span');
@@ -25,10 +21,6 @@ export function icon(id: string, color?: string | number, size?: number, classNa
 
 export function setIcon(el: Element, id: string, color?: string | number, size?: number): void {
   el.innerHTML = iconSvg(id, color, size);
-}
-
-export function setVisible(el: HTMLElement, visible: boolean): void {
-  el.hidden = !visible;
 }
 
 export interface ButtonOptions {
@@ -62,10 +54,14 @@ export function textBinding(el: Element): (value: string) => void {
 /** Like textBinding for numeric values: `format` only runs when the number changed. */
 export function numberBinding(el: Element, format: (value: number) => string): (value: number) => void {
   let last = Number.NaN;
+  let shown: string | null = null;
   return (value) => {
     if (value === last) return;
     last = value;
-    el.textContent = format(value);
+    const text = format(value);
+    if (text === shown) return;
+    shown = text;
+    el.textContent = text;
   };
 }
 

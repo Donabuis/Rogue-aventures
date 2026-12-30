@@ -127,6 +127,7 @@ export function createUi(client: Client): UiApi {
   const onLockChange = (): void => {
     if (document.pointerLockElement) {
       hadPointerLock = true;
+      hideTooltip();
       return;
     }
     if (!hadPointerLock) return;
@@ -144,7 +145,7 @@ export function createUi(client: Client): UiApi {
       ev.on('ui:toast', (e) => notices.toast(e.text, e.kind, e.icon)),
       ev.on('ui:banner', (e) => notices.banner(e.title, e.subtitle, e.kind)),
       ev.on('ui:open', (e) => {
-        if (api.openPanel(e.panel, e.data) || warnedPanels.has(e.panel)) return;
+        if (api.openPanel(e.panel, e.data) || windows.has(e.panel) || warnedPanels.has(e.panel)) return;
         warnedPanels.add(e.panel);
         console.warn(`[ui] 'ui:open' asked for panel "${e.panel}", which is not registered`);
       }),
