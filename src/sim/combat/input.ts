@@ -439,12 +439,11 @@ export function installInput(ctx: Ctx): { update(dt: number): void } {
       if (toastGap > 0) toastGap -= dt;
 
       const a = c.action;
+      // Lock-on: the button toggles it, and a lock that no longer holds (target dead, gone or too far) is dropped every tick.
       if (!living(p)) c.targetId = null;
-      else if (locked(p) !== null) {
-        if (input.pressed.lockOn && !input.blocked) c.targetId = null;
-      } else if (input.pressed.lockOn && !input.blocked) {
-        const target = lockCandidate(p);
-        if (target) c.targetId = target.id;
+      else {
+        const holding = locked(p) !== null;
+        if (input.pressed.lockOn && !input.blocked) c.targetId = holding ? null : lockCandidate(p)?.id ?? null;
       }
       if (input.blocked || !living(p)) {
         buffered = null;
