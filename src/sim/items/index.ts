@@ -181,17 +181,23 @@ export function createItemsSystem(game: Game): System & ItemsApi {
 
   // ---------------------------------------------------------------- equipment
 
+  /**
+   * Worn gear only works while its wearer could equip it. After a class switch, whatever the new class cannot
+   * use (or is too low a level for) stays in its slot but lies dormant, and wakes when the wearer qualifies again.
+   */
+  const isActive = (e: Entity, stack: ItemStack | null | undefined): stack is ItemStack => !!stack && api.equipBlocker(e, stack) === null;
+
   function applySlot(e: Entity, slot: EquipSlot): void {
     const stack = e.inventory?.equipment[slot];
-    setStatMods(e, `gear:${slot}`, stack ? gearMods(stack) : []);
+    setStatMods(e, `gear:${slot}`, isActive(e, stack) ? gearMods(stack) : []);
   }
 
   function refreshHeld(e: Entity): void {
     const v = e.visual;
     const eq = e.inventory?.equipment;
     if (!v || !eq) return;
-    v.heldMain = eq.mainhand?.key ?? null;
-    v.heldOff = eq.offhand?.key ?? null;
+    v.heldMain = isActive(e, eq.mainhand) ? eq.mainhand.key : null;
+    v.heldOff = isActive(e, eq.offhand) ? eq.offhand.key : null;
   }
 
   /** Rebuild every 'gear:<slot>' modifier source and the held item visuals from the equipment. */
@@ -623,6 +629,13 @@ export function createItemsSystem(game: Game): System & ItemsApi {
   }));
 
   unsubscribe.push(events.on('player:spawned', ({ player }) => applyEquipment(player)));
+
+  // Which worn gear is usable depends on the class and its level.
+  const requalify = ({ player }: { player: Entity }): void => {
+    applyEquipment(player);
+    changed(player);
+  };
+  unsubscribe.push(events.on('player:classChanged', requalify), events.on('player:levelUp', requalify));
 
   // ---------------------------------------------------------------- system and API
 

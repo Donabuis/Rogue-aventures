@@ -37,7 +37,11 @@ function levelScale(stat: StatKey, level: number): number {
   }
 }
 
-const round = (v: number, stat: StatKey): number => (RATIO_STATS.has(stat) ? Math.round(v * 1000) / 1000 : Math.round(v * 10) / 10);
+/** Resource pools are whole numbers everywhere else in the game, so gear never adds a fraction of a point to them. */
+const WHOLE_STATS = new Set<string>(['maxHp', 'maxMp', 'maxStamina']);
+
+const round = (v: number, stat: StatKey): number =>
+  RATIO_STATS.has(stat) ? Math.round(v * 1000) / 1000 : WHOLE_STATS.has(stat) ? Math.round(v) : Math.round(v * 10) / 10;
 
 /** Base stats of a gear instance (before affixes): the definition's level-1 stats scaled by level, upgrades and rarity. */
 export function gearBaseStats(def: ItemDef, gear: GearInstance): Record<string, number> {

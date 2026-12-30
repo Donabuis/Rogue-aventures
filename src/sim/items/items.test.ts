@@ -3,7 +3,7 @@ import { creatures, items, recipes } from '../../content';
 import { B } from '../../content/blocks';
 import type { Entity } from '../../core/entity';
 import { Game } from '../../core/game';
-import { tierForLevel } from '../balance';
+import { tierForLevel, xpToNext } from '../balance';
 import type { CreatureRank } from '../creatures/types';
 import { FLOOR, createArena } from '../physics/test-world';
 import { getStat } from '../stats/stats';
@@ -313,6 +313,39 @@ describe('equipment', () => {
     expect(inv.slots[great]!.key).toBe('worn_greatsword');
     expect(api.unequip(p, 'offhand')).toBe(false);
     expect(rig.toasts).toContain('Your pack is full.');
+  });
+
+  it('lets gear the current class cannot use lie dormant in its slot until it qualifies again', () => {
+    const rig = setup('vanguard');
+    const { game, api, p, inv } = rig;
+    game.progression.addXp(p, xpToNext(1) + xpToNext(2) + xpToNext(3));
+    expect(p.player!.level).toBe(4);
+    api.equip(p, giveGear(rig, 'worn_sword', 4));
+    api.equip(p, giveGear(rig, 'worn_shield', 1));
+    api.equip(p, giveGear(rig, 'worn_plate_chest', 1));
+    api.equip(p, giveGear(rig, 'worn_ring', 6));
+    const worn = JSON.stringify(inv.equipment);
+    const armor = getStat(p, 'armor');
+    const active = (): string[] => Object.keys(p.stats!.mods).filter((k) => k.startsWith('gear:')).sort();
+    expect(active()).toEqual(['gear:chest', 'gear:mainhand', 'gear:offhand', 'gear:ring']);
+
+    // A level 1 shade can swing the sword, but not carry the shield, wear plate or use a level 6 ring.
+    expect(game.progression.switchClass(p, 'shade')).toBe(true);
+    expect(JSON.stringify(inv.equipment)).toBe(worn);
+    expect(active()).toEqual(['gear:mainhand']);
+    expect(p.visual!.heldMain).toBe('worn_sword');
+    expect(p.visual!.heldOff).toBeNull();
+    expect(getStat(p, 'armor')).toBe(p.stats!.base.armor);
+
+    game.progression.addXp(p, xpToNext(1) + xpToNext(2));
+    expect(p.player!.level).toBe(3);
+    expect(active()).toEqual(['gear:mainhand', 'gear:ring']);
+
+    expect(game.progression.switchClass(p, 'vanguard')).toBe(true);
+    expect(active()).toEqual(['gear:chest', 'gear:mainhand', 'gear:offhand', 'gear:ring']);
+    expect(p.visual!.heldOff).toBe('worn_shield');
+    expect(getStat(p, 'armor')).toBeCloseTo(armor, 9);
+    expect(JSON.stringify(inv.equipment)).toBe(worn);
   });
 
   it('creates gear through the api, rolling from the game rng when no seed is given', () => {
