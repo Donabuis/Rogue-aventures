@@ -119,8 +119,31 @@ const wants = (name) => !only || only.includes(name);
       const w = await t.eval(() => ({ ...window.__client.render.getLayer('atmosphere').weather(), p: window.__client.render.ctx.env.precipitation }));
       check(w.kind === 'rain' && w.intensity === 1 && w.p > 0.5, `forced weather: ${w.kind} at intensity ${w.intensity}, precipitation ${w.p.toFixed(2)}`);
       await shot('rain');
+      // A storm: lightning within a minute of game time, announced by a thunder cue.
       await weather('storm');
-      await frames(4);
+      const storm = await t.eval(async () => {
+        const c = window.__client;
+        const env = c.render.ctx.env;
+        const frame = () => new Promise((done) => requestAnimationFrame(done));
+        let thunder = 0;
+        let flash = 0;
+        const off = c.game.events.on('sfx', (e) => {
+          if (e.name === 'thunder') thunder++;
+        });
+        c.game.paused = false;
+        await frame();
+        const calm = env.ambientIntensity;
+        for (let i = 0; i < 180 && thunder === 0; i++) {
+          window.__dbg.step(20);
+          await frame();
+          flash = Math.max(flash, env.ambientIntensity - calm);
+        }
+        for (let i = 0; i < 40 && thunder === 0; i++) await frame();
+        c.game.paused = true;
+        off();
+        return { thunder, flash };
+      });
+      check(storm.thunder > 0 && storm.flash > 0.3, `storm: lightning lit the scene (+${storm.flash.toFixed(2)} ambient) and thunder followed`);
       await weather(null);
       const natural = await t.eval(() => window.__client.render.getLayer('atmosphere').weather());
       check(typeof natural.kind === 'string' && natural.intensity >= 0 && natural.intensity <= 1, `natural weather at the spawn: ${natural.kind} ${natural.intensity.toFixed(2)}`);

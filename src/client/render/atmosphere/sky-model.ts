@@ -150,7 +150,7 @@ export function skyColors(dayTime: number, skyTint: number, fogColor: number, ou
   out.ambientSky.r += (out.horizon.r - out.ambientSky.r) * 0.25;
   out.ambientSky.g += (out.horizon.g - out.ambientSky.g) * 0.25;
   out.ambientSky.b += (out.horizon.b - out.ambientSky.b) * 0.25;
-  mixHex(out.ambientGround, 0x1a1e2c, 0x8a7a5a, day);
+  mixHex(out.ambientGround, 0x2b3147, 0x8a7a5a, day);
   out.ambientIntensity = 0.62 + 0.48 * day;
 
   mixHex(out.cloudTop, 0x2a3350, 0xffffff, day);
