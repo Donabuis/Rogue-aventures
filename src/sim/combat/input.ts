@@ -2,8 +2,18 @@ import type { Entity } from '../../core/entity';
 import type { Action } from '../../core/input';
 import { type Vec3, dirFromYawPitch, forwardFromYaw } from '../../core/math';
 import { abilities, classes, items } from '../../content';
-import { type Ctx, type UseBlocker, canHitTarget, centerY, chestY, heightOf, living, radiusOf } from './shared';
+import { type Ctx, type UseBlocker, canHitTarget, centerY, chestY, heightOf, hostileTeams, living, radiusOf } from './shared';
 import type { AbilityDef, ActiveAction } from './types';
+
+declare module '../../core/input' {
+  interface InputState {
+    /**
+     * Multiplier on the ranged aim-assist angle, written by the client for the device in use: 1 (or absent) for a
+     * mouse, larger for thumbsticks and touch, 0 to turn the ranged assist off.
+     */
+    aimAssist?: number;
+  }
+}
 
 /** Seconds a press is remembered while the character is busy. */
 const INPUT_BUFFER = 0.25;
@@ -15,6 +25,26 @@ const AIM_ASSIST = 0.3;
 const SOFT_TARGET = 0.14;
 const ERROR_SOUND_GAP = 0.4;
 const ERROR_TOAST_GAP = 2;
+
+/** Melee aim assist: an enemy whose body is within this many blocks is swung at instead of the empty air ahead. */
+export const MELEE_ASSIST_RANGE = 4.5;
+/** Lunges and charges look as far as their own range, up to this. */
+export const MELEE_ASSIST_MAX_RANGE = 8;
+/**
+ * Half-angle (radians) around the camera heading in which melee assist looks: the front half plus a little, so an
+ * enemy that circled to the character's side is still hit while one behind the character never is.
+ */
+export const MELEE_ASSIST_ANGLE = (100 * Math.PI) / 180;
+/** Enemies this far above or below the character's feet are out of a swing's reach. */
+const MELEE_ASSIST_HEIGHT = 3;
+/** Ranking of melee candidates is angle to the heading first; each block of distance counts as this many radians. */
+export const MELEE_ASSIST_DISTANCE_WEIGHT = 0.06;
+/** Ranged aim assist: a crosshair ray passing this close (radians, seen from the camera) to an enemy's chest aims at it. */
+export const RANGED_ASSIST_ANGLE = (2.5 * Math.PI) / 180;
+/** Lock-on picks the enemy nearest the crosshair within this many blocks... */
+export const LOCK_RANGE = 30;
+/** ...and lets go once it is further away than this (a margin, so a target at the edge does not flicker). */
+export const LOCK_BREAK_RANGE = 36;
 
 /** Checked in this order when several buttons go down in the same tick. */
 const BUTTONS: readonly Action[] = ['ultimate', 'ability3', 'ability2', 'ability1', 'special', 'attack'];
@@ -41,6 +71,8 @@ export function installInput(ctx: Ctx): { update(dt: number): void } {
   const aimPoint = { x: 0, y: 0, z: 0 };
   let aimHasPoint = false;
   let aimTarget: number | null = null;
+  const sightFrom = { x: 0, y: 0, z: 0 };
+  const sightTo = { x: 0, y: 0, z: 0 };
 
   /** First ability of the basic chain: the weapon's if it grants one, otherwise the class's. */
   function chainStart(p: Entity): AbilityDef | undefined {
@@ -77,6 +109,113 @@ export function installInput(ctx: Ctx): { update(dt: number): void } {
     return false;
   }
 
+  /** Abilities that swing or lunge at what is next to the character: these get melee aim assist. */
+  function melee(def: AbilityDef): boolean {
+    for (const e of def.effects) {
+      if (e.type === 'melee' || (e.type === 'dash' && e.damage !== undefined)) return true;
+    }
+    return false;
+  }
+
+  /** An enemy the assists may pick: on a hostile team, or a wild creature that has turned on the player. Never a stealthed one. */
+  function enemy(p: Entity, e: Entity): boolean {
+    const team = p.combat?.team;
+    const other = e.combat;
+    if (e === p || team === undefined || other === undefined || !living(e) || ctx.flag(e, 'stealth')) return false;
+    return hostileTeams(team, other.team) || (other.targetId === p.id && canHitTarget(p, team, e, e.id));
+  }
+
+  function sees(p: Entity, e: Entity): boolean {
+    sightFrom.x = p.pos.x;
+    sightFrom.y = chestY(p);
+    sightFrom.z = p.pos.z;
+    sightTo.x = e.pos.x;
+    sightTo.y = centerY(e);
+    sightTo.z = e.pos.z;
+    return game.world.lineOfSight(sightFrom, sightTo);
+  }
+
+  /** The player's locked target while the lock holds, otherwise null (and the lock is dropped). */
+  function locked(p: Entity): Entity | null {
+    const c = p.combat;
+    if (!c || c.targetId === null) return null;
+    const e = game.entities.get(c.targetId);
+    if (e && living(e) && !ctx.flag(e, 'stealth') && Math.hypot(e.pos.x - p.pos.x, e.pos.y - p.pos.y, e.pos.z - p.pos.z) <= LOCK_BREAK_RANGE) return e;
+    c.targetId = null;
+    return null;
+  }
+
+  /** The visible enemy nearest the crosshair within LOCK_RANGE. */
+  function lockCandidate(p: Entity): Entity | null {
+    let dx = input.aimDir.x;
+    let dy = input.aimDir.y;
+    let dz = input.aimDir.z;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 1e-6) return null;
+    dx /= len;
+    dy /= len;
+    dz /= len;
+    let best: Entity | null = null;
+    let bestCos = -2;
+    candidates.length = 0;
+    game.entities.queryRadius(p.pos, LOCK_RANGE, undefined, candidates);
+    for (let i = 0; i < candidates.length; i++) {
+      const e = candidates[i] as Entity;
+      if (!enemy(p, e) || Math.abs(e.pos.y - p.pos.y) > LOCK_RANGE) continue;
+      const ex = e.pos.x - input.aimOrigin.x;
+      const ey = centerY(e) - input.aimOrigin.y;
+      const ez = e.pos.z - input.aimOrigin.z;
+      const d = Math.hypot(ex, ey, ez);
+      const cos = d > 1e-6 ? (ex * dx + ey * dy + ez * dz) / d : 1;
+      if (cos < bestCos || (cos === bestCos && best !== null && e.id > best.id) || !sees(p, e)) continue;
+      bestCos = cos;
+      best = e;
+    }
+    return best;
+  }
+
+  /**
+   * Melee aim assist: the enemy a swing along the heading (refX, refZ) should turn to, or null. Candidates are within
+   * `range` blocks (to the edge of their body) and MELEE_ASSIST_ANGLE of the heading, in line of sight; the one
+   * closest to the heading wins, with distance breaking near-ties.
+   */
+  function meleeCandidate(p: Entity, refX: number, refZ: number, range: number): Entity | null {
+    let best: Entity | null = null;
+    let bestScore = Infinity;
+    candidates.length = 0;
+    game.entities.queryRadius(p.pos, range + 3, undefined, candidates);
+    for (let i = 0; i < candidates.length; i++) {
+      const e = candidates[i] as Entity;
+      if (!enemy(p, e)) continue;
+      if (e.pos.y - p.pos.y > MELEE_ASSIST_HEIGHT || p.pos.y - (e.pos.y + heightOf(e)) > MELEE_ASSIST_HEIGHT) continue;
+      const ex = e.pos.x - p.pos.x;
+      const ez = e.pos.z - p.pos.z;
+      const d = Math.hypot(ex, ez);
+      const gap = Math.max(0, d - radiusOf(e));
+      if (gap > range) continue;
+      const angle = d > 1e-4 ? Math.acos(Math.max(-1, Math.min(1, (ex * refX + ez * refZ) / d))) : 0;
+      if (angle > MELEE_ASSIST_ANGLE) continue;
+      const score = angle + gap * MELEE_ASSIST_DISTANCE_WEIGHT;
+      if (score > bestScore || (score === bestScore && best !== null && e.id > best.id) || !sees(p, e)) continue;
+      bestScore = score;
+      best = e;
+    }
+    return best;
+  }
+
+  /** Point the result of `aim` flat at an entity. False when it stands on top of the character and gives no direction. */
+  function aimFlatAt(p: Entity, e: Entity): boolean {
+    const ex = e.pos.x - p.pos.x;
+    const ez = e.pos.z - p.pos.z;
+    const d = Math.hypot(ex, ez);
+    if (d < 1e-4) return false;
+    aimDir.x = ex / d;
+    aimDir.y = 0;
+    aimDir.z = ez / d;
+    aimTarget = e.id;
+    return true;
+  }
+
   /** Distance along a ray at which it enters an entity's (slightly enlarged) box, or -1. */
   function rayHit(e: Entity, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number): number {
     const r = radiusOf(e) + AIM_ASSIST;
@@ -102,19 +241,56 @@ export function installInput(ctx: Ctx): { update(dt: number): void } {
 
   /**
    * Work out where an ability used now would go. Ranged abilities aim at the point under the crosshair
-   * (terrain or an enemy, up to AIM_RANGE) and fly there from the character's chest. Everything else goes
-   * where the character faces: for attack and special that is the camera's heading, which the player
-   * controller turns the character to while those buttons are held.
+   * (terrain or an enemy, up to AIM_RANGE) and fly there from the character's chest; a crosshair that only just
+   * misses an enemy is pulled onto its chest. Everything else goes where the character faces: for attack and
+   * special that is the camera's heading, which the player controller turns the character to while those buttons
+   * are held. Swings and lunges turn to an enemy near that heading instead of cutting the air beside it, and
+   * with a locked target everything aimed goes at that target.
    */
   function aim(p: Entity, def: AbilityDef, button: Action): void {
     aimHasPoint = false;
     aimTarget = null;
+    const lock = locked(p);
     if (!ranged(def)) {
-      const f = forwardFromYaw(button === 'attack' || button === 'special' ? input.cameraYaw : p.yaw);
+      const camera = button === 'attack' || button === 'special';
+      const f = forwardFromYaw(camera ? input.cameraYaw : p.yaw);
       aimDir.x = f.x;
       aimDir.y = 0;
       aimDir.z = f.z;
+      if (!melee(def)) return;
+      if (lock) {
+        aimFlatAt(p, lock);
+        return;
+      }
+      const range = Math.min(MELEE_ASSIST_MAX_RANGE, Math.max(MELEE_ASSIST_RANGE, def.range));
+      let target = meleeCandidate(p, f.x, f.z, range);
+      // A loadout ability follows the character's facing first; with nobody there, it turns to who the camera looks at.
+      if (!target && !camera) {
+        const c = forwardFromYaw(input.cameraYaw);
+        target = meleeCandidate(p, c.x, c.z, range);
+      }
+      if (target) aimFlatAt(p, target);
       return;
+    }
+    const cx = p.pos.x;
+    const cy = chestY(p);
+    const cz = p.pos.z;
+    if (lock) {
+      aimPoint.x = lock.pos.x;
+      aimPoint.y = chestY(lock);
+      aimPoint.z = lock.pos.z;
+      const lx = aimPoint.x - cx;
+      const ly = aimPoint.y - cy;
+      const lz = aimPoint.z - cz;
+      const ld = Math.hypot(lx, ly, lz);
+      if (ld > 1e-4) {
+        aimHasPoint = true;
+        aimTarget = lock.id;
+        aimDir.x = lx / ld;
+        aimDir.y = ly / ld;
+        aimDir.z = lz / ld;
+        return;
+      }
     }
     let dx = input.aimDir.x;
     let dy = input.aimDir.y;
@@ -130,9 +306,6 @@ export function installInput(ctx: Ctx): { update(dt: number): void } {
       dy /= len;
       dz /= len;
     }
-    const cx = p.pos.x;
-    const cy = chestY(p);
-    const cz = p.pos.z;
     // Start level with the character, so nothing between the camera and the character is aimed at.
     const skip = Math.max(0, (cx - input.aimOrigin.x) * dx + (cy - input.aimOrigin.y) * dy + (cz - input.aimOrigin.z) * dz);
     const ox = input.aimOrigin.x + dx * skip;
@@ -143,11 +316,27 @@ export function installInput(ctx: Ctx): { update(dt: number): void } {
 
     let soft: number | null = null;
     let softAngle = SOFT_TARGET;
+    let assisted: Entity | null = null;
+    let assistAngle = RANGED_ASSIST_ANGLE * (input.aimAssist ?? 1);
+    const assistRange = Math.min(wall ? wall.dist : AIM_RANGE, Math.max(def.range, 8));
     candidates.length = 0;
     game.entities.queryRadius({ x: ox + dx * reach * 0.5, y: oy + dy * reach * 0.5, z: oz + dz * reach * 0.5 }, reach * 0.5 + 4, undefined, candidates);
     for (let i = 0; i < candidates.length; i++) {
       const e = candidates[i] as Entity;
       if (!canHitTarget(p, 'player', e, null) || ctx.flag(e, 'stealth')) continue;
+      // Seen from the camera, as on screen: how far the crosshair is from the enemy's chest.
+      const ax = e.pos.x - input.aimOrigin.x;
+      const ay = chestY(e) - input.aimOrigin.y;
+      const az = e.pos.z - input.aimOrigin.z;
+      const ad = Math.hypot(ax, ay, az);
+      const aAlong = ax * dx + ay * dy + az * dz;
+      if (aAlong > skip && aAlong - skip <= assistRange && enemy(p, e)) {
+        const off = Math.acos(Math.min(1, aAlong / ad));
+        if (off < assistAngle && sees(p, e)) {
+          assistAngle = off;
+          assisted = e;
+        }
+      }
       const t = rayHit(e, ox, oy, oz, dx, dy, dz);
       if (t >= 0 && t < reach) {
         reach = t;
@@ -169,9 +358,16 @@ export function installInput(ctx: Ctx): { update(dt: number): void } {
     if (aimTarget === null) aimTarget = soft;
 
     aimHasPoint = true;
-    aimPoint.x = ox + dx * reach;
-    aimPoint.y = oy + dy * reach;
-    aimPoint.z = oz + dz * reach;
+    if (assisted) {
+      aimTarget = assisted.id;
+      aimPoint.x = assisted.pos.x;
+      aimPoint.y = chestY(assisted);
+      aimPoint.z = assisted.pos.z;
+    } else {
+      aimPoint.x = ox + dx * reach;
+      aimPoint.y = oy + dy * reach;
+      aimPoint.z = oz + dz * reach;
+    }
     const tx = aimPoint.x - cx;
     const ty = aimPoint.y - cy;
     const tz = aimPoint.z - cz;
@@ -236,6 +432,13 @@ export function installInput(ctx: Ctx): { update(dt: number): void } {
       if (toastGap > 0) toastGap -= dt;
 
       const a = c.action;
+      if (!living(p)) c.targetId = null;
+      else if (locked(p) !== null) {
+        if (input.pressed.lockOn && !input.blocked) c.targetId = null;
+      } else if (input.pressed.lockOn && !input.blocked) {
+        const target = lockCandidate(p);
+        if (target) c.targetId = target.id;
+      }
       if (input.blocked || !living(p)) {
         buffered = null;
         heldBy = null;
