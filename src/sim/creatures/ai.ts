@@ -84,7 +84,8 @@ export function createAIComponent(def: CreatureDef, home: Vec3, roll: number): A
       /** Preferred turning direction, +1 or -1. */
       side: roll < 0.5 ? 1 : -1,
       /** Steering memory (see steer.ts). */
-      stuck: 0, sidestep: 0, lastX: home.x, lastZ: home.z, moving: false, hops: def.locomotion === 'hopping',
+      stuck: 0, sidestep: 0, lastX: home.x, lastZ: home.z, moving: false, detour: false,
+      hops: def.locomotion === 'hopping', swims: def.locomotion === 'swimming',
       /** Seconds to stand before the next stroll. */
       wait: 0.5 + roll * 3,
       sense: roll * AI_TUNING.senseInterval,
@@ -252,7 +253,7 @@ export function createAISystem(game: Game): System {
       const t = found[i] as Entity;
       if (t.id === data.ignore && num('ignoreT') > 0) continue;
       if (game.combat.hasStatus(t, 'stealth')) continue;
-      if (isSwimmer(body) && !(t.body && t.body.inWater)) continue;
+      if (isSwimmer(ai) && !(t.body && t.body.inWater)) continue;
       if (dormant || canSee(t)) {
         engage(t);
         return true;
@@ -295,7 +296,7 @@ export function createAISystem(game: Game): System {
     const gx = home.x + Math.cos(angle) * r;
     const gz = home.z + Math.sin(angle) * r;
     let gy = me.pos.y;
-    if (isSwimmer(body)) {
+    if (isSwimmer(ai)) {
       gy = home.y + (rng.next() - 0.5) * 3;
       if (!world.isLiquid(Math.floor(gx), Math.floor(gy + body.height * 0.5), Math.floor(gz))) {
         ai.timer = 0;
@@ -320,9 +321,9 @@ export function createAISystem(game: Game): System {
       toIdle();
       return;
     }
-    const mag = ai.archetype === 'flyer' || isSwimmer(body) ? 0.8 : AI_TUNING.wanderSpeed;
+    const mag = ai.archetype === 'flyer' || isSwimmer(ai) ? 0.8 : AI_TUNING.wanderSpeed;
     if (me.intent) me.intent.faceYaw = null;
-    if (!steer(world, me, ai, dx / d, dz / d, mag, false, isSwimmer(body) ? g.y : cruiseY(), dt)) toIdle();
+    if (!steer(world, me, ai, dx / d, dz / d, mag, false, isSwimmer(ai) ? g.y : cruiseY(), dt)) toIdle();
   }
 
   function dormant(): void {
@@ -388,7 +389,7 @@ export function createAISystem(game: Game): System {
       return;
     }
     if (me.intent) me.intent.faceYaw = null;
-    if (!steer(world, me, ai, dx / d, dz / d, 1, true, isSwimmer(body) ? home.y : cruiseY(), dt)) ai.timer += dt * 2;
+    if (!steer(world, me, ai, dx / d, dz / d, 1, true, isSwimmer(ai) ? home.y : cruiseY(), dt)) ai.timer += dt * 2;
     if (ai.timer > 2.5 && d < ai.leashRange * 0.5) sense();
   }
 
@@ -496,6 +497,7 @@ export function createAISystem(game: Game): System {
         if (num('phase') > 0) break;
         const charge = chargeAbility();
         if (charge && game.combat.useAbility(me, charge.key, aim(true), target.id)) {
+          if (me.intent) me.intent.vertical = 0;
           data.rest = 0.5;
           data.lost = 0;
           setState('recover', 1 + rng.next() * 0.4);
@@ -554,10 +556,6 @@ export function createAISystem(game: Game): System {
         if (gap < 4) data.cornered = 3;
         setState('strafe', 1.5 + rng.next() * 1.5);
       }
-      return;
-    }
-    if (gap < 4 && num('cornered') <= 0) {
-      setState('retreat', 2);
       return;
     }
     if (data.los !== true || gap > pref + 2) {
@@ -774,13 +772,16 @@ export function createAISystem(game: Game): System {
       data.los = canSee(t);
       data.losT = 0.4;
     }
-    const swimmer = isSwimmer(body);
-    const unreachable = data.los !== true || data.blocked === true || num('stuck') > 0.6 || (swimmer && !t.body.inWater);
+    const swimmer = isSwimmer(ai);
+    const unreachable = data.los !== true || data.blocked === true || data.detour === true || num('stuck') > 0.6 || (swimmer && !t.body.inWater);
     data.lost = unreachable ? num('lost') + dt : Math.max(0, num('lost') - dt);
     if (num('lost') > AI_TUNING.giveUpTime) {
       disengage(true);
       return;
     }
+
+    // A ranged creature that is rushed breaks away before it thinks of trading blows.
+    if (ai.archetype === 'ranged' && ai.state !== 'retreat' && gap < 4 && num('cornered') <= 0) setState('retreat', 2);
 
     if (num('rest') <= 0 && mayAttack()) {
       const hp = me.vitals && me.stats ? me.vitals.hp / Math.max(1, me.stats.final.maxHp ?? 1) : 1;
@@ -789,6 +790,7 @@ export function createAISystem(game: Game): System {
         const tags = a.tags ?? NO_TAGS;
         const flat = (tags.includes('melee') || tags.includes('charge')) && !isFlyer(body) && !swimmer;
         if (game.combat.useAbility(me, a.key, aim(flat), t.id)) {
+          if (me.intent) me.intent.vertical = 0;
           faceTarget();
           afterAttack(a);
           return;
@@ -878,13 +880,21 @@ export function createAISystem(game: Game): System {
     const owner = game.entities.get(e.creature.ownerId);
     if (owner) v3assign(ai.home, owner.pos);
 
+    // A fish is weightless only in the water: knocked or carried out of it, it drops.
+    const beached = data.swims === true && !world.isLiquid(Math.floor(e.pos.x), Math.floor(e.pos.y + body.height * 0.5), Math.floor(e.pos.z));
+    if (data.swims === true) body.gravityScale = beached ? 1 : 0;
+
     const c = e.combat;
     if (c && c.stagger > 0) return;
     if (c && c.action) {
+      // Combat roots the user on the ground plane only: hold height too, or a fish would rise out of the water mid-bite.
+      if (e.intent) e.intent.vertical = 0;
       const t = game.entities.get(ai.targetId);
       if (t) faceTowards(e, t.pos.x, t.pos.z);
       return;
     }
+    // Stranded: nothing matters but getting back.
+    if (beached && ai.state !== 'return') disengage(ai.targetId !== null);
     switch (ai.state) {
       case 'idle': idle(); break;
       case 'wander': wander(); break;

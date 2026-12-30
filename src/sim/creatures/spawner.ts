@@ -4,7 +4,7 @@ import { type Vec3, TAU } from '../../core/math';
 import type { System } from '../../core/system';
 import { creatures } from '../../content';
 import { BLOCK_LIQUID, blockDef } from '../../content/blocks';
-import { RANK_MUL, WORLD_TIER_LEVELS, creatureArmorPerLevel, creatureHpMul, creaturePowerMul } from '../balance';
+import { RANK_MUL, creatureArmorPerLevel, creatureHpMul, creaturePowerMul } from '../balance';
 import type { Team } from '../combat/types';
 import { isNight } from '../core-systems';
 import { MOVE } from '../physics/tuning';
@@ -113,13 +113,9 @@ export function createSpawnSystem(game: Game): System & SpawnApi {
     return table;
   }
 
-  /** Zone level at a column for the local player's world tier, without the per-creature spread. */
+  /** Zone level for the local player's world tier, without the per-creature spread. */
   function zoneLevel(zone: ZoneInfo): number {
-    const p = game.player;
-    if (!p || !p.player) return zone.level;
-    const progression = game.progression as typeof game.progression & { effectiveZoneLevel?: (player: Entity, zoneLevel: number) => number };
-    const level = typeof progression.effectiveZoneLevel === 'function' ? progression.effectiveZoneLevel(p, zone.level) : NaN;
-    return Number.isFinite(level) ? level : zone.level + p.player.worldTier * WORLD_TIER_LEVELS;
+    return game.progression.effectiveZoneLevel(zone.level, game.player);
   }
 
   function levelAt(x: number, z: number): number {
