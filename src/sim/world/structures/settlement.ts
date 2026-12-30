@@ -188,7 +188,7 @@ export function buildSettlement(poi: PlannedPoi): Blueprint {
     }
     return null;
   };
-  // Lots are packed around each ring: the search for the next one starts where the last one was placed.
+  // Lots go around each ring in turn: the search for the next one starts a little past the last, and wraps into the gaps.
   const cursor = [rng.next() * Math.PI * 2, rng.next() * Math.PI * 2];
   const placeLot = (role: BuildingRole, preferInner: boolean): Lot | null => {
     const rings = spec.ring > 0 ? [preferInner, !preferInner] : [true];
@@ -199,7 +199,7 @@ export function buildSettlement(poi: PlannedPoi): Blueprint {
         const lot = tryLot(role, angle, inner);
         if (lot) {
           lots.push(lot);
-          cursor[inner ? 0 : 1] = angle + rng.next() * 0.12;
+          cursor[inner ? 0 : 1] = angle + rng.range(0.2, 0.7);
           return lot;
         }
       }

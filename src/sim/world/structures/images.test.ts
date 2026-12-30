@@ -6,7 +6,7 @@ import { B, BLOCK_BY_ID } from '../../../content/blocks';
 import { encodePng } from '../gen/png';
 import { createWorldGenerator } from '../generator';
 import type { Poi, WorldGenerator } from '../types';
-import { landPlaces, structuresOf } from './index';
+import { MINOR_PLACE_TYPES, landPlaces, structuresOf } from './index';
 
 /**
  * Debug images of generated structures, for judging them by eye. Skipped unless MAP=1:
@@ -126,6 +126,49 @@ function cut(area: Area, cx: number, cz: number, half: number, y: number, scale:
   canvas.save(name);
 }
 
+/**
+ * Isometric view from the south-east: every block from y0 to y1 drawn back to front as a top and
+ * two side faces. A low y1 cuts the roofs off and shows the interiors.
+ */
+function iso(area: Area, cx: number, cz: number, half: number, y0: number, y1: number, name: string): void {
+  const size = half * 2 + 1;
+  const width = size * 8 + 8;
+  const height = size * 4 + (y1 - y0 + 1) * 4 + 8;
+  const canvas = new Canvas(width, height, 1);
+  for (let i = 0; i < width * height; i++) canvas.put(i % width, Math.floor(i / width), 0xbfd8ee, 1);
+  const dot = (x: number, y: number, color: number, shade: number): void => {
+    if (x >= 0 && x < width && y >= 0 && y < height) canvas.put(x, y, color, shade);
+  };
+  for (let s = 0; s <= size * 2 - 2; s++) {
+    for (let x = Math.max(0, s - size + 1); x <= Math.min(size - 1, s); x++) {
+      const z = s - x;
+      for (let y = y0; y <= y1; y++) {
+        const id = area.get(cx - half + x, y, cz - half + z);
+        if (id === B.AIR) continue;
+        const def = BLOCK_BY_ID[id];
+        const px = (x - z) * 4 + size * 4;
+        const py = (x + z) * 2 - (y - y0) * 4 + (y1 - y0) * 4 + 2;
+        if (def.shape === 'cross') {
+          for (let k = 0; k < 4; k++) dot(px + 3 + (k & 1), py + 2 + (k >> 1) * 2, def.color, 1);
+          continue;
+        }
+        const glow = def.emissive >= 10 ? 1.25 : 1;
+        for (let k = 0; k < 4; k++) {
+          const inset = k === 0 || k === 3 ? 3 : 1;
+          for (let i = inset; i < 8 - inset; i++) dot(px + i, py + k, def.colorTop ?? def.color, 1.02 * glow);
+        }
+        for (let i = 0; i < 4; i++) {
+          for (let k = 0; k < 4; k++) {
+            dot(px + i, py + 2 + (i >> 1) + k, def.color, 0.8 * glow);
+            dot(px + 4 + i, py + 3 - (i >> 1) + k, def.color, 0.62 * glow);
+          }
+        }
+      }
+    }
+  }
+  canvas.save(name);
+}
+
 describe.skipIf(!ENABLED)('structure images', () => {
   it('draws the starting town, other settlement styles, lairs and a dungeon', () => {
     const gen = createWorldGenerator(SEED);
@@ -133,7 +176,8 @@ describe.skipIf(!ENABLED)('structure images', () => {
     const origin = landPlaces(gen, gen.zoneAt(0, 0));
     const town = origin.settlement as Poi;
     plan(area, town.x, town.z, 64, 6, `structures-town-${SEED}.png`);
-    elevation(area, town.x, town.z, 50, town.y - 3, town.y + 20, 8, `structures-town-side-${SEED}.png`);
+    iso(area, town.x, town.z, 50, town.y - 2, town.y + 20, `structures-town-iso-${SEED}.png`);
+    iso(area, town.x, town.z, 50, town.y - 2, town.y + 2, `structures-town-inside-${SEED}.png`);
 
     const seen = new Set<string>(['meadow']);
     const lairs = new Set<string>();
@@ -148,13 +192,13 @@ describe.skipIf(!ENABLED)('structure images', () => {
             seen.add(zone.biome);
             const s = land.settlement;
             plan(area, s.x, s.z, 50, 6, `structures-settlement-${zone.biome}-${SEED}.png`);
-            elevation(area, s.x, s.z, 44, s.y - 3, s.y + 20, 8, `structures-settlement-${zone.biome}-side-${SEED}.png`);
+            iso(area, s.x, s.z, 46, s.y - 2, s.y + 22, `structures-settlement-${zone.biome}-iso-${SEED}.png`);
           }
           if (land.lair && !lairs.has(land.lair.variant ?? '')) {
             lairs.add(land.lair.variant ?? '');
             const l = land.lair;
             plan(area, l.x, l.z, 34, 8, `structures-lair-${l.variant}-${SEED}.png`);
-            elevation(area, l.x, l.z, 30, l.y - 6, l.y + 12, 8, `structures-lair-${l.variant}-side-${SEED}.png`);
+            iso(area, l.x, l.z, 30, l.y - 5, l.y + 12, `structures-lair-${l.variant}-iso-${SEED}.png`);
           }
         }
       }
@@ -167,7 +211,12 @@ describe.skipIf(!ENABLED)('structure images', () => {
     const floors = [...new Set(layout.rooms.map((r) => r.floor))];
     floors.forEach((floor, i) => cut(area, dungeon.x, dungeon.z, 38, floor + 1, 8, `structures-dungeon-level${i + 1}-${SEED}.png`));
     elevation(area, dungeon.x, dungeon.z, 12, dungeon.y - 3, dungeon.y + 8, 8, `structures-dungeon-entrance-${SEED}.png`);
-    for (const p of origin.minor) plan(area, p.x, p.z, 14, 10, `structures-minor-${p.type}-${SEED}.png`);
+    for (const p of gen.poisInArea(-900, -900, 900, 900)) {
+      if (!MINOR_PLACE_TYPES.includes(p.type) && p.type !== 'waystone') continue;
+      if (seen.has(`${p.type}/${p.variant}`)) continue;
+      seen.add(`${p.type}/${p.variant}`);
+      iso(area, p.x, p.z, 14, p.y - 2, p.y + 15, `structures-minor-${p.type}-${p.variant}-${SEED}.png`);
+    }
     expect(floors.length).toBeGreaterThan(0);
   }, 900_000);
 });
