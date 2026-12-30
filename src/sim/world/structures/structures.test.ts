@@ -406,7 +406,7 @@ describe('markers and doors', () => {
           }
         }
         expect(count.get(B.BOSS_ALTAR), `${lair.id} altar`).toBe(1);
-        expect(count.get(B.BEACON), `${lair.id} beacon`).toBe(1);
+        expect(count.get(B.BEACON_UNLIT), `${lair.id} beacon`).toBe(1);
         expect(count.get(B.BRAZIER) ?? 0, `${lair.id} braziers`).toBeGreaterThanOrEqual(4);
         expect(open, `${lair.id} open floor`).toBeGreaterThan(425);
         const boss = gen.poiDetail(lair.id)?.markers.find((m) => m.type === 'boss') as PoiMarker;

@@ -17,6 +17,12 @@ import type { CombatApi } from '../sim/combat/types';
 import type { ItemsApi } from '../sim/items/types';
 import type { ProgressionApi } from '../sim/progression/types';
 import type { SpawnApi } from '../sim/creatures/types';
+import type { NpcApi } from '../sim/npcs/types';
+import type { QuestApi } from '../sim/quests/types';
+import type { WardenApi } from '../sim/wardens/types';
+import type { PlacesApi } from '../sim/places/types';
+import type { BuildingApi } from '../sim/building/types';
+import type { PetsApi } from '../sim/pets/types';
 
 export interface GameOptions {
   seed: number;
@@ -74,6 +80,12 @@ export class Game {
   items!: ItemsApi;
   progression!: ProgressionApi;
   spawner!: SpawnApi;
+  npcs!: NpcApi;
+  quests!: QuestApi;
+  wardens!: WardenApi;
+  places!: PlacesApi;
+  building!: BuildingApi;
+  pets!: PetsApi;
 
   private readonly systems: System[] = [];
   private readonly systemByName = new Map<string, System>();

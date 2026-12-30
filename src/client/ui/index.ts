@@ -30,6 +30,7 @@ import { pausePanel } from './panels/pause';
 import { CRAFTING_STATIONS } from './panels/recipes';
 import { settingsPanel } from './panels/settings';
 import { skillsPanel } from './panels/skills';
+import { installUiExtensions } from './ext';
 import { COMPACT_WIDTH, computeUiScale, loadPrefs, savePrefs } from './prefs';
 import { createTitleFlow } from './title';
 import { hideTooltip, initTooltip } from './tooltip';
@@ -301,5 +302,6 @@ export function createUi(client: Client): UiApi {
   windows.register(craftingPanel(ui));
   windows.register(mapPanel(ui, mapAction));
   windows.register(journalPanel(ui, journalTabs));
+  installUiExtensions(client, api);
   return api;
 }

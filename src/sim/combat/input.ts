@@ -445,7 +445,8 @@ export function installInput(ctx: Ctx): { update(dt: number): void } {
         const holding = locked(p) !== null;
         if (input.pressed.lockOn && !input.blocked) c.targetId = holding ? null : lockCandidate(p)?.id ?? null;
       }
-      if (input.blocked || !living(p)) {
+      // Build mode owns the attack and special buttons (break and place), so combat stands down.
+      if (input.blocked || !living(p) || p.player?.flags.buildMode) {
         buffered = null;
         heldBy = null;
         if (a && a.held) a.held = false;

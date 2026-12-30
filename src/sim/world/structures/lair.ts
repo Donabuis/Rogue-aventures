@@ -52,7 +52,7 @@ function dais(f: Frame, m: Masonry, v: number, hw: number): void {
   f.fill(-hw, 1, v, hw, 2, v + 4, m.wall);
   f.fill(-hw, 3, v + 4, -hw, 4, v + 4, m.wall);
   f.fill(hw, 3, v + 4, hw, 4, v + 4, m.wall);
-  f.set(0, 3, v + 2, B.BEACON);
+  f.set(0, 3, v + 2, B.BEACON_UNLIT);
 }
 
 function brazier(f: Frame, m: Masonry, u: number, dy: number, v: number): void {
