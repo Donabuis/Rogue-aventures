@@ -367,8 +367,9 @@ export function skillsPanel(ui: UiContext): PanelDef {
       drawDetail();
     }
 
-    container.append(h('div', 'ra-skills', head, h('div', 'ra-sk-bar', points, respec),
-      h('div', 'ra-sk-loadoutwrap', h('h3', 'ra-heading', 'Action bar'), loadoutRow, chooser), tree, detail));
+    container.append(h('div', 'ra-skills', head,
+      h('div', 'ra-sk-mid', h('div', 'ra-sk-bar', points, respec), h('div', 'ra-sk-loadoutwrap', h('h3', 'ra-heading', 'Action bar'), loadoutRow)),
+      chooser, tree, detail));
     container.style.setProperty('--ra-class', classColor);
     redraw = draw;
     draw();

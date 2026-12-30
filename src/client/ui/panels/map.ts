@@ -285,20 +285,27 @@ export function mapPanel(ui: UiContext, action: MapActionState): PanelDef {
         worldToScreen(view, zone.center.x, zone.center.z, point);
         if (point.x < -80 || point.y < -30 || point.x > view.width + 80 || point.y > view.height + 30) continue;
         if (!pc.discovered[zone.id]) {
-          if (named) label(c, '?', point.x, point.y, nameSize * 1.2, 'rgba(70, 56, 34, 0.75)');
+          if (named) {
+            c.font = `800 ${nameSize * 1.5}px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif`;
+            c.fillStyle = 'rgba(96, 78, 46, 0.6)';
+            c.fillText('?', point.x, point.y);
+          }
           continue;
         }
         const level = game.progression.effectiveZoneLevel(zone.level, player);
         const tone = TONE_COLORS[levelTone(level, pc.level)] as string;
         const freed = pc.liberated[zone.id] === 1;
-        if (named) {
-          label(c, zone.name, point.x, point.y - levelSize * 0.6, nameSize, '#f6eeda');
-          label(c, zone.safe ? `Lv ${level} · Haven` : `Lv ${level}`, point.x, point.y + nameSize * 0.6, levelSize, tone);
-        } else label(c, `${level}`, point.x, point.y, levelSize, tone);
+        // Labels sit above the centre of a land, which is where its town (and often the character) is drawn.
+        const nameY = point.y - 30 * unit - levelSize;
+        const levelY = named ? nameY + nameSize * 0.62 + levelSize * 0.62 : point.y - 20 * unit;
+        const levelText = !named ? `${level}` : zone.safe ? `Lv ${level} · Haven` : `Lv ${level}`;
+        if (named) label(c, zone.name, point.x, nameY, nameSize, '#f6eeda');
+        label(c, levelText, point.x, levelY, levelSize, tone);
         if (freed) {
-          const s = (named ? 20 : 15) * unit;
+          const s = (named ? 18 : 14) * unit;
           const img = iconImage(BEACON[0], BEACON[1]);
-          if (img.complete && img.naturalWidth > 0) c.drawImage(img, point.x - s / 2, point.y - (named ? levelSize * 0.6 + nameSize * 0.6 + s : levelSize * 0.6 + s), s, s);
+          const half = c.measureText(levelText).width / 2;
+          if (img.complete && img.naturalWidth > 0) c.drawImage(img, point.x - half - s - 3 * unit, levelY - s / 2, s, s);
         }
       }
     }
@@ -367,6 +374,8 @@ export function mapPanel(ui: UiContext, action: MapActionState): PanelDef {
       drawZoneLabels(c);
       drawPois(c);
       drawPlayer(c);
+      // What the canvas shows, readable by tests and assistive tooling: "centreX,centreZ,scale,pending".
+      canvas.dataset.view = `${Math.round(view.cx)},${Math.round(view.cz)},${view.scale.toFixed(3)},${settled ? 0 : 1}`;
     }
 
     function refreshPois(): void {

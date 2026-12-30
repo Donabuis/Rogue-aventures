@@ -13,7 +13,6 @@ import type { PlayerComponent } from '../../../sim/progression/types';
 import type { UiContext } from '../context';
 import { type Child, h, icon, setChildren } from '../dom';
 import { formatNumber, titleCase } from '../format';
-import { attachTooltip } from '../tooltip';
 import type { PanelContext, PanelDef } from '../types';
 import { emptyNote, smallButton, tabRow } from './common';
 import { buildItemInfo, compareMods } from './item-info';
@@ -81,9 +80,8 @@ export function craftingPanel(ui: UiContext): PanelDef {
     function inputChip(input: { item: string; count: number }, times = 1): HTMLElement {
       const owned = countOf(input.item);
       const need = input.count * times;
-      const chip = h('span', `ra-craft-input ${owned >= need ? 'ra-have' : 'ra-lack'}`, itemIcon(input.item, 16), h('span', null, `${formatNumber(owned)}/${formatNumber(need)}`));
-      chip.title = itemName(input.item);
-      return chip;
+      return h('span', `ra-craft-input ${owned >= need ? 'ra-have' : 'ra-lack'}`, itemIcon(input.item, 16),
+        h('span', 'ra-craft-inputname', itemName(input.item)), h('span', null, `${formatNumber(owned)}/${formatNumber(need)}`));
     }
 
     function previewStack(recipe: RecipeDef): ItemStack {
@@ -217,7 +215,6 @@ export function craftingPanel(ui: UiContext): PanelDef {
           selectedGear = where;
           drawUpgrade();
         });
-        attachTooltip(row, () => itemInfoNode(playerItemInfo(game, player, stack, false)));
         gearList.append(row);
       }
       drawUpgradeDetail();
