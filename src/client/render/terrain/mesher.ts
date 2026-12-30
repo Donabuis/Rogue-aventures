@@ -3,7 +3,12 @@
  * main thread (fallback) and in Node tests.
  *
  * Input: the block data of a chunk and of its eight neighbours. Output: typed arrays for an opaque
- * and a blended mesh. Per vertex it bakes ambient occlusion, sky exposure and block light.
+ * mesh, a blended mesh and a detail mesh (vegetation, see plants.ts). Per vertex it bakes ambient
+ * occlusion, sky exposure and block light.
+ *
+ * The indices of the opaque and blended meshes are ordered: faces that receive any sky light come
+ * first, faces that only show underground come last, so that distant chunks can draw the first
+ * range alone.
  *
  * The mesher is not re-entrant: it works in module-level scratch buffers so that meshing a chunk
  * allocates nothing except the returned arrays.
@@ -11,6 +16,10 @@
 import { CHUNK_SIZE, WORLD_HEIGHT } from '../../../core/constants';
 import { hash3 } from '../../../core/rng';
 import { B, BLOCK_BY_ID, type BlockDef } from '../../../content/blocks';
+import {
+  AROUND_BELOW, AROUND_NX, AROUND_NZ, AROUND_PX, AROUND_PZ, AROUND_SAME_ABOVE, AROUND_SAME_BELOW, emitPlant,
+  plantPulses, plantShape,
+} from './plants';
 
 /** Blocks of neighbour data used on each side: the reach of the brightest light plus one sample cell. */
 export const LIGHT_PAD = 15;
@@ -36,6 +45,8 @@ export interface MeshPart {
   /** sky 0..60, block light 0..60, packed (ao | liquid | pulse | alpha), glow 0..255 per vertex. */
   light: Uint8Array;
   indices: Uint16Array | Uint32Array;
+  /** Indices [0, surfaceIndexCount) are faces that receive sky light; the rest only show underground. */
+  surfaceIndexCount: number;
   minY: number;
   maxY: number;
 }
@@ -43,14 +54,19 @@ export interface MeshPart {
 export interface ChunkMesh {
   opaque: MeshPart | null;
   blended: MeshPart | null;
-  /** Quads emitted in total, before triangulation. */
+  /**
+   * Vegetation (see plants.ts). Per vertex, the colour's fourth byte is the height above the plant's
+   * root in 1/HEIGHT_SCALE blocks and the alpha nibble of the packed light byte is the sway stiffness.
+   */
+  detail: MeshPart | null;
+  /** Cube and liquid faces emitted, before triangulation (plants and fixtures are not counted). */
   quads: number;
 }
 
 /** The typed array buffers of a mesh, for transferring it between threads. */
 export function meshTransferables(mesh: ChunkMesh): ArrayBuffer[] {
   const out: ArrayBuffer[] = [];
-  for (const part of [mesh.opaque, mesh.blended]) {
+  for (const part of [mesh.opaque, mesh.blended, mesh.detail]) {
     if (!part) continue;
     out.push(
       part.positions.buffer as ArrayBuffer, part.normals.buffer as ArrayBuffer, part.colors.buffer as ArrayBuffer,
@@ -109,13 +125,14 @@ const T_OPAQUE = new Uint8Array(256);
 const T_LIQUID = new Uint8Array(256);
 const T_TRANS = new Uint8Array(256);
 const T_EMIT = new Uint8Array(256);
-/** bit 0: emits light, bit 1: cross shape. */
+/** bit 0: emits light, bit 1: cross shape (drawn by plants.ts). */
 const T_INFO = new Uint8Array(256);
 const T_BLEND = new Uint8Array(256);
 const T_VARIANCE = new Uint8Array(256);
 const T_GLOW = new Uint8Array(256);
 const T_PACK = new Uint8Array(256);
-const T_VARY = new Uint8Array(256);
+/** Shape code of plants.ts for cross-shaped blocks. */
+const T_PLANT = new Uint8Array(256);
 const C_SIDE = new Uint8Array(256 * 3);
 const C_TOP = new Uint8Array(256 * 3);
 const C_BOTTOM = new Uint8Array(256 * 3);
@@ -144,8 +161,10 @@ export function rebuildMeshTables(): void {
     T_VARIANCE[id] = Math.round(Math.max(0, Math.min(1, d.variance)) * 255);
     T_GLOW[id] = Math.round(Math.min(1, emit / FULL_GLOW) * 255);
     const alpha = !d.translucent ? 15 : shape === SHAPE_LIQUID ? 11 : 6;
-    T_PACK[id] = (alpha << PACK_ALPHA_SHIFT) | (shape === SHAPE_LIQUID ? PACK_LIQUID : 0) | (shape === SHAPE_LIQUID && emit > 0 ? PACK_PULSE : 0);
-    T_VARY[id] = shape === SHAPE_CROSS && d.tags.includes('plant') && !d.climbable ? 1 : 0;
+    const plant = plantShape(d);
+    const pulse = (shape === SHAPE_LIQUID && emit > 0) || plantPulses(plant);
+    T_PACK[id] = (alpha << PACK_ALPHA_SHIFT) | (shape === SHAPE_LIQUID ? PACK_LIQUID : 0) | (pulse ? PACK_PULSE : 0);
+    T_PLANT[id] = plant;
     setColor(C_SIDE, id, d.color);
     setColor(C_TOP, id, d.colorTop ?? d.color);
     setColor(C_BOTTOM, id, d.colorBottom ?? d.color);
@@ -338,25 +357,30 @@ function computeSky(yTop: number): void {
   flood(SKY);
 }
 
-class Builder {
+/** Growable vertex and index buffers of one mesh part. */
+export class Builder {
   pos = new Float32Array(3 * 4096);
   nrm = new Int8Array(3 * 4096);
   col = new Uint8Array(4 * 4096);
   lit = new Uint8Array(4 * 4096);
+  /** Indices of sky-lit faces, and of faces that only show underground. */
   idx = new Uint32Array(6 * 2048);
+  cave = new Uint32Array(6 * 2048);
   nv = 0;
   ni = 0;
+  nc = 0;
   minY = Infinity;
   maxY = -Infinity;
 
   reset(): void {
     this.nv = 0;
     this.ni = 0;
+    this.nc = 0;
     this.minY = Infinity;
     this.maxY = -Infinity;
   }
 
-  /** Make room for `verts` more vertices and `indices` more indices. */
+  /** Make room for `verts` more vertices and `indices` more indices (in either index list). */
   reserve(verts: number, indices: number): void {
     if ((this.nv + verts) * 3 > this.pos.length) {
       const cap = Math.max(this.nv + verts, (this.pos.length / 3) * 2);
@@ -377,6 +401,49 @@ class Builder {
       const idx = new Uint32Array(Math.max(this.ni + indices, this.idx.length * 2));
       idx.set(this.idx.subarray(0, this.ni));
       this.idx = idx;
+    }
+    if (this.nc + indices > this.cave.length) {
+      const cave = new Uint32Array(Math.max(this.nc + indices, this.cave.length * 2));
+      cave.set(this.cave.subarray(0, this.nc));
+      this.cave = cave;
+    }
+  }
+
+  /** Two triangles over the four vertices starting at `base`. */
+  quad(base: number, underground: boolean): void {
+    if (underground) {
+      const idx = this.cave;
+      const i = this.nc;
+      idx[i] = base;
+      idx[i + 1] = base + 1;
+      idx[i + 2] = base + 2;
+      idx[i + 3] = base;
+      idx[i + 4] = base + 2;
+      idx[i + 5] = base + 3;
+      this.nc = i + 6;
+    } else {
+      const idx = this.idx;
+      const i = this.ni;
+      idx[i] = base;
+      idx[i + 1] = base + 1;
+      idx[i + 2] = base + 2;
+      idx[i + 3] = base;
+      idx[i + 4] = base + 2;
+      idx[i + 5] = base + 3;
+      this.ni = i + 6;
+    }
+  }
+
+  /** One triangle over the three vertices starting at `base`. */
+  tri(base: number, underground: boolean): void {
+    if (underground) {
+      this.cave[this.nc++] = base;
+      this.cave[this.nc++] = base + 1;
+      this.cave[this.nc++] = base + 2;
+    } else {
+      this.idx[this.ni++] = base;
+      this.idx[this.ni++] = base + 1;
+      this.idx[this.ni++] = base + 2;
     }
   }
 
@@ -409,17 +476,21 @@ class Builder {
     if (this.nv === 0) return null;
     const nv = this.nv;
     const ni = this.ni;
-    const indices = nv <= 65535 ? new Uint16Array(ni) : new Uint32Array(ni);
+    const total = ni + this.nc;
+    const indices = nv <= 65535 ? new Uint16Array(total) : new Uint32Array(total);
     indices.set(this.idx.subarray(0, ni));
+    indices.set(this.cave.subarray(0, this.nc), ni);
     return {
-      vertexCount: nv, indexCount: ni, positions: this.pos.slice(0, nv * 3), normals: this.nrm.slice(0, nv * 3),
-      colors: this.col.slice(0, nv * 4), light: this.lit.slice(0, nv * 4), indices, minY: this.minY, maxY: this.maxY,
+      vertexCount: nv, indexCount: total, positions: this.pos.slice(0, nv * 3), normals: this.nrm.slice(0, nv * 3),
+      colors: this.col.slice(0, nv * 4), light: this.lit.slice(0, nv * 4), indices, surfaceIndexCount: ni,
+      minY: this.minY, maxY: this.maxY,
     };
   }
 }
 
 const opaqueOut = new Builder();
 const blendedOut = new Builder();
+const detailOut = new Builder();
 let quadCount = 0;
 
 // Greedy meshing masks for one slice: block and occlusion key, sky light key, block light key.
@@ -517,8 +588,10 @@ function emitQuad(id: number, dir: number, ka: number, ks: number, kb: number): 
   out.maxY = maxY;
   // Split along the brighter diagonal so a single dark corner shades the same way whichever corner it is.
   const reversed = dir === DIR_PX || dir === DIR_PY || dir === DIR_NZ;
-  const idx = out.idx;
-  let i = out.ni;
+  // No sky light on any corner: the face can only be seen from underground.
+  const underground = ks === 0;
+  const idx = underground ? out.cave : out.idx;
+  let i = underground ? out.nc : out.ni;
   if (m02 >= m13) {
     idx[i++] = base;
     idx[i++] = base + (reversed ? 2 : 1);
@@ -534,7 +607,8 @@ function emitQuad(id: number, dir: number, ka: number, ks: number, kb: number): 
     idx[i++] = base + (reversed ? 0 : 3);
     idx[i++] = base + (reversed ? 3 : 0);
   }
-  out.ni = i;
+  if (underground) out.nc = i;
+  else out.ni = i;
   quadCount++;
 }
 
@@ -704,65 +778,30 @@ function isOpenLiquid(cell: number): boolean {
   return !T_LIQUID[above] && !T_OPAQUE[above];
 }
 
-const CROSS_SEED = 0x51ab37;
-/** Corner inset of the crossed quads, and how far a plant may sit off-centre. */
-const CROSS_INSET = 0.15;
-const CROSS_JITTER = 0.14;
+const PLANT_SEED = 0x51ab37;
+const COLUMN_SEED = 0x2c9d11;
 
-/** Cross-shaped blocks: two crossed quads, each emitted for both sides, with per-position variation for plants. */
-function emitCrosses(cx: number, cz: number): void {
-  const out = opaqueOut;
+/** Cross-shaped blocks: vegetation goes to the detail mesh, fixtures to the opaque mesh (see plants.ts). */
+function emitPlants(cx: number, cz: number): void {
   for (let n = 0; n < crossCount; n++) {
     const cell = crossCells[n] as number;
     const id = P[cell] as number;
     const x = (cell & (PW - 1)) - OFF;
     const z = ((cell >> 6) & (PW - 1)) - OFF;
     const y = Math.floor(cell / SY) - 1;
-    const h = hash3(CROSS_SEED, cx * CS + x, y, cz * CS + z);
-    const vary = T_VARY[id] as number;
-    const ox = x + (vary ? ((h & 255) / 255 - 0.5) * 2 * CROSS_JITTER : 0);
-    const oz = z + (vary ? (((h >> 8) & 255) / 255 - 0.5) * 2 * CROSS_JITTER : 0);
-    const top = y + (vary ? 0.62 + 0.38 * (((h >> 16) & 255) / 255) : 1);
-    const shade = 1 + ((h >>> 24) / 255 - 0.5) * 2 * ((T_VARIANCE[id] as number) / 255);
-    const rootShade = vary ? shade * 0.7 : shade;
-    const r = C_SIDE[id * 3] as number;
-    const g = C_SIDE[id * 3 + 1] as number;
-    const b = C_SIDE[id * 3 + 2] as number;
-    const sky = (SKY[cell] as number) * 4;
-    const blk = (BLK[cell] as number) * 4;
-    const pack = (T_PACK[id] as number) | 3;
-    const glow = T_GLOW[id] as number;
-    const lo = CROSS_INSET;
-    const hi = 1 - CROSS_INSET;
-    out.reserve(16, 24);
-    for (let q = 0; q < 4; q++) {
-      // Quads 0 and 1 lie on one diagonal (front and back), quads 2 and 3 on the other.
-      const flip = (q & 1) === 1;
-      const ax = ox + (flip ? hi : lo);
-      const bx = ox + (flip ? lo : hi);
-      const az = oz + (q < 2 ? (flip ? hi : lo) : flip ? lo : hi);
-      const bz = oz + (q < 2 ? (flip ? lo : hi) : flip ? hi : lo);
-      const base = out.nv;
-      for (let c = 0; c < 4; c++) {
-        const upper = c >= 2;
-        const first = c === 0 || c === 3;
-        const k = upper ? shade : rootShade;
-        out.vertex(
-          first ? ax : bx, upper ? top : y, first ? az : bz, 0, 127, 0,
-          Math.min(255, r * k), Math.min(255, g * k), Math.min(255, b * k), 0, sky, blk, pack, glow,
-        );
-      }
-      const idx = out.idx;
-      let i = out.ni;
-      idx[i++] = base;
-      idx[i++] = base + 1;
-      idx[i++] = base + 2;
-      idx[i++] = base;
-      idx[i++] = base + 2;
-      idx[i++] = base + 3;
-      out.ni = i;
-      quadCount++;
-    }
+    const wx = cx * CS + x;
+    const wz = cz * CS + z;
+    let stack = 0;
+    while (stack < 4 && P[cell - (stack + 1) * SY] === id) stack++;
+    const around =
+      (T_OPAQUE[P[cell - 1] as number] ? AROUND_NX : 0) | (T_OPAQUE[P[cell + 1] as number] ? AROUND_PX : 0) |
+      (T_OPAQUE[P[cell - SZ] as number] ? AROUND_NZ : 0) | (T_OPAQUE[P[cell + SZ] as number] ? AROUND_PZ : 0) |
+      (T_OPAQUE[P[cell - SY] as number] ? AROUND_BELOW : 0) | (P[cell + SY] === id ? AROUND_SAME_ABOVE : 0) |
+      (stack > 0 ? AROUND_SAME_BELOW : 0);
+    emitPlant(
+      detailOut, opaqueOut, T_PLANT[id] as number, id, x, y, z, hash3(PLANT_SEED, wx, y, wz), hash3(COLUMN_SEED, wx, 0, wz),
+      (SKY[cell] as number) * 4, (BLK[cell] as number) * 4, T_GLOW[id] as number, T_PACK[id] as number, stack, around,
+    );
   }
 }
 
@@ -784,7 +823,7 @@ export function meshChunk(cx: number, cz: number, chunks: ArrayLike<Uint8Array |
     if (top > yTop) yTop = top;
   }
   const cTop = tops[4] as number;
-  if (cTop === 0) return { opaque: null, blended: null, quads: 0 };
+  if (cTop === 0) return { opaque: null, blended: null, detail: null, quads: 0 };
 
   SKY.fill(0, SY, (yTop + 2) * SY);
   BLK.fill(0, SY, (yTop + 2) * SY);
@@ -805,8 +844,9 @@ export function meshChunk(cx: number, cz: number, chunks: ArrayLike<Uint8Array |
 
   opaqueOut.reset();
   blendedOut.reset();
+  detailOut.reset();
   quadCount = 0;
   if (y0 < cTop) for (let dir = 0; dir < 6; dir++) sweep(dir, y0, cTop);
-  emitCrosses(cx, cz);
-  return { opaque: opaqueOut.finish(), blended: blendedOut.finish(), quads: quadCount };
+  emitPlants(cx, cz);
+  return { opaque: opaqueOut.finish(), blended: blendedOut.finish(), detail: detailOut.finish(), quads: quadCount };
 }

@@ -1,50 +1,431 @@
 import * as THREE from 'three';
 import { CHUNK_SIZE } from '../../../core/constants';
-import type { RenderContext, RenderLayer } from '../core';
+import type { Game } from '../../../core/game';
+import { B, BLOCK_LIQUID } from '../../../content/blocks';
+import { biomes } from '../../../content/index';
+import type { RenderContext } from '../core';
+import { CLOUD_CELL, CLOUD_HEIGHT, CLOUD_WRAP_CELLS, createCloudLayers } from './clouds';
+import { createPrecipitation } from './precipitation';
+import { createSkyDome } from './sky';
+import {
+  type Rgb, applyWeatherToSky, celestialDirections, createSkyColors, mixRgb, moonLit, setHex, skyColors, toHex,
+} from './sky-model';
+import type { AtmosphereApi, WeatherKind, WeatherState } from './types';
+import {
+  LIGHTNING_SLOT_SECONDS, type ParticleKind, WEATHER_LOOKS, fairCloudCover, isPrecipitation, lightningStrike, weatherAt, weatherStream,
+} from './weather';
+
+/** Sky and fog hints, weather weights and wind when no game is running (the title screen): a fair meadow morning. */
+const TITLE_SKY_TINT = 0x7fb4ee;
+const TITLE_FOG = 0xbfd8ee;
+const TITLE_DAY_TIME = 0.4;
+const NO_WEATHER: Readonly<Record<string, number>> = { clear: 1 };
+
+/** Seconds for the look of the weather, and for the tints of a land, to close most of the gap to their target. */
+const WEATHER_BLEND_SECONDS = 4;
+const BIOME_BLEND_SECONDS = 2.5;
+/** The land under the player is looked up again after this many seconds, or sooner after a jump. */
+const ZONE_POLL_SECONDS = 0.4;
+/** A move of this many blocks within a frame is a teleport: the tints of the new land apply at once. */
+const TELEPORT_BLOCKS = 48;
+/** The fog ends this far inside the view range, which is where the loaded terrain is sure to reach. */
+const FOG_MARGIN = CHUNK_SIZE;
+/** Weather fog is measured against at most this range, so it stays thick with a long view distance. */
+const WEATHER_FOG_RANGE = 224;
+const UNDERWATER_FOG_FAR = 26;
+const WATER_TINT = 0x1c6c86;
+const LAVA_TINT = 0xd8501a;
+/** Blocks per second the clouds travel per unit of wind. */
+const CLOUD_SPEED = 6;
+const CLOUD_PERIOD = CLOUD_CELL * CLOUD_WRAP_CELLS;
+/** The directional light never comes from lower than this, so it cannot light the ground from below. */
+const MIN_LIGHT_HEIGHT = 0.14;
+
+const QUALITY: Record<'low' | 'medium' | 'high', { cloudLayers: number; particles: number }> = {
+  low: { cloudLayers: 1, particles: 0.4 },
+  medium: { cloudLayers: 2, particles: 0.7 },
+  high: { cloudLayers: 3, particles: 1 },
+};
+
+const smooth = (e0: number, e1: number, x: number): number => {
+  const t = x <= e0 ? 0 : x >= e1 ? 1 : (x - e0) / (e1 - e0);
+  return t * t * (3 - 2 * t);
+};
+
+/** Brightness of a lightning flash by its age in seconds: two quick pulses and a fading afterglow. */
+function flashAt(age: number): number {
+  if (age < 0.07) return 1;
+  if (age < 0.13) return 0.25;
+  if (age < 0.21) return 0.8;
+  return Math.max(0, 0.8 * (1 - (age - 0.21) / 0.4));
+}
+
+/** The cold white of a lightning flash, added to a sky colour. */
+function brighten(c: Rgb, amount: number): void {
+  c.r += 0.78 * amount;
+  c.g += 0.82 * amount;
+  c.b += amount;
+}
 
 /**
- * PLACEHOLDER atmosphere: a flat sky colour, linear fog and two lights following the day clock.
- * The atmosphere module owns and replaces this file. Contract: it owns `scene.background`,
- * `scene.fog` and the scene's global lights, and fills `ctx.env` every frame.
+ * The atmosphere layer: sky dome, sun, moon, stars, clouds, fog, the scene's two global lights and
+ * the weather. Fills `ctx.env` every frame. See AtmosphereApi.
  */
-export function createAtmosphereLayer(ctx: RenderContext): RenderLayer {
+export function createAtmosphereLayer(ctx: RenderContext): AtmosphereApi {
   const hemi = new THREE.HemisphereLight(0xbfd8ff, 0x8a7a5a, 1.1);
   const sun = new THREE.DirectionalLight(0xfff2d9, 1.6);
-  ctx.scene.add(hemi, sun, sun.target);
   const fog = new THREE.Fog(0xbfd8ee, 80, 220);
+  const background = new THREE.Color(0xbfd8ee);
+  const dome = createSkyDome();
+  const clouds = createCloudLayers();
+  const rain = createPrecipitation();
+  // A wash over the whole view while the camera is in a liquid; the fog alone leaves what is close untinted.
+  const washMaterial = new THREE.MeshBasicMaterial({ color: WATER_TINT, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false });
+  const wash = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), washMaterial);
+  wash.position.z = -0.2;
+  wash.scale.setScalar(4);
+  wash.renderOrder = 1000;
+  wash.frustumCulled = false;
+  wash.visible = false;
+  ctx.camera.add(wash);
+  ctx.scene.add(hemi, sun, sun.target, dome.mesh, clouds.group, rain.mesh);
   ctx.scene.fog = fog;
-  const day = new THREE.Color(0x8fc1f0);
-  const night = new THREE.Color(0x0b1026);
-  const sky = new THREE.Color();
-  ctx.scene.background = sky;
+  ctx.scene.background = background;
+
+  const sky = createSkyColors();
+  const state: WeatherState = { kind: 'clear', intensity: 0 };
+  let game: Game | null = null;
+  let forced: WeatherKind | null = null;
+  /** Skip the blends on the next update: a new game, a teleport, or an instant weather change. */
+  let snapWeather = true;
+  let snapBiome = true;
+
+  // The land under the player.
+  let stream = 0;
+  let weights: Readonly<Record<string, number>> = NO_WEATHER;
+  let zonePoll = 0;
+  let lastX = 0;
+  let lastZ = 0;
+  const targetTint: Rgb = setHex({ r: 0, g: 0, b: 0 }, TITLE_SKY_TINT);
+  const targetFog: Rgb = setHex({ r: 0, g: 0, b: 0 }, TITLE_FOG);
+  const biomeTint: Rgb = { ...targetTint };
+  const biomeFog: Rgb = { ...targetFog };
+
+  // The look of the weather right now, following the weather state.
+  const clear = WEATHER_LOOKS.clear;
+  const look = { cloud: clear.cloud, dim: 0, fogFar: 1, fogNear: clear.fogNear, wind: clear.wind, tintAmount: 0, precipitation: 0 };
+  const lookTint: Rgb = { r: 1, g: 1, b: 1 };
+  const kindTint: Rgb = { r: 1, g: 1, b: 1 };
+  let particleKind: ParticleKind = 'none';
+  let particleAmount = 0;
+  let windX = 0.3;
+  let windZ = 0.15;
+  let cloudX = 0;
+  let cloudZ = 0;
+  /** 0 in the air .. 1 with the camera in a liquid, and that liquid's tint. */
+  let submerged = 0;
+  const liquidTint: Rgb = setHex({ r: 0, g: 0, b: 0 }, WATER_TINT);
+
+  let lightningSlot = -1;
+  let flashAge = Infinity;
+  let thunderIn = -1;
+  let thunderVolume = 1;
+
+  const celestial = new Float32Array(6);
+  const lightDir = new THREE.Vector3();
+  const scratch: Rgb = { r: 0, g: 0, b: 0 };
+
+  const columnTop = (x: number, z: number): number => (game ? game.world.topSolidY(x, z) : -1);
+
+  /** Find the land under the player and what it means for the sky and the weather. */
+  function locate(g: Game, x: number, z: number): void {
+    const zone = g.world.generator.zoneAt(Math.floor(x), Math.floor(z));
+    const biome = biomes.find(zone.biome);
+    stream = weatherStream(g.seed, zone.id);
+    weights = biome?.weather ?? NO_WEATHER;
+    setHex(targetTint, biome?.skyTint ?? TITLE_SKY_TINT);
+    setHex(targetFog, biome?.fogColor ?? TITLE_FOG);
+  }
+
+  function updateZone(dt: number, c: RenderContext): void {
+    if (!game || !c.hasPlayer) {
+      if (!game) {
+        weights = NO_WEATHER;
+        setHex(targetTint, TITLE_SKY_TINT);
+        setHex(targetFog, TITLE_FOG);
+      }
+      return;
+    }
+    const x = c.playerPos.x;
+    const z = c.playerPos.z;
+    const jumped = Math.abs(x - lastX) + Math.abs(z - lastZ) > TELEPORT_BLOCKS;
+    lastX = x;
+    lastZ = z;
+    zonePoll -= dt;
+    if (!jumped && !snapBiome && zonePoll > 0) return;
+    zonePoll = ZONE_POLL_SECONDS;
+    locate(game, x, z);
+    if (jumped) {
+      snapBiome = true;
+      snapWeather = true;
+    }
+  }
+
+  /** Move the look of the weather towards the weather state. */
+  function updateLook(dt: number, dayTime: number, day: number): void {
+    const target = WEATHER_LOOKS[state.kind];
+    const i = state.intensity;
+    const k = snapWeather ? 1 : 1 - Math.exp(-dt / WEATHER_BLEND_SECONDS);
+    const fair = game ? fairCloudCover(stream, day, dayTime) : clear.cloud;
+    look.cloud += (fair + (target.cloud - fair) * i - look.cloud) * k;
+    look.dim += (target.dim * i - look.dim) * k;
+    look.fogFar += (1 + (target.fogFar - 1) * i - look.fogFar) * k;
+    look.fogNear += (clear.fogNear + (target.fogNear - clear.fogNear) * i - look.fogNear) * k;
+    look.wind += (clear.wind + (target.wind - clear.wind) * i - look.wind) * k;
+    look.precipitation += ((isPrecipitation(state.kind) ? i : 0) - look.precipitation) * k;
+    if (state.kind !== 'clear') {
+      setHex(kindTint, target.tint);
+      // With no tint showing yet there is nothing to blend from.
+      mixRgb(lookTint, lookTint, kindTint, look.tintAmount < 0.02 ? 1 : k);
+    }
+    look.tintAmount += (target.tintAmount * i - look.tintAmount) * k;
+
+    // One kind of particle at a time: the old kind thins out before the new one comes in.
+    const wanted = target.particles;
+    const amount = wanted === 'none' ? 0 : target.amount * i;
+    if (wanted === particleKind || particleKind === 'none' || snapWeather) {
+      particleKind = wanted;
+      particleAmount += (amount - particleAmount) * k;
+    } else {
+      particleAmount -= particleAmount * Math.min(1, k * 2.5) + 0.002;
+      if (particleAmount <= 0) {
+        particleAmount = 0;
+        particleKind = 'none';
+      }
+    }
+  }
+
+  function updateLightning(dt: number, g: Game | null): void {
+    flashAge += dt;
+    if (thunderIn >= 0) {
+      thunderIn -= dt;
+      if (thunderIn < 0 && g) g.events.emit('sfx', { name: 'thunder', volume: thunderVolume });
+    }
+    if (!g || state.kind !== 'storm') return;
+    const t = g.time.elapsed / LIGHTNING_SLOT_SECONDS;
+    const slot = Math.floor(t);
+    if (slot === lightningSlot) return;
+    const at = lightningStrike(stream, slot, state.intensity * smooth(0.25, 0.6, look.dim / WEATHER_LOOKS.storm.dim));
+    if (at < 0) {
+      lightningSlot = slot;
+    } else if (t - slot >= at) {
+      lightningSlot = slot;
+      flashAge = 0;
+      // Thunder follows the flash by up to two seconds; nearer strikes are louder.
+      const distance = ((stream ^ Math.imul(slot, 0x9e3779b1)) >>> 8) / 16777216;
+      thunderIn = 0.2 + distance * 1.8;
+      thunderVolume = 1 - distance * 0.5;
+    }
+  }
+
+  /** The liquid the camera is in, by the block at its position. */
+  function updateSubmerged(dt: number, c: RenderContext): void {
+    let inLiquid = false;
+    if (game && c.hasPlayer) {
+      const p = c.camera.position;
+      const id = game.world.getBlock(Math.floor(p.x), Math.floor(p.y), Math.floor(p.z));
+      if (BLOCK_LIQUID[id] === 1) {
+        inLiquid = true;
+        setHex(liquidTint, id === B.LAVA ? LAVA_TINT : WATER_TINT);
+      }
+    }
+    c.env.underwater = inLiquid;
+    submerged += ((inLiquid ? 1 : 0) - submerged) * Math.min(1, dt * 10);
+    if (submerged < 0.004) submerged = 0;
+  }
+
+  function update(dt: number, c: RenderContext): void {
+    const env = c.env;
+    const g = game;
+    const dayTime = g ? g.time.dayTime : TITLE_DAY_TIME;
+    const day = g ? g.time.day : 1;
+    const quality = QUALITY[c.client.settings.quality] ?? QUALITY.high;
+
+    updateZone(dt, c);
+    if (forced) {
+      state.kind = forced;
+      state.intensity = forced === 'clear' ? 0 : 1;
+    } else {
+      weatherAt(stream, weights, day, dayTime, state);
+    }
+    updateLook(dt, dayTime, day);
+    updateLightning(dt, g);
+    updateSubmerged(dt, c);
+
+    const kb = snapBiome ? 1 : 1 - Math.exp(-dt / BIOME_BLEND_SECONDS);
+    mixRgb(biomeTint, biomeTint, targetTint, kb);
+    mixRgb(biomeFog, biomeFog, targetFog, kb);
+    snapBiome = false;
+    snapWeather = false;
+
+    skyColors(dayTime, toHex(biomeTint), toHex(biomeFog), sky);
+    applyWeatherToSky(sky, look.dim, lookTint, look.tintAmount);
+
+    const flash = flashAt(flashAge);
+    if (flash > 0) {
+      const lift = flash * (0.25 + 0.2 * look.dim);
+      brighten(sky.zenith, lift);
+      brighten(sky.horizon, lift);
+      brighten(sky.cloudTop, lift);
+      brighten(sky.cloudBottom, lift);
+    }
+    if (submerged > 0) {
+      // The liquid's own colour, darker at night, takes over the fog and most of the sky.
+      const glow = liquidTint.r > liquidTint.b ? 1 : 0.18 + 0.82 * sky.daylight;
+      scratch.r = liquidTint.r * glow;
+      scratch.g = liquidTint.g * glow;
+      scratch.b = liquidTint.b * glow;
+      mixRgb(sky.horizon, sky.horizon, scratch, submerged);
+      mixRgb(sky.zenith, sky.zenith, scratch, submerged * 0.8);
+    }
+
+    // Sun, moon and the main light.
+    celestialDirections(dayTime, celestial);
+    const from = sky.moonlight ? 3 : 0;
+    lightDir.set(celestial[from] as number, Math.max(celestial[from + 1] as number, MIN_LIGHT_HEIGHT), celestial[from + 2] as number).normalize();
+    env.sunDir.copy(lightDir);
+    env.sunColor.setRGB(sky.light.r, sky.light.g, sky.light.b, THREE.SRGBColorSpace);
+    env.sunIntensity = sky.lightIntensity * (1 - 0.45 * submerged);
+    env.skyColor.setRGB(sky.ambientSky.r, sky.ambientSky.g, sky.ambientSky.b, THREE.SRGBColorSpace);
+    env.groundColor.setRGB(sky.ambientGround.r, sky.ambientGround.g, sky.ambientGround.b, THREE.SRGBColorSpace);
+    env.ambientIntensity = sky.ambientIntensity + 1.5 * flash;
+    env.daylight = sky.daylight;
+
+    // Fog: ends inside the loaded terrain in clear weather, closer in bad weather and under water.
+    env.viewRange = c.client.settings.viewDistance * CHUNK_SIZE;
+    const clearFar = Math.max(CHUNK_SIZE * 1.5, env.viewRange - FOG_MARGIN);
+    const base = Math.min(clearFar, WEATHER_FOG_RANGE + (clearFar - WEATHER_FOG_RANGE) * smooth(0.72, 1, look.fogFar));
+    const far = base * look.fogFar;
+    env.fogFar = far + (UNDERWATER_FOG_FAR - far) * submerged;
+    env.fogNear = far * look.fogNear * (1 - submerged) + 0.5 * submerged;
+    env.fogColor.setRGB(sky.horizon.r, sky.horizon.g, sky.horizon.b, THREE.SRGBColorSpace);
+
+    // Wind: a direction that veers slowly through the day, with gusts.
+    const veer = (stream >>> 8) / 16777216 * Math.PI * 2 + 0.7 * Math.sin((day + dayTime) * 19);
+    const gust = look.wind * (1 + 0.14 * Math.sin(c.time * 0.31) + 0.09 * Math.sin(c.time * 0.83 + 1.3));
+    const kw = 1 - Math.exp(-dt / WEATHER_BLEND_SECONDS);
+    windX += (Math.cos(veer) * gust - windX) * kw;
+    windZ += (Math.sin(veer) * gust - windZ) * kw;
+    env.wind.set(windX, windZ);
+    env.precipitation = look.precipitation;
+
+    hemi.color.copy(env.skyColor);
+    hemi.groundColor.copy(env.groundColor);
+    hemi.intensity = env.ambientIntensity;
+    sun.color.copy(env.sunColor);
+    sun.intensity = env.sunIntensity;
+    sun.position.copy(c.playerPos).addScaledVector(lightDir, 200);
+    sun.target.position.copy(c.playerPos);
+    fog.color.copy(env.fogColor);
+    fog.near = env.fogNear;
+    fog.far = env.fogFar;
+    background.copy(env.fogColor);
+
+    // Sky dome. Thick cloud, fog and dust hide the sun, the moon and the stars.
+    const veil = 1 - Math.max(smooth(0.55, 0.95, look.cloud), Math.min(1, look.tintAmount * 1.25), submerged);
+    const du = dome.uniforms;
+    du.uZenith.value.set(sky.zenith.r, sky.zenith.g, sky.zenith.b);
+    du.uHorizon.value.set(sky.horizon.r, sky.horizon.g, sky.horizon.b);
+    du.uGlow.value.set(sky.glow.r, sky.glow.g, sky.glow.b);
+    du.uGlowAmount.value = sky.glowAmount * (1 - submerged);
+    du.uSunDir.value.set(celestial[0] as number, celestial[1] as number, celestial[2] as number);
+    du.uMoonDir.value.set(celestial[3] as number, celestial[4] as number, celestial[5] as number);
+    du.uSunColor.value.set(1, 0.9 + 0.08 * sky.daylight, 0.62 + 0.3 * sky.daylight);
+    du.uSunShow.value = veil;
+    du.uMoonShow.value = veil * (0.35 + 0.65 * sky.stars);
+    du.uStars.value = sky.stars * veil;
+    du.uMoonLit.value = moonLit(day);
+    du.uTurn.value = (day + dayTime) * Math.PI * 2;
+    du.uTime.value = c.time;
+
+    // Clouds drift with the wind over the world.
+    cloudX = (cloudX + windX * CLOUD_SPEED * dt) % CLOUD_PERIOD;
+    cloudZ = (cloudZ + windZ * CLOUD_SPEED * dt) % CLOUD_PERIOD;
+    const cu = clouds.uniforms;
+    const cam = c.camera.position;
+    cu.uOffset.value.set((((cam.x - cloudX) % CLOUD_PERIOD) + CLOUD_PERIOD) % CLOUD_PERIOD, (((cam.z - cloudZ) % CLOUD_PERIOD) + CLOUD_PERIOD) % CLOUD_PERIOD);
+    cu.uCover.value = look.cloud;
+    cu.uTop.value.set(sky.cloudTop.r, sky.cloudTop.g, sky.cloudTop.b);
+    cu.uBottom.value.set(sky.cloudBottom.r, sky.cloudBottom.g, sky.cloudBottom.b);
+    cu.uGlow.value.copy(du.uGlow.value);
+    cu.uGlowAmount.value = sky.glowAmount;
+    cu.uSunDir.value.copy(du.uSunDir.value);
+    cu.uOpacity.value = 0.94 * (1 - 0.85 * submerged);
+    cu.uLift.value = CLOUD_HEIGHT - cam.y;
+    clouds.setLayers(quality.cloudLayers);
+
+    const particleLight = Math.min(1.2, 0.3 + 0.7 * sky.daylight + flash);
+    if (g && c.hasPlayer && submerged < 0.5) {
+      rain.update(dt, particleKind, particleAmount * quality.particles, cam, windX, windZ, particleLight, columnTop);
+    } else {
+      rain.update(dt, 'none', 0, cam, windX, windZ, particleLight, columnTop);
+    }
+
+    wash.visible = submerged > 0;
+    if (wash.visible) {
+      const glow = liquidTint.r > liquidTint.b ? 1 : 0.25 + 0.75 * sky.daylight;
+      washMaterial.color.setRGB(liquidTint.r * glow, liquidTint.g * glow, liquidTint.b * glow, THREE.SRGBColorSpace);
+      washMaterial.opacity = (liquidTint.r > liquidTint.b ? 0.6 : 0.3) * submerged;
+    }
+  }
 
   return {
     name: 'atmosphere',
-    update(): void {
-      const env = ctx.env;
-      const t = ctx.game ? ctx.game.time.dayTime : 0.4;
-      const angle = (t - 0.25) * Math.PI * 2;
-      const elevation = Math.sin(angle);
-      env.daylight = THREE.MathUtils.clamp(elevation * 3 + 0.5, 0, 1);
-      env.sunDir.set(Math.cos(angle), Math.abs(elevation), 0.35).normalize();
-      env.viewRange = ctx.client.settings.viewDistance * CHUNK_SIZE;
-      env.fogFar = env.viewRange * 0.95;
-      env.fogNear = env.viewRange * 0.45;
-      sky.copy(night).lerp(day, env.daylight);
-      env.fogColor.copy(sky);
-      env.sunIntensity = 0.15 + 1.5 * env.daylight;
-      env.ambientIntensity = 0.35 + 0.8 * env.daylight;
-      hemi.intensity = env.ambientIntensity;
-      sun.intensity = env.sunIntensity;
-      sun.position.copy(ctx.playerPos).addScaledVector(env.sunDir, 200);
-      sun.target.position.copy(ctx.playerPos);
-      fog.color.copy(env.fogColor);
-      fog.near = env.fogNear;
-      fog.far = env.fogFar;
+
+    onGameStart(g: Game): void {
+      game = g;
+      forced = null;
+      snapWeather = true;
+      snapBiome = true;
+      zonePoll = 0;
+      lightningSlot = Math.floor(g.time.elapsed / LIGHTNING_SLOT_SECONDS);
+      flashAge = Infinity;
+      thunderIn = -1;
     },
+
+    onGameEnd(): void {
+      game = null;
+      forced = null;
+      stream = 0;
+      snapWeather = true;
+      snapBiome = true;
+      flashAge = Infinity;
+      thunderIn = -1;
+    },
+
+    update,
+
+    weather(): WeatherState {
+      return state;
+    },
+
+    setWeather(kind: WeatherKind | null, instant = false): void {
+      forced = kind;
+      if (instant) snapWeather = true;
+    },
+
     dispose(): void {
-      ctx.scene.remove(hemi, sun, sun.target);
+      ctx.scene.remove(hemi, sun, sun.target, dome.mesh, clouds.group, rain.mesh);
+      ctx.camera.remove(wash);
       ctx.scene.fog = null;
+      ctx.scene.background = null;
+      dome.dispose();
+      clouds.dispose();
+      rain.dispose();
+      wash.geometry.dispose();
+      washMaterial.dispose();
+      hemi.dispose();
+      sun.dispose();
     },
   };
 }

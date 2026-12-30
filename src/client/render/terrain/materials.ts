@@ -1,22 +1,35 @@
 import * as THREE from 'three';
 import type { RenderEnv } from '../core';
 import { LIGHT_SCALE } from './mesher';
+import { HEIGHT_SCALE } from './plants';
 import type { TerrainLighting } from './types';
 
 /**
  * Terrain materials: MeshLambertMaterial (so the atmosphere layer's lights and fog apply) extended
- * with the mesher's baked per-vertex data. One opaque and one blended material are shared by all chunks.
+ * with the mesher's baked per-vertex data. One opaque, one blended and one detail material are
+ * shared by all chunks.
  *
  * Vertex attributes (see MeshPart): `aColor` = sRGB colour + block variance, `aLight` = sky
- * exposure, block light, packed ambient occlusion / flags / alpha, and glow.
+ * exposure, block light, packed ambient occlusion / flags / alpha, and glow. In the detail
+ * material (vegetation) the fourth colour byte is the height above the plant's root and the alpha
+ * nibble is its sway stiffness: plants bend with the wind and shrink into the ground towards the
+ * detail range, so hiding the detail mesh of a distant chunk shows no pop.
+ *
+ * Fog in all three is by distance from the camera, not by view depth, so the fog hides the edge of
+ * the loaded terrain at the sides of the screen as well as in its middle.
  */
 export interface TerrainMaterials {
   opaque: THREE.MeshLambertMaterial;
   blended: THREE.MeshLambertMaterial;
+  detail: THREE.MeshLambertMaterial;
   lighting: TerrainLighting;
-  update(time: number, env: RenderEnv): void;
+  /** `detailRange` is the distance in blocks at which vegetation has shrunk to nothing. */
+  update(time: number, env: RenderEnv, detailRange: number): void;
   dispose(): void;
 }
+
+/** Wave number of a wave that repeats `n` times over the 1024-block wrap of vTerrainCell, so it has no seam there. */
+const k = (n: number): string => ((2 * Math.PI * n) / 1024).toFixed(7);
 
 const VERTEX_PARS = /* glsl */ `
 attribute vec4 aColor;
@@ -26,6 +39,11 @@ varying vec4 vTerrainLight;
 varying vec4 vTerrainMisc;
 varying vec3 vTerrainCell;
 varying float vTerrainUp;
+#ifdef TERRAIN_DETAIL
+  uniform float uTerrainTime;
+  uniform float uDetailRange;
+  uniform vec2 uDetailWind;
+#endif
 `;
 
 const VERTEX_MAIN = /* glsl */ `
@@ -38,10 +56,33 @@ tPacked -= tPulse * 8.0;
 float tLiquid = floor(tPacked / 4.0);
 tPacked -= tLiquid * 4.0;
 vTerrainLight = vec4(aLight.xy / ${LIGHT_SCALE.toFixed(1)}, tPacked / 3.0, aLight.w / 255.0);
-vTerrainMisc = vec4(aColor.a, tLiquid, tPulse, tAlpha / 15.0);
 // Block-space position, moved half a block into the face's own block and wrapped so it stays precise far from the origin.
 vTerrainCell = position - normal * 0.5 + vec3(mod(modelMatrix[3].x, 1024.0), 0.0, mod(modelMatrix[3].z, 1024.0));
 vTerrainUp = normal.y;
+#ifdef TERRAIN_DETAIL
+  vTerrainMisc = vec4(0.0, 0.0, tPulse, 1.0);
+  float tHeight = aColor.a * ${(255 / HEIGHT_SCALE).toFixed(4)};
+  // Shrink into the ground towards the detail range.
+  vec2 tAway = (modelMatrix * vec4(position, 1.0)).xz - cameraPosition.xz;
+  float tKeep = 1.0 - smoothstep(uDetailRange * 0.7, uDetailRange, length(tAway));
+  transformed.y -= tHeight * (1.0 - tKeep);
+  // Wind: a steady lean plus two travelling waves, growing with the height above the root.
+  float tFlex = tAlpha / 15.0 * tKeep;
+  float tWind = length(uDetailWind);
+  vec2 tP = vTerrainCell.xz;
+  float tWave = sin(dot(tP, vec2(${k(40)}, ${k(72)})) + uTerrainTime * 1.9) + 0.6 * sin(dot(tP, vec2(${k(-152)}, ${k(96)})) + uTerrainTime * 3.1);
+  float tBend = tFlex * tHeight * (0.35 + 0.65 * tHeight);
+  transformed.xz += uDetailWind * tBend * (0.16 + 0.1 * tWave) + vec2(0.7, 0.4) * tBend * tWave * (0.02 + 0.03 * tWind);
+#else
+  vTerrainMisc = vec4(aColor.a, tLiquid, tPulse, tAlpha / 15.0);
+#endif
+`;
+
+/** Radial fog: three.js fogs by view depth, which thins out towards the screen edges. */
+const VERTEX_FOG = /* glsl */ `
+#ifdef USE_FOG
+  vFogDepth = length(mvPosition.xyz);
+#endif
 `;
 
 const FRAGMENT_PARS = /* glsl */ `
@@ -74,9 +115,6 @@ diffuseColor.rgb *= vTerrainColor * max(0.0, 1.0 + tJitter);
 #endif
 `;
 
-/** Wave number of a wave that repeats `n` times over the 1024-block wrap of vTerrainCell, so it has no seam there. */
-const k = (n: number): string => ((2 * Math.PI * n) / 1024).toFixed(7);
-
 /** Liquid surfaces: animated ripples that tilt the shading normal and brighten or darken the surface. */
 const FRAGMENT_NORMAL = /* glsl */ `
 #ifdef TERRAIN_BLENDED
@@ -96,6 +134,10 @@ const FRAGMENT_NORMAL = /* glsl */ `
     normal = normalize((viewMatrix * vec4(tRipple, 0.0)).xyz) * sign(vTerrainUp) * faceDirection;
     tShimmer = dot(tSlope, vec2(0.6, 0.8));
   }
+#endif
+#ifdef TERRAIN_DETAIL
+  // Both sides of a leaf are lit like the ground below it.
+  normal = normalize(vNormal);
 #endif
 `;
 
@@ -150,6 +192,8 @@ export function createTerrainMaterials(): TerrainMaterials {
     uTerrainGlow: { value: lighting.glow },
     uTerrainBlock: { value: lighting.blockLight },
     uTerrainTint: { value: new THREE.Color(0xbfd8ee) },
+    uDetailRange: { value: 96 },
+    uDetailWind: { value: new THREE.Vector2() },
   };
 
   const extend = (material: THREE.MeshLambertMaterial, key: string): void => {
@@ -158,6 +202,7 @@ export function createTerrainMaterials(): TerrainMaterials {
       let vs = shader.vertexShader;
       vs = inject(vs, '#include <common>', VERTEX_PARS);
       vs = inject(vs, '#include <begin_vertex>', VERTEX_MAIN);
+      vs = inject(vs, '#include <fog_vertex>', VERTEX_FOG);
       shader.vertexShader = vs;
       let fs = shader.fragmentShader;
       fs = inject(fs, '#include <common>', FRAGMENT_PARS);
@@ -183,21 +228,30 @@ export function createTerrainMaterials(): TerrainMaterials {
   blended.defines = { TERRAIN_BLENDED: '' };
   extend(blended, 'terrain-blended');
 
+  const detail = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+  detail.name = 'terrain-detail';
+  detail.defines = { TERRAIN_DETAIL: '' };
+  extend(detail, 'terrain-detail');
+
   return {
     opaque,
     blended,
+    detail,
     lighting,
-    update(time: number, env: RenderEnv): void {
+    update(time: number, env: RenderEnv, detailRange: number): void {
       uniforms.uTerrainTime.value = time;
       uniforms.uTerrainDay.value = env.daylight;
       uniforms.uTerrainSky.value = lighting.nightSky + (1 - lighting.nightSky) * env.daylight;
       uniforms.uTerrainMin.value = lighting.minLight;
       uniforms.uTerrainGlow.value = lighting.glow;
       uniforms.uTerrainTint.value.copy(env.fogColor);
+      uniforms.uDetailRange.value = detailRange;
+      uniforms.uDetailWind.value.copy(env.wind);
     },
     dispose(): void {
       opaque.dispose();
       blended.dispose();
+      detail.dispose();
     },
   };
 }

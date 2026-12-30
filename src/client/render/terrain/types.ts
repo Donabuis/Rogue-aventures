@@ -11,6 +11,7 @@ export interface TerrainLayerApi extends RenderLayer {
   isReady(): boolean;
   /** 0..1 loading progress towards `isReady`. */
   progress(): number;
+  /** `triangles` counts what the chunk meshes submit for drawing this frame, before frustum culling. */
   stats(): { loaded: number; meshed: number; pending: number; triangles: number };
   /** True when the chunk has been meshed at least once (its terrain is visible, or it is empty). */
   isChunkMeshed(cx: number, cz: number): boolean;

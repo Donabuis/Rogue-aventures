@@ -22,6 +22,24 @@ const MAX_UNLOADS_PER_FRAME = 24;
 const MAX_FAILURES = 3;
 const LAYER = CHUNK_SIZE * CHUNK_SIZE;
 
+/**
+ * Level of detail per quality setting. Vegetation shrinks away towards `detailRange` blocks from the
+ * camera and its meshes are hidden beyond. Faces without sky light are only drawn in chunks within
+ * `caveRadius` chunks of the player, or `coveredRadius` while the player is under a roof (in a cave).
+ */
+interface DetailLevel {
+  detailRange: number;
+  caveRadius: number;
+  coveredRadius: number;
+}
+const DETAIL_LEVELS: Record<'low' | 'medium' | 'high', DetailLevel> = {
+  low: { detailRange: 56, caveRadius: 1, coveredRadius: 3 },
+  medium: { detailRange: 88, caveRadius: 2, coveredRadius: 4 },
+  high: { detailRange: 120, caveRadius: 2, coveredRadius: 5 },
+};
+/** Solid blocks above the player's head before the player counts as under a roof. */
+const COVER_DEPTH = 4;
+
 interface Entry {
   readonly key: number;
   readonly cx: number;
@@ -45,7 +63,15 @@ interface Entry {
   failures: number;
   opaque: THREE.Mesh | null;
   blended: THREE.Mesh | null;
-  triangles: number;
+  detail: THREE.Mesh | null;
+  /** Index counts of the sky-lit range and of everything, per part. */
+  opaqueSurface: number;
+  opaqueAll: number;
+  blendedSurface: number;
+  blendedAll: number;
+  detailAll: number;
+  /** Draws its underground faces too. */
+  full: boolean;
 }
 
 function releaseArray(this: THREE.BufferAttribute): void {
@@ -71,7 +97,8 @@ function buildGeometry(part: MeshPart): THREE.BufferGeometry {
 
 /**
  * Terrain layer: streams chunks around the player through a worker pool, inserts them into the
- * world, keeps one opaque and one blended mesh per chunk up to date, and unloads distant chunks.
+ * world, keeps an opaque, a blended and a detail (vegetation) mesh per chunk up to date, and unloads
+ * distant chunks. Distant chunks draw less: see DETAIL_LEVELS.
  */
 export function createTerrainLayer(ctx: RenderContext): TerrainLayerApi {
   const group = new THREE.Group();
@@ -101,7 +128,9 @@ export function createTerrainLayer(ctx: RenderContext): TerrainLayerApi {
   let serial = 0;
   let loadedCount = 0;
   let meshedCount = 0;
+  /** Triangles submitted for drawing, before frustum culling. */
   let triangles = 0;
+  let detailRange = DETAIL_LEVELS.high.detailRange;
 
   function buildOffsets(r: number): void {
     const list: Array<[number, number, number]> = [];
@@ -121,7 +150,8 @@ export function createTerrainLayer(ctx: RenderContext): TerrainLayerApi {
   function createEntry(cx: number, cz: number): Entry {
     const entry: Entry = {
       key: chunkKey(cx, cz), cx, cz, serial: ++serial, chunk: null, revision: 0, top: 0, generating: false, meshing: false,
-      meshed: false, dirty: true, queued: false, priority: false, failures: 0, opaque: null, blended: null, triangles: 0,
+      meshed: false, dirty: true, queued: false, priority: false, failures: 0, opaque: null, blended: null, detail: null,
+      opaqueSurface: 0, opaqueAll: 0, blendedSurface: 0, blendedAll: 0, detailAll: 0, full: true,
     };
     entries.set(entry.key, entry);
     return entry;
@@ -138,7 +168,7 @@ export function createTerrainLayer(ctx: RenderContext): TerrainLayerApi {
     entries.delete(entry.key);
     disposeMesh(entry.opaque);
     disposeMesh(entry.blended);
-    triangles -= entry.triangles;
+    disposeMesh(entry.detail);
     if (entry.meshed) meshedCount--;
     if (entry.chunk) loadedCount--;
     settled = false;
@@ -339,7 +369,7 @@ export function createTerrainLayer(ctx: RenderContext): TerrainLayerApi {
     generated.splice(0, done);
   }
 
-  function setPart(entry: Entry, current: THREE.Mesh | null, part: MeshPart | null, blended: boolean): THREE.Mesh | null {
+  function setPart(entry: Entry, current: THREE.Mesh | null, part: MeshPart | null, material: THREE.Material): THREE.Mesh | null {
     if (!part) {
       disposeMesh(current);
       return null;
@@ -350,18 +380,62 @@ export function createTerrainLayer(ctx: RenderContext): TerrainLayerApi {
       current.geometry = geometry;
       return current;
     }
-    const mesh = new THREE.Mesh(geometry, blended ? materials.blended : materials.opaque);
+    const mesh = new THREE.Mesh(geometry, material);
     mesh.position.set(entry.cx * CHUNK_SIZE, 0, entry.cz * CHUNK_SIZE);
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
     mesh.receiveShadow = true;
-    mesh.castShadow = !blended;
+    mesh.castShadow = material === materials.opaque;
     // Chunk geometry keeps no CPU copy; block picking goes through World.raycast.
     mesh.raycast = noRaycast;
     // Water and glass go before other transparent objects, which then draw over them where they are in front.
-    if (blended) mesh.renderOrder = -1;
+    if (material === materials.blended) mesh.renderOrder = -1;
     group.add(mesh);
     return mesh;
+  }
+
+  /** Draw all of a part, or only its sky-lit faces. */
+  function setRange(mesh: THREE.Mesh | null, surface: number, all: number, full: boolean): void {
+    if (!mesh) return;
+    const count = full ? all : surface;
+    mesh.geometry.setDrawRange(0, count);
+    mesh.visible = count > 0;
+  }
+
+  /**
+   * Choose what every chunk draws this frame: underground faces only near the player, vegetation
+   * only within the detail range of the camera. Also totals the triangles submitted.
+   */
+  function updateDetail(c: RenderContext, world: Game['world']): void {
+    const level = DETAIL_LEVELS[c.client.settings.quality] ?? DETAIL_LEVELS.high;
+    detailRange = Math.min(level.detailRange, Math.max(32, c.env.viewRange));
+    const covered = world.topSolidY(c.playerPos.x, c.playerPos.z) - c.playerPos.y > COVER_DEPTH;
+    const caveRadius = covered ? level.coveredRadius : level.caveRadius;
+    const camX = c.camera.position.x;
+    const camZ = c.camera.position.z;
+    const rangeSq = detailRange * detailRange;
+    let total = 0;
+    for (const entry of entries.values()) {
+      if (!entry.meshed) continue;
+      const full = Math.max(Math.abs(entry.cx - pcx), Math.abs(entry.cz - pcz)) <= caveRadius;
+      if (full !== entry.full) {
+        entry.full = full;
+        setRange(entry.opaque, entry.opaqueSurface, entry.opaqueAll, full);
+        setRange(entry.blended, entry.blendedSurface, entry.blendedAll, full);
+      }
+      total += full ? entry.opaqueAll + entry.blendedAll : entry.opaqueSurface + entry.blendedSurface;
+      if (entry.detail) {
+        // Distance from the camera to the nearest point of the chunk's footprint.
+        const x0 = entry.cx * CHUNK_SIZE;
+        const z0 = entry.cz * CHUNK_SIZE;
+        const dx = camX < x0 ? x0 - camX : camX > x0 + CHUNK_SIZE ? camX - x0 - CHUNK_SIZE : 0;
+        const dz = camZ < z0 ? z0 - camZ : camZ > z0 + CHUNK_SIZE ? camZ - z0 - CHUNK_SIZE : 0;
+        const visible = dx * dx + dz * dz < rangeSq;
+        entry.detail.visible = visible;
+        if (visible) total += entry.detailAll;
+      }
+    }
+    triangles = total / 3;
   }
 
   function applyMeshes(deadline: number, limit: number): void {
@@ -369,11 +443,16 @@ export function createTerrainLayer(ctx: RenderContext): TerrainLayerApi {
     while (done < meshes.length && done < limit && (done === 0 || performance.now() < deadline)) {
       const { entry, mesh } = meshes[done++] as (typeof meshes)[number];
       if (entries.get(entry.key) !== entry) continue;
-      entry.opaque = setPart(entry, entry.opaque, mesh.opaque, false);
-      entry.blended = setPart(entry, entry.blended, mesh.blended, true);
-      triangles -= entry.triangles;
-      entry.triangles = ((mesh.opaque?.indexCount ?? 0) + (mesh.blended?.indexCount ?? 0)) / 3;
-      triangles += entry.triangles;
+      entry.opaque = setPart(entry, entry.opaque, mesh.opaque, materials.opaque);
+      entry.blended = setPart(entry, entry.blended, mesh.blended, materials.blended);
+      entry.detail = setPart(entry, entry.detail, mesh.detail, materials.detail);
+      entry.opaqueSurface = mesh.opaque?.surfaceIndexCount ?? 0;
+      entry.opaqueAll = mesh.opaque?.indexCount ?? 0;
+      entry.blendedSurface = mesh.blended?.surfaceIndexCount ?? 0;
+      entry.blendedAll = mesh.blended?.indexCount ?? 0;
+      entry.detailAll = mesh.detail?.indexCount ?? 0;
+      setRange(entry.opaque, entry.opaqueSurface, entry.opaqueAll, entry.full);
+      setRange(entry.blended, entry.blendedSurface, entry.blendedAll, entry.full);
       if (!entry.meshed) {
         entry.meshed = true;
         meshedCount++;
@@ -399,6 +478,7 @@ export function createTerrainLayer(ctx: RenderContext): TerrainLayerApi {
     for (const entry of entries.values()) {
       disposeMesh(entry.opaque);
       disposeMesh(entry.blended);
+      disposeMesh(entry.detail);
     }
     entries.clear();
     urgent.length = 0;
@@ -437,7 +517,7 @@ export function createTerrainLayer(ctx: RenderContext): TerrainLayerApi {
     },
 
     update(_dt: number, c: RenderContext): void {
-      materials.update(c.time, c.env);
+      materials.update(c.time, c.env, detailRange);
       if (!game || !pool || !c.hasPlayer) return;
       const cx = Math.floor(c.playerPos.x / CHUNK_SIZE);
       const cz = Math.floor(c.playerPos.z / CHUNK_SIZE);
@@ -462,6 +542,7 @@ export function createTerrainLayer(ctx: RenderContext): TerrainLayerApi {
       const deadline = performance.now() + (loading ? LOADING_BUDGET_MS : FRAME_BUDGET_MS);
       applyGenerated(deadline);
       applyMeshes(deadline, loading ? Infinity : MAX_UPLOADS_PER_FRAME);
+      updateDetail(c, game.world);
       pool.pump(loading ? LOADING_BUDGET_MS : FRAME_BUDGET_MS);
     },
 

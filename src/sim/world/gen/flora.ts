@@ -42,14 +42,13 @@ const K_CACTUS = 16;
 const DIR_X = [1, -1, 0, 0, 1, 1, -1, -1];
 const DIR_Z = [0, 0, 1, -1, 1, -1, 1, -1];
 
-/** Ground cover: `density` is the chance a column grows something, `cdf` picks what. */
-interface Cover {
-  density: number;
+/** A weighted list of blocks to pick from. */
+interface Mix {
   ids: Uint8Array;
   cdf: Float32Array;
 }
 
-function cover(density: number, entries: Array<[number, number]>): Cover {
+function mix(entries: Array<[number, number]>): Mix {
   const ids = new Uint8Array(entries.length);
   const cdf = new Float32Array(entries.length);
   let total = 0;
@@ -60,45 +59,94 @@ function cover(density: number, entries: Array<[number, number]>): Cover {
     ids[i] = e[0];
     cdf[i] = acc;
   });
-  cdf[entries.length - 1] = 1;
-  return { density, ids, cdf };
+  if (entries.length > 0) cdf[entries.length - 1] = 1;
+  return { ids, cdf };
 }
 
-const C_MEADOW = cover(0.42, [
-  [B.TALL_GRASS, 62], [B.FLOWER_RED, 6], [B.FLOWER_YELLOW, 8], [B.FLOWER_BLUE, 5], [B.FLOWER_WHITE, 5], [B.SUNLEAF, 1.6],
-  [B.FLAX, 1.6], [B.WHEAT, 1.6], [B.BERRY_BUSH, 1], [B.PUMPKIN, 0.25],
-]);
-const C_FLOWER_FIELD = cover(0.62, [
-  [B.TALL_GRASS, 30], [B.FLOWER_RED, 16], [B.FLOWER_YELLOW, 18], [B.FLOWER_BLUE, 14], [B.FLOWER_WHITE, 14], [B.SUNLEAF, 3], [B.FLAX, 2],
-]);
-const C_FOREST = cover(0.32, [
-  [B.TALL_GRASS, 40], [B.FERN, 32], [B.MUSHROOM_RED, 3], [B.BERRY_BUSH, 3], [B.FLOWER_WHITE, 3], [B.FLOWER_BLUE, 2],
-  [B.MOONPETAL, 0.3], [B.PUMPKIN, 0.3], [B.THORNBUSH, 0.6],
-]);
-const C_BLOSSOM = cover(0.5, [
-  [B.TALL_GRASS, 30], [B.FLOWER_WHITE, 20], [B.FLOWER_RED, 12], [B.FLOWER_BLUE, 8], [B.FERN, 10], [B.MOONPETAL, 1.2],
-]);
-const C_PINEWOOD = cover(0.24, [
-  [B.TALL_GRASS, 30], [B.FERN, 38], [B.MUSHROOM_RED, 4], [B.BERRY_BUSH, 3], [B.THORNBUSH, 1.5], [B.FLOWER_BLUE, 1.5],
-]);
-const C_FROST = cover(0.16, [[B.SNOW_TUFT, 40], [B.TALL_GRASS, 25], [B.FERN, 10], [B.FLOWER_WHITE, 6], [B.FROSTCAP, 1.5]]);
-const C_SNOW = cover(0.08, [[B.SNOW_TUFT, 85], [B.FROSTCAP, 5], [B.DEAD_BUSH, 5]]);
-const C_ALPINE = cover(0.3, [[B.TALL_GRASS, 55], [B.FLOWER_WHITE, 10], [B.FLOWER_BLUE, 10], [B.FERN, 8], [B.BERRY_BUSH, 2]]);
-const C_DESERT = cover(0.03, [[B.DEAD_BUSH, 45], [B.DRY_TUFT, 45], [B.THORNBUSH, 8]]);
-const C_OASIS = cover(0.5, [[B.TALL_GRASS, 60], [B.REEDS, 15], [B.FLOWER_YELLOW, 6], [B.FLAX, 4], [B.WHEAT, 4], [B.BERRY_BUSH, 3]]);
-const C_SAVANNA = cover(0.34, [
-  [B.DRY_TUFT, 74], [B.TALL_GRASS, 8], [B.THORNBUSH, 4], [B.DEAD_BUSH, 4], [B.WHEAT, 3], [B.FLOWER_YELLOW, 2.5], [B.PUMPKIN, 0.4],
-]);
-const C_JUNGLE = cover(0.62, [
-  [B.BROADLEAF, 40], [B.FERN, 28], [B.TALL_GRASS, 20], [B.FLOWER_RED, 3], [B.FLOWER_YELLOW, 1.5], [B.BERRY_BUSH, 2], [B.PUMPKIN, 0.8],
-]);
-const C_BOG = cover(0.42, [
-  [B.REEDS, 34], [B.TALL_GRASS, 28], [B.FERN, 12], [B.MUSHROOM_RED, 7], [B.FLAX, 3], [B.THORNBUSH, 2.5], [B.DEAD_BUSH, 3],
-]);
-const C_ASH = cover(0.028, [[B.DEAD_BUSH, 55], [B.FIREBLOOM, 28], [B.THORNBUSH, 12]]);
-const C_SPORE = cover(0.4, [[B.GLOWSHROOM, 22], [B.MUSHROOM_RED, 24], [B.SPORE_BLOOM, 5], [B.FERN, 22], [B.TALL_GRASS, 18]]);
-const C_SHARD = cover(0.03, [[B.DRY_TUFT, 40], [B.DEAD_BUSH, 30], [B.GLOWSHROOM, 12]]);
-const C_BEACH = cover(0.035, [[B.DRY_TUFT, 70], [B.DEAD_BUSH, 30]]);
+function pickFrom(m: Mix, pick: number): number {
+  const cdf = m.cdf;
+  let i = 0;
+  while (pick >= cdf[i]) i++;
+  return m.ids[i];
+}
+
+/**
+ * Ground cover of one kind of soil, in three layers:
+ *  - `fill` (grass, ferns) grows in patches: up to `fillDensity` of the columns inside a patch and a
+ *    small fraction of that between patches, so bare ground shows;
+ *  - `accent` (flowers) grows in occasional drifts, mostly of one kind per drift, up to `accentDensity` inside one;
+ *  - `rare` (herbs, bushes, mushrooms) is scattered evenly and thinly: a find, not a carpet.
+ */
+interface Cover {
+  fillDensity: number;
+  fill: Mix;
+  accentDensity: number;
+  accent: Mix;
+  rareDensity: number;
+  rare: Mix;
+}
+
+function cover(
+  fillDensity: number, fill: Array<[number, number]>, accentDensity = 0, accent: Array<[number, number]> = [], rareDensity = 0,
+  rare: Array<[number, number]> = [],
+): Cover {
+  return { fillDensity, fill: mix(fill), accentDensity, accent: mix(accent), rareDensity, rare: mix(rare) };
+}
+
+const C_MEADOW = cover(
+  0.34, [[B.TALL_GRASS, 1]],
+  0.2, [[B.FLOWER_RED, 6], [B.FLOWER_YELLOW, 8], [B.FLOWER_BLUE, 5], [B.FLOWER_WHITE, 5]],
+  0.005, [[B.SUNLEAF, 1.6], [B.FLAX, 1.6], [B.WHEAT, 1.6], [B.BERRY_BUSH, 1], [B.PUMPKIN, 0.25]],
+);
+const C_FOREST = cover(
+  0.3, [[B.TALL_GRASS, 40], [B.FERN, 32]],
+  0.1, [[B.FLOWER_WHITE, 3], [B.FLOWER_BLUE, 2]],
+  0.011, [[B.MUSHROOM_RED, 3], [B.BERRY_BUSH, 3], [B.MOONPETAL, 0.3], [B.PUMPKIN, 0.3], [B.THORNBUSH, 0.6]],
+);
+const C_BLOSSOM = cover(
+  0.3, [[B.TALL_GRASS, 30], [B.FERN, 10]],
+  0.34, [[B.FLOWER_WHITE, 20], [B.FLOWER_RED, 12], [B.FLOWER_BLUE, 8]],
+  0.003, [[B.MOONPETAL, 1]],
+);
+const C_PINEWOOD = cover(
+  0.24, [[B.TALL_GRASS, 30], [B.FERN, 38]],
+  0.06, [[B.FLOWER_BLUE, 1]],
+  0.011, [[B.MUSHROOM_RED, 4], [B.BERRY_BUSH, 3], [B.THORNBUSH, 1.5]],
+);
+const C_FROST = cover(0.2, [[B.SNOW_TUFT, 40], [B.TALL_GRASS, 25], [B.FERN, 10]], 0.08, [[B.FLOWER_WHITE, 1]], 0.0025, [[B.FROSTCAP, 1]]);
+const C_SNOW = cover(0.1, [[B.SNOW_TUFT, 1]], 0, [], 0.005, [[B.FROSTCAP, 5], [B.DEAD_BUSH, 5]]);
+const C_ALPINE = cover(
+  0.3, [[B.TALL_GRASS, 55], [B.FERN, 8]], 0.16, [[B.FLOWER_WHITE, 10], [B.FLOWER_BLUE, 10]], 0.004, [[B.BERRY_BUSH, 1]],
+);
+const C_DESERT = cover(0.04, [[B.DEAD_BUSH, 45], [B.DRY_TUFT, 45]], 0, [], 0.002, [[B.THORNBUSH, 1]]);
+const C_OASIS = cover(
+  0.42, [[B.TALL_GRASS, 60], [B.REEDS, 15]], 0.1, [[B.FLOWER_YELLOW, 1]], 0.03, [[B.FLAX, 4], [B.WHEAT, 4], [B.BERRY_BUSH, 3]],
+);
+const C_SAVANNA = cover(
+  0.34, [[B.DRY_TUFT, 74], [B.TALL_GRASS, 8]],
+  0.06, [[B.FLOWER_YELLOW, 1]],
+  0.009, [[B.THORNBUSH, 4], [B.DEAD_BUSH, 4], [B.WHEAT, 3], [B.PUMPKIN, 0.4]],
+);
+const C_JUNGLE = cover(
+  0.56, [[B.BROADLEAF, 40], [B.FERN, 28], [B.TALL_GRASS, 20]],
+  0.1, [[B.FLOWER_RED, 3], [B.FLOWER_YELLOW, 1.5]],
+  0.012, [[B.BERRY_BUSH, 2], [B.PUMPKIN, 0.8]],
+);
+const C_BOG = cover(
+  0.4, [[B.REEDS, 34], [B.TALL_GRASS, 28], [B.FERN, 12]],
+  0, [],
+  0.03, [[B.MUSHROOM_RED, 7], [B.FLAX, 3], [B.THORNBUSH, 2.5], [B.DEAD_BUSH, 3]],
+);
+const C_ASH = cover(0.022, [[B.DEAD_BUSH, 1]], 0, [], 0.007, [[B.FIREBLOOM, 28], [B.THORNBUSH, 12]]);
+const C_SPORE = cover(
+  0.3, [[B.FERN, 22], [B.TALL_GRASS, 18], [B.MUSHROOM_RED, 14]], 0.3, [[B.GLOWSHROOM, 22], [B.MUSHROOM_RED, 6]], 0.006, [[B.SPORE_BLOOM, 1]],
+);
+const C_SHARD = cover(0.035, [[B.DRY_TUFT, 40], [B.DEAD_BUSH, 30]], 0, [], 0.004, [[B.GLOWSHROOM, 1]]);
+const C_BEACH = cover(0.04, [[B.DRY_TUFT, 70], [B.DEAD_BUSH, 30]]);
+
+/** Fill between patches, and accents outside drifts, as a fraction of the density inside. */
+const FILL_FLOOR = 0.1;
+const ACCENT_FLOOR = 0.02;
 
 /** Small hash-driven random stream for shaping one tree. Reseeded per tree; never allocates. */
 class Dice {
@@ -675,17 +723,15 @@ export class Flora {
    * biome and the block the plant would stand on.
    */
   coverAt(x: number, z: number, surf: number, soil: number, ground: number): number {
-    const h = hash2(this.plantSeed, x, z);
-    const r = (h & 0xffff) / 65536;
     const waterside = ground <= SL;
-    let c: Cover | null = null;
+    let c: Cover;
     switch (soil) {
       case B.GRASS:
         if (surf === Bi.FOREST) c = this.nGrove.noise2(x / 170, z / 170) > 0.6 ? C_BLOSSOM : C_FOREST;
         else if (surf === Bi.PINEWOOD) c = C_PINEWOOD;
         else if (surf === Bi.ALPINE) c = C_ALPINE;
         else if (surf === Bi.DESERT) c = C_OASIS;
-        else c = this.nPatch.noise2(x / 31 + 40.4, z / 31 - 12.1) > 0.35 ? C_FLOWER_FIELD : C_MEADOW;
+        else c = C_MEADOW;
         break;
       case B.DRY_GRASS:
         c = C_SAVANNA;
@@ -719,13 +765,27 @@ export class Flora {
       default:
         return 0;
     }
-    if (waterside && soil !== B.SNOW && soil !== B.ASH && soil !== B.SHARDSTONE && surf !== Bi.DESERT && r < 0.3) return B.REEDS;
-    if (r >= c.density) return 0;
+    const h = hash2(this.plantSeed, x, z);
+    const r = (h & 0xffff) / 65536;
     const pick = (h >>> 16) / 65536;
-    const cdf = c.cdf;
-    let i = 0;
-    while (pick >= cdf[i]) i++;
-    return c.ids[i];
+    // Tufts gather in patches a dozen blocks across, with a finer breakup so their edges are ragged.
+    const patch = this.nPatch.noise2(x / 14 + 40.4, z / 14 - 12.1) + 0.35 * this.nPatch.noise2(x / 4.5 - 9.3, z / 4.5 + 27.7);
+    const fill = c.fillDensity * (FILL_FLOOR + (1 - FILL_FLOOR) * ss(-0.2, 0.62, patch));
+    if (waterside && soil !== B.SNOW && soil !== B.ASH && soil !== B.SHARDSTONE && surf !== Bi.DESERT && r < 0.12 + 0.6 * fill) return B.REEDS;
+    let t = c.rareDensity;
+    if (r < t) return pickFrom(c.rare, pick);
+    if (c.accentDensity > 0) {
+      const drift = this.nGrove.noise2(x / 21 - 71.3, z / 21 + 15.9);
+      const accent = c.accentDensity * (ACCENT_FLOOR + (1 - ACCENT_FLOOR) * ss(0.42, 0.72, drift));
+      if (r < t + accent) {
+        // Most flowers of a drift are of the kind a slowly varying field picks, so drifts read as colour patches.
+        const local = this.nGrove.noise2(x / 67 + 5.5, z / 67 - 33.1) * 1.9 + 0.5;
+        const kind = ((hash32(h ^ 0x2545f491) >>> 8) & 255) < 190 ? local - Math.floor(local) : pick;
+        return pickFrom(c.accent, kind);
+      }
+      t += accent;
+    }
+    return r < t + fill ? pickFrom(c.fill, pick) : 0;
   }
 
   /** Ground cover on land and seaweed and coral under water, for the columns of the chunk. */

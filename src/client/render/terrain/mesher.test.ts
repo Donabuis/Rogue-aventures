@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { CHUNK_SIZE, CHUNK_VOLUME } from '../../../core/constants';
-import { B } from '../../../content/blocks';
+import { B, BLOCK_DEFS } from '../../../content/blocks';
 import { blockIndex } from '../../../sim/world/chunk';
 import { createWorldGenerator } from '../../../sim/world/generator';
 import { loadContent } from '../../../content/load';
 import { type ChunkMesh, LIGHT_SCALE, LIQUID_DROP, type MeshPart, PACK_ALPHA_SHIFT, PACK_LIQUID, meshChunk, topLayer } from './mesher';
+import { HEIGHT_SCALE } from './plants';
 
 const empty = (): Uint8Array => new Uint8Array(CHUNK_VOLUME);
 const put = (c: Uint8Array, x: number, y: number, z: number, id: number): void => {
@@ -149,33 +150,142 @@ describe('chunk mesher', () => {
     expect(v.filter((p) => p.ny === 1 && p.x === 0 && p.z === 0).every((p) => p.ao === 3)).toBe(true);
   });
 
-  it('builds cross plants from two crossed double-sided quads with per-position variation', () => {
-    const c = empty();
-    fillLayer(c, 0, B.GRASS);
-    put(c, 8, 1, 8, B.TALL_GRASS);
-    const withPlant = mesh(c);
-    const p = withPlant.opaque as MeshPart;
-    // Floor: top + 4 sides = 5 quads. The plant adds 4 quads (8 triangles).
-    expect(withPlant.quads).toBe(9);
-    expect(tris(p)).toBe(18);
-    expect(windingMatchesNormals(p)).toBe(false); // back faces share the up-facing normal
-    const plant = verts(p).filter((v) => v.y > 1 || (v.y === 1 && v.x > 8 && v.x < 9));
-    expect(plant).toHaveLength(16);
-    for (const v of plant) {
-      expect(v.x).toBeGreaterThanOrEqual(8);
-      expect(v.x).toBeLessThanOrEqual(9);
-      expect(v.z).toBeGreaterThanOrEqual(8);
-      expect(v.z).toBeLessThanOrEqual(9);
-      expect(v.y).toBeLessThanOrEqual(2);
+  it('builds each plant block as a small shape inside its cell, within the triangle budget', () => {
+    const plants = BLOCK_DEFS.filter((d) => d.shape === 'cross');
+    expect(plants.length).toBeGreaterThan(25);
+    for (const d of plants) {
+      const c = empty();
+      fillLayer(c, 0, B.GRASS);
+      put(c, 8, 1, 8, d.id);
+      const m = mesh(c);
+      const vegetation = d.tags.includes('plant') && !d.climbable;
+      // `quads` counts the floor's faces (glowing plants light it unevenly, so it is not always 5 quads).
+      // Vegetation goes to the detail mesh; fixtures follow the cube faces in the opaque mesh.
+      const part = (vegetation ? m.detail : m.opaque) as MeshPart;
+      const count = vegetation ? tris(part) : tris(part) - m.quads * 2;
+      expect(count, `${d.key} triangles`).toBeGreaterThanOrEqual(8);
+      expect(count, `${d.key} triangles`).toBeLessThanOrEqual(24);
+      if (vegetation) expect(tris(m.opaque), d.key).toBe(m.quads * 2);
+      else expect(m.detail, d.key).toBeNull();
+      if (d.emissive === 0) expect(m.quads, d.key).toBe(5);
+      const shape = vegetation ? verts(part) : verts(part).slice(m.quads * 4);
+      for (const v of shape) {
+        expect(v.x, d.key).toBeGreaterThanOrEqual(8);
+        expect(v.x, d.key).toBeLessThanOrEqual(9);
+        expect(v.z, d.key).toBeGreaterThanOrEqual(8);
+        expect(v.z, d.key).toBeLessThanOrEqual(9);
+        expect(v.y, d.key).toBeGreaterThanOrEqual(1);
+        expect(v.y, d.key).toBeLessThanOrEqual(2);
+        expect(v.ao, d.key).toBe(3);
+        expect(v.sky, d.key).toBe(LIGHT_SCALE);
+      }
+      // Vegetation is lit like the ground under it; fixtures have real normals and outward winding.
+      if (vegetation) expect(shape.every((v) => v.nx === 0 && v.ny === 1 && v.nz === 0), d.key).toBe(true);
+      else expect(windingMatchesNormals(part), d.key).toBe(true);
+      expect(part.minY).toBeLessThanOrEqual(1);
+      expect(part.maxY).toBeLessThanOrEqual(2);
     }
-    // The same plant at another position gets a different offset or height.
-    const shape = (x: number, z: number): string => {
-      const d = empty();
-      put(d, x, 1, z, B.TALL_GRASS);
-      return verts(mesh(d).opaque).map((v) => `${(v.x - x).toFixed(3)},${(v.y - 1).toFixed(3)},${(v.z - z).toFixed(3)}`).join(' ');
+  });
+
+  it('keeps ground cover low and gives plants a root height for sway', () => {
+    const tallest = (id: number): number => {
+      let top = 0;
+      for (let i = 0; i < 40; i++) {
+        const c = empty();
+        put(c, i % 30, 1, 3 + ((i * 7) % 20), id);
+        const d = mesh(c).detail as MeshPart;
+        top = Math.max(top, d.maxY - 1);
+        // The fourth colour byte is the height above the root, in 1/HEIGHT_SCALE blocks.
+        for (let v = 0; v < d.vertexCount; v++) {
+          expect(d.colors[v * 4 + 3]).toBeCloseTo(((d.positions[v * 3 + 1] as number) - 1) * HEIGHT_SCALE, 0);
+        }
+      }
+      return top;
     };
-    expect(shape(8, 8)).toBe(shape(8, 8));
-    expect(shape(8, 8)).not.toBe(shape(9, 8));
+    expect(tallest(B.TALL_GRASS)).toBeLessThanOrEqual(0.6);
+    expect(tallest(B.TALL_GRASS)).toBeGreaterThan(0.3);
+    expect(tallest(B.FERN)).toBeLessThanOrEqual(0.6);
+    expect(tallest(B.FLOWER_RED)).toBeLessThanOrEqual(0.82);
+    expect(tallest(B.FLOWER_RED)).toBeGreaterThan(0.45);
+    expect(tallest(B.WHEAT)).toBeGreaterThan(0.75);
+    expect(tallest(B.BERRY_BUSH)).toBeLessThanOrEqual(0.7);
+  });
+
+  it('varies a plant by position and is deterministic for a position', () => {
+    const shape = (id: number, x: number, z: number): string => {
+      const d = empty();
+      put(d, x, 1, z, id);
+      const m = mesh(d);
+      const part = (m.detail ?? m.opaque) as MeshPart;
+      return [...part.positions].map((v, i) => (v - (i % 3 === 0 ? x : i % 3 === 1 ? 1 : z)).toFixed(3)).join(' ') + [...part.colors].join(',');
+    };
+    for (const id of [B.TALL_GRASS, B.FLOWER_BLUE, B.FERN, B.MUSHROOM_RED, B.DEAD_BUSH, B.TORCH]) {
+      expect(shape(id, 8, 8)).toBe(shape(id, 8, 8));
+    }
+    for (const id of [B.TALL_GRASS, B.FLOWER_BLUE, B.FERN, B.MUSHROOM_RED, B.DEAD_BUSH]) {
+      expect(shape(id, 8, 8)).not.toBe(shape(id, 9, 8));
+    }
+  });
+
+  it('lines up the stalks of stacked reeds and continues their root height', () => {
+    const c = empty();
+    put(c, 4, 1, 4, B.REEDS);
+    put(c, 4, 2, 4, B.REEDS);
+    const d = mesh(c).detail as MeshPart;
+    const v = verts(d);
+    // Every stalk of the lower block ends on the plane between the blocks, where one of the upper block starts.
+    const lowerTops = v.filter((_, i) => (d.positions[i * 3 + 1] as number) === 2 && (d.colors[i * 4 + 3] as number) === HEIGHT_SCALE);
+    expect(lowerTops.length).toBeGreaterThanOrEqual(16);
+    const key = (p: Vert): string => `${p.x.toFixed(4)},${p.z.toFixed(4)}`;
+    const joints = new Map<string, number>();
+    for (const p of lowerTops) joints.set(key(p), (joints.get(key(p)) ?? 0) + 1);
+    expect([...joints.values()].every((n) => n >= 2)).toBe(true);
+    expect(Math.max(...[...d.colors].filter((_, i) => i % 4 === 3))).toBeGreaterThan(HEIGHT_SCALE * 1.5);
+  });
+
+  it('mounts ladders and torches on the wall behind them', () => {
+    const c = empty();
+    for (let y = 1; y <= 3; y++) put(c, 10, y, 9, B.STONE);
+    put(c, 10, 2, 10, B.LADDER);
+    put(c, 12, 2, 10, B.LADDER);
+    const all = verts(mesh(c).opaque);
+    const mounted = all.filter((p) => p.x > 10 && p.x < 11 && p.z > 10);
+    expect(mounted.length).toBe(24);
+    // Against the wall at -Z: a thin panel right next to it, facing away.
+    expect(mounted.every((p) => p.z < 10.1 && p.nz === 1)).toBe(true);
+    // Free-standing ladders are visible from both sides.
+    expect(all.filter((p) => p.x > 12 && p.x < 13).length).toBe(48);
+
+    const t = empty();
+    for (let y = 1; y <= 3; y++) put(t, 9, y, 10, B.STONE);
+    put(t, 10, 2, 10, B.TORCH);
+    const flame = verts(mesh(t).opaque).filter((p) => p.glow > 0);
+    expect(flame.length).toBe(20);
+    expect(flame.every((p) => p.x > 10 && p.x < 10.75 && p.y > 2.5)).toBe(true);
+    const stick = verts(mesh(t).opaque).filter((p) => p.x > 10 && p.x < 11 && p.glow === 0);
+    // The foot of a wall torch sits against the wall at -X.
+    expect(Math.min(...stick.map((p) => p.x))).toBeLessThan(10.2);
+  });
+
+  it('orders indices so that faces without sky light come last', () => {
+    const c = empty();
+    for (let y = 0; y <= 40; y++) fillLayer(c, y, B.STONE);
+    // A sealed room deep inside, and a pit open to the sky.
+    for (let y = 5; y <= 7; y++) for (let z = 5; z <= 7; z++) for (let x = 5; x <= 7; x++) put(c, x, y, z, B.AIR);
+    put(c, 6, 5, 6, B.TORCH);
+    for (let y = 38; y <= 40; y++) put(c, 20, y, 20, B.AIR);
+    const p = mesh(c).opaque as MeshPart;
+    expect(p.surfaceIndexCount).toBeGreaterThan(0);
+    expect(p.surfaceIndexCount).toBeLessThan(p.indexCount);
+    const v = verts(p);
+    const range = (from: number, to: number): Vert[] => [...p.indices.subarray(from, to)].map((i) => v[i] as Vert);
+    const room = (q: Vert): boolean => q.y >= 5 && q.y <= 8 && q.x >= 5 && q.x <= 8 && q.z >= 5 && q.z <= 8;
+    expect(range(p.surfaceIndexCount, p.indexCount).every((q) => q.sky === 0 && room(q))).toBe(true);
+    // The room's six walls (lit by the torch, never merged) and the torch itself.
+    expect(p.indexCount - p.surfaceIndexCount).toBeGreaterThanOrEqual(6 * 6 + 60);
+    expect(range(0, p.surfaceIndexCount).some(room)).toBe(false);
+    // Each surface quad has sky light on at least one corner.
+    for (let i = 0; i < p.surfaceIndexCount; i += 6) expect(range(i, i + 6).some((q) => q.sky > 0)).toBe(true);
   });
 
   it('gives a water pool one lowered surface and no internal faces', () => {
@@ -308,7 +418,7 @@ describe('chunk mesher', () => {
     const cut = meshChunk(0, 0, [null, null, null, null, c.slice(0, 7 * CHUNK_SIZE * CHUNK_SIZE), null, null, null, null]);
     expect(cut.quads).toBe(full.quads);
     expect([...(cut.opaque as MeshPart).positions]).toEqual([...(full.opaque as MeshPart).positions]);
-    expect(mesh(empty())).toEqual({ opaque: null, blended: null, quads: 0 });
+    expect(mesh(empty())).toEqual({ opaque: null, blended: null, detail: null, quads: 0 });
   });
 
   it('meshes generated chunks within the time budget', () => {
@@ -332,7 +442,7 @@ describe('chunk mesher', () => {
         const t0 = performance.now();
         const m = meshChunk(cx, cz, input);
         times.push(performance.now() - t0);
-        counts.push(tris(m.opaque) + tris(m.blended));
+        counts.push(tris(m.opaque) + tris(m.blended) + tris(m.detail));
       }
     }
     const avg = times.reduce((a, b) => a + b, 0) / times.length;
