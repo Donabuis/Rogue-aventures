@@ -17,8 +17,13 @@ export type WeaponType = 'sword' | 'greatsword' | 'axe' | 'mace' | 'dagger' | 's
 
 /** What using a consumable does. */
 export type UseEffect =
-  | { type: 'heal'; hp?: number; mp?: number; stamina?: number; pct?: boolean }
+  /**
+   * Restores vitals. With `pct` the amounts are fractions of the maximum. `over` spreads the healing over that
+   * many seconds instead of applying it at once. `cure` removes the listed statuses.
+   */
+  | { type: 'heal'; hp?: number; mp?: number; stamina?: number; pct?: boolean; over?: number; cure?: string[] }
   | { type: 'status'; status: string; duration?: number }
+  /** A meal: `hp` (a fraction of maximum health when <= 1, flat otherwise) is restored over FOOD_HEAL_SECONDS. */
   | { type: 'food'; hp: number; duration: number; mods?: StatMod[] }
   | { type: 'tame'; power: number }
   | { type: 'recall' }
@@ -61,6 +66,12 @@ export interface ItemDef {
   // --- placeable
   placesBlock?: number;
   tags?: string[];
+  /** Armour line of an armour piece: sets its armour factor and which classes wear it. */
+  armorClass?: ArmorClass;
+  /** Items sharing a group share one use cooldown (all health potions, all mana potions, ...). */
+  cooldownGroup?: string;
+  /** Unique gear: the affix stats it always rolls, instead of random ones. Never part of random gear pools. */
+  uniqueAffixes?: StatKey[];
 }
 
 export interface Affix {
@@ -96,6 +107,8 @@ export interface InventoryComponent {
   gold: number;
   /** Inventory slot indices bound to quick-use keys. */
   quick: Array<number | null>;
+  /** Timed item effects in progress. Created and maintained by the items system; other modules only read it. */
+  effects?: ItemEffects;
 }
 
 export interface DropComponent {
@@ -108,11 +121,16 @@ export interface DropComponent {
 }
 
 export interface LootEntry {
-  /** Item key, or `table:<key>` to roll another table, or `gear:<slot or weaponType or any>` for random gear, or `gold`. */
+  /**
+   * Item key, or `table:<key>` to roll another table, or `gear:<slot or weaponType or any>` for random gear, or `gold`.
+   * Also: `gear:weapon`, `gear:armor`, `gear:accessory`; `tier:ingot`, `tier:health_potion`, `tier:mana_potion` (the
+   * variant that suits the roll's level); and `nothing` (an empty pool pick).
+   */
   item: string;
   weight?: number;
   /** Independent drop chance 0..1 (used instead of weight for guaranteed/independent rolls). */
   chance?: number;
+  /** Count range. For `gold` these are multiples of the level's average gold drop (default 0.6 .. 1.4). */
   min?: number;
   max?: number;
   /** Rarity floor for gear rolls. */
@@ -179,4 +197,72 @@ export interface ItemsApi {
   craft(e: Entity, recipeKey: string): boolean;
   /** Best tool tier/speed the entity has equipped or in inventory for a tool kind. */
   toolPower(e: Entity, kind: ToolKind): { tier: number; speed: number };
+
+  // --- additions by the items module
+  /** Why the entity cannot equip this stack (a short sentence for the UI), or null when it can. */
+  equipBlocker(e: Entity, stack: ItemStack): string | null;
+  /** Bind a quick-use key to an inventory slot, or clear it with null. */
+  setQuick(e: Entity, quickIndex: number, invIndex: number | null): void;
+  /** Recipes crafted at a station ('hand', 'workbench', 'forge', 'anvil', 'alchemy', 'cooking', 'loom'), in catalogue order. */
+  recipesFor(station: string): RecipeDef[];
+  /** Price of the next forge upgrade of a gear stack, or null when it is not gear or already at MAX_UPGRADE. */
+  upgradeCost(stack: ItemStack): UpgradeCost | null;
+  /** Apply one forge upgrade step to a gear stack without charging for it. False when it cannot be upgraded further. */
+  upgrade(stack: ItemStack): boolean;
+  /** Pay the upgrade cost from the entity's inventory and upgrade the gear in an inventory slot or an equipment slot. */
+  upgradeItem(e: Entity, where: number | EquipSlot): boolean;
+  /** Roll a gear rarity: weighted towards common, pushed up by luck, never below `floor`. */
+  rollRarity(rng: Rng, luck: number, floor?: Rarity): Rarity;
+}
+
+/** Armour lines: plate for vanguards, leather for wayfarers and shades, cloth for runeweavers. */
+export type ArmorClass = 'plate' | 'leather' | 'cloth';
+
+/** Gold is a number on the inventory, but loot rolls and drops carry it as a stack with this key. */
+export const GOLD_KEY = 'gold';
+/** Forge upgrades stop at this many steps. */
+export const MAX_UPGRADE = 10;
+/** Seconds over which a meal restores its health. */
+export const FOOD_HEAL_SECONDS = 10;
+
+export interface UpgradeCost {
+  gold: number;
+  items: Array<{ item: string; count: number }>;
+}
+
+/** Healing delivered in pulses (potions over time, bandages, meals). Amounts are per pulse. */
+export interface HealOverTime {
+  /** What it came from ('food', or the item's cooldown group or key). A new one replaces an old one from the same source. */
+  source: string;
+  hp: number;
+  mp: number;
+  stamina: number;
+  /** Pulses left and seconds until the next one. */
+  pulses: number;
+  timer: number;
+}
+
+/** Timed item effects running on an inventory holder. Plain data so it is saved with the entity. */
+export interface ItemEffects {
+  /** The active meal (one at a time): its item key and the seconds left. */
+  food: { key: string; t: number } | null;
+  hots: HealOverTime[];
+  /** Recall channel in progress: the scroll being read, seconds left and where the channel started. */
+  recall: { key: string; t: number; x: number; y: number; z: number } | null;
+  /** Item use cooldowns, item key -> seconds left. Mirrored into combat.cooldowns['item:<key>'] for the HUD. */
+  cooldowns: Record<string, number>;
+}
+
+export type ChestTier = 'common' | 'rare' | 'epic';
+
+declare module '../../core/events' {
+  interface GameEvents {
+    /** A treasure chest was opened. */
+    'item:chestOpened': { player: Entity; x: number; y: number; z: number; tier: ChestTier };
+    /** A plant was harvested through interaction. `block` is the block id that was harvested. */
+    'item:harvested': { player: Entity; block: number; x: number; y: number; z: number };
+    /** A crate was broken open. */
+    'item:crateBroken': { player: Entity; x: number; y: number; z: number };
+    'item:upgraded': { entity: Entity; stack: ItemStack };
+  }
 }
