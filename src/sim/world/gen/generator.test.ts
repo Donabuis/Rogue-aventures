@@ -9,10 +9,10 @@ import type { WorldGenerator } from '../types';
 const SEEDS = [1337, 20240611, 77];
 const GENTLE = ['meadow', 'forest', 'pinewood', 'savanna'];
 
-/** Natural ground: what surfaceHeight is allowed to point at. */
+/** Natural ground (and the roads painted onto it): what surfaceHeight is allowed to point at. */
 const TERRAIN = new Uint8Array(256);
 for (const id of [
-  B.BEDROCK, B.STONE, B.DIRT, B.GRASS, B.SAND, B.GRAVEL, B.CLAY, B.SNOW, B.ICE, B.SANDSTONE, B.RED_SAND, B.MUD, B.ASH, B.BASALT,
+  B.PATH, B.BEDROCK, B.STONE, B.DIRT, B.GRASS, B.SAND, B.GRAVEL, B.CLAY, B.SNOW, B.ICE, B.SANDSTONE, B.RED_SAND, B.MUD, B.ASH, B.BASALT,
   B.OBSIDIAN, B.MOSSY_STONE, B.LIMESTONE, B.SLATE, B.DRY_GRASS, B.LUSH_GRASS, B.FROST_GRASS, B.SPORETURF, B.SHARDSTONE,
   B.PACKED_SNOW, B.BOG_GRASS, B.EMBER_ROCK, B.COAL_ORE, B.COPPER_ORE, B.IRON_ORE, B.SILVER_ORE, B.GOLD_ORE, B.STARMETAL_ORE,
   B.AETHER_CRYSTAL, B.GEM_ORE, B.SUNSTONE_ORE, B.VOIDGLASS_ORE,
@@ -128,6 +128,7 @@ describe('chunk borders', () => {
 
   it('reports the surface height that generated chunks actually have', () => {
     let checked = 0;
+    let built = 0;
     let caveOpenings = 0;
     for (const seed of SEEDS) {
       const gen = createWorldGenerator(seed);
@@ -145,6 +146,11 @@ describe('chunk borders', () => {
         const h = gen.surfaceHeight(x, z);
         expect(h).toBeGreaterThanOrEqual(1);
         expect(h).toBeLessThanOrEqual(WORLD_HEIGHT - 2);
+        // Columns inside a structure's footprint are judged by the structure tests, not as natural ground.
+        if (gen.poisInArea(x - 60, z - 60, x + 60, z + 60).some((p) => Math.hypot(p.x - x, p.z - z) <= p.radius + 2)) {
+          built++;
+          continue;
+        }
         const surface = at(blocks, lx, h, lz);
         // Nothing natural lies above the reported surface...
         for (let y = h + 1; y < WORLD_HEIGHT; y++) expect(TERRAIN[at(blocks, lx, y, lz)]).toBe(0);
@@ -157,7 +163,8 @@ describe('chunk borders', () => {
         checked++;
       }
     }
-    expect(checked).toBe(600);
+    expect(checked + built).toBe(600);
+    expect(built).toBeLessThan(90);
     expect(caveOpenings).toBeLessThan(40);
   });
 });

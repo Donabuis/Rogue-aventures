@@ -21,6 +21,8 @@ export class ChunkGrid {
   readonly mid = new Float32Array(GRID_AREA);
   readonly hi = new Float32Array(GRID_AREA);
   readonly shift = new Int16Array(GRID_AREA);
+  /** 1 where a structure footprint or road covers the column. */
+  readonly built = new Uint8Array(GRID_AREA);
 
   /** Index of a world column, or -1 when it lies outside the grid. */
   indexOf(x: number, z: number): number {

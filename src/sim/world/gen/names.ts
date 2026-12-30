@@ -109,3 +109,20 @@ export function zoneName(seed: number, cx: number, cz: number, biome: number): s
   if (feature.toLowerCase().startsWith(tail)) feature = f.feature[(f.feature.indexOf(feature) + 1) % f.feature.length] as string;
   return `${word} ${feature}`;
 }
+
+/**
+ * An invented word in the flavour of a biome, for naming the places inside a land. `salt` tells the
+ * places of one zone apart; about half the words drop the middle syllable so they read shorter than land names.
+ */
+export function placeWord(seed: number, cx: number, cz: number, salt: number, biome: number): string {
+  const f = FLAVORS[biome] ?? (FLAVORS[Bi.MEADOW] as Flavor);
+  let h = hash2(hash32((seed ^ 0x706c6163) + Math.imul(salt + 1, 0x9e3779b1)), cx, cz);
+  const pick = (items: readonly string[]): string => {
+    h = hash32(h + 0x9e3779b9);
+    return items[h % items.length] as string;
+  };
+  const head = pick(f.head);
+  const mid = pick(f.mid);
+  const tail = pick(f.tail);
+  return (hash32(h ^ 0x51) & 1) === 0 ? head + tail : head + mid + tail;
+}

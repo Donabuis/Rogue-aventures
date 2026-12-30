@@ -6,6 +6,7 @@ import { COL_FROZEN, COL_LAVA, COL_WET, ChunkGrid, GRID_MARGIN, GRID_SIZE } from
 import { TOWN_FLAT_OUTER, Terrain } from './gen/terrain';
 import { Underground } from './gen/underground';
 import { ZONE_SIZE, ZoneField } from './gen/zones';
+import { StructureField } from './structures/field';
 import type { Poi, PoiDetail, WorldGenerator, ZoneInfo } from './types';
 
 export { ZONE_SIZE };
@@ -18,13 +19,16 @@ const WET_REACH = 2;
  * The world generator: zones (lands) from a warped Voronoi diagram, one biome per zone, blended
  * terrain, rivers, caves, ores and flora. A pure function of the seed; see WorldGenerator.
  * The pieces live in ./gen: zones.ts (layout, climate, names), terrain.ts (height and materials),
- * underground.ts (caves and ores) and flora.ts (trees and plants).
+ * underground.ts (caves and ores) and flora.ts (trees and plants). Settlements, lairs, dungeons and
+ * the other points of interest come from ./structures: they level the terrain under themselves
+ * through the terrain's shaper and are stamped into each chunk last.
  */
 class LandsGenerator implements WorldGenerator {
   private readonly zones: ZoneField;
   private readonly terrain: Terrain;
   private readonly underground: Underground;
   private readonly flora: Flora;
+  readonly structures: StructureField;
   private readonly grid = new ChunkGrid();
   private readonly caveTop = new Int16Array(CHUNK_SIZE * CHUNK_SIZE);
   private readonly surf = new Uint8Array(CHUNK_SIZE * CHUNK_SIZE);
@@ -36,6 +40,8 @@ class LandsGenerator implements WorldGenerator {
     this.terrain = new Terrain(seed, this.zones);
     this.underground = new Underground(seed);
     this.flora = new Flora(seed, this.terrain);
+    this.structures = new StructureField(seed, this.zones, this.terrain);
+    this.terrain.shaper = this.structures;
   }
 
   generateChunk(cx: number, cz: number): Uint8Array {
@@ -54,6 +60,7 @@ class LandsGenerator implements WorldGenerator {
         grid.surf[gi] = terrain.surf;
         grid.flags[gi] = (terrain.wet ? COL_WET : 0) | (terrain.lava ? COL_LAVA : 0) | (terrain.frozen ? COL_FROZEN : 0);
         grid.townDist[gi] = terrain.townDist;
+        grid.built[gi] = terrain.built ? 1 : 0;
         grid.temperature[gi] = terrain.site.temperature;
         grid.mid[gi] = terrain.mid;
         grid.hi[gi] = terrain.hi;
@@ -85,7 +92,7 @@ class LandsGenerator implements WorldGenerator {
         if (g > maxGround) maxGround = g;
 
         // Caves stop short of the surface except where the terrain's openness lets them through, and
-        // always keep a roof under (and a wall beside) any liquid within WET_REACH columns.
+        // always keep a roof under structures and under (and a wall beside) any liquid within WET_REACH columns.
         let top = g - CAVE_ROOF;
         let lowestWet = 1 << 14;
         for (let dz = -WET_REACH; dz <= WET_REACH; dz++) {
@@ -95,7 +102,7 @@ class LandsGenerator implements WorldGenerator {
           }
         }
         if (lowestWet < 1 << 14) top = Math.min(top, lowestWet - CAVE_ROOF);
-        else if (grid.townDist[gi] > TOWN_FLAT_OUTER) top = g - Math.round(CAVE_ROOF * (1 - terrain.openness(x, z)));
+        else if (grid.townDist[gi] > TOWN_FLAT_OUTER && grid.built[gi] === 0) top = g - Math.round(CAVE_ROOF * (1 - terrain.openness(x, z)));
         caveTop[col] = top;
         if (top > maxCave) maxCave = top;
       }
@@ -106,6 +113,7 @@ class LandsGenerator implements WorldGenerator {
     this.underground.decorate(blocks, x0, z0, caveTop, this.surf);
     this.flora.trees(blocks, grid);
     this.flora.plants(blocks, grid);
+    this.structures.stamp(blocks, grid);
     return blocks;
   }
 
@@ -127,48 +135,22 @@ class LandsGenerator implements WorldGenerator {
     return this.zones.zoneById(id);
   }
 
-  poisInArea(): Poi[] {
-    return [];
+  poisInArea(minX: number, minZ: number, maxX: number, maxZ: number): Poi[] {
+    return this.structures.poisInArea(minX, minZ, maxX, maxZ);
   }
 
-  poiDetail(): PoiDetail | undefined {
-    return undefined;
-  }
-
-  /** True when a character can stand on the column: dry, above the waterline and level with its neighbours. */
-  private standable(x: number, z: number): boolean {
-    const t = this.terrain;
-    t.sample(x, z);
-    if (t.wet || t.ground < SEA_LEVEL) return false;
-    const g = t.ground;
-    for (let dz = -2; dz <= 2; dz += 2) {
-      for (let dx = -2; dx <= 2; dx += 2) {
-        t.sample(x + dx, z + dz);
-        if (t.wet || Math.abs(t.ground - g) > 1) return false;
-      }
-    }
-    return true;
+  poiDetail(poiId: string): PoiDetail | undefined {
+    return this.structures.poiDetail(poiId);
   }
 
   findSpawn(): Vec3 {
     if (this.spawn) return { ...this.spawn };
+    // The starting town's waystone stands on the origin zone's anchor; a new character appears on the
+    // open plaza two blocks south of it. Settlements keep that part of the plaza free.
     const anchor = this.zoneAt(0, 0).center;
-    let sx = anchor.x;
-    let sz = anchor.z;
-    // The town site is levelled and kept clear of trees and plants at its very centre, so the anchor
-    // itself normally qualifies; the outward search only matters if that ever stops being true.
-    search: for (let r = 0; r <= 40; r += 2) {
-      for (let a = 0; a < (r === 0 ? 1 : 12); a++) {
-        const x = anchor.x + Math.round(Math.cos((a / 12) * Math.PI * 2) * r);
-        const z = anchor.z + Math.round(Math.sin((a / 12) * Math.PI * 2) * r);
-        if (this.standable(x, z)) {
-          sx = x;
-          sz = z;
-          break search;
-        }
-      }
-    }
-    this.spawn = { x: sx + 0.5, y: this.surfaceHeight(sx, sz) + 1, z: sz + 0.5 };
+    const x = anchor.x;
+    const z = anchor.z + 2;
+    this.spawn = { x: x + 0.5, y: this.surfaceHeight(x, z) + 1, z: z + 0.5 };
     return { ...this.spawn };
   }
 }
