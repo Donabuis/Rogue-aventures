@@ -11,9 +11,9 @@ import type { StatMod } from '../stats/types';
 import { COUNTERS, DISTANCE_COUNTERS } from './counters';
 import { describeMods, scaleMods } from './describe';
 import { clampLevel, classStatsAt, skillPointsForLevel, totalSkillPointsAt } from './growth';
-import { MASTERY_BONUS_PER_STEP, masteryBreakdown } from './mastery';
+import { MASTERY_BONUS_PER_STEP, MASTERY_STEP, masteryBreakdown } from './mastery';
 import { PERKS } from './content/skills';
-import type { ClassDef, ClassProgress, MasteryBreakdown, PlayerComponent, ProgressionApi, SkillEffect, SkillNodeDef } from './types';
+import type { ClassDef, MasteryBreakdown, PlayerComponent, ProgressionApi, SkillEffect, SkillNodeDef } from './types';
 
 export { COUNTERS, DISTANCE_COUNTERS } from './counters';
 export { STAT_LABELS, describeMods } from './describe';
@@ -124,18 +124,17 @@ export function createProgressionSystem(game: Game): System & ProgressionApi {
   // ------------------------------------------------------------------ derived state
 
   /** Write the mirror fields through to the active class's record, creating it on first use. */
-  function storeActive(pc: PlayerComponent): ClassProgress {
-    let cp = pc.classes[pc.classKey];
+  function storeActive(pc: PlayerComponent): void {
+    const cp = pc.classes[pc.classKey];
     if (!cp) {
-      cp = pc.classes[pc.classKey] = { level: pc.level, xp: pc.xp, skillPoints: pc.skillPoints, skills: pc.skills, loadout: pc.loadout };
-    } else {
-      cp.level = pc.level;
-      cp.xp = pc.xp;
-      cp.skillPoints = pc.skillPoints;
-      cp.skills = pc.skills;
-      cp.loadout = pc.loadout;
+      pc.classes[pc.classKey] = { level: pc.level, xp: pc.xp, skillPoints: pc.skillPoints, skills: pc.skills, loadout: pc.loadout };
+      return;
     }
-    return cp;
+    cp.level = pc.level;
+    cp.xp = pc.xp;
+    cp.skillPoints = pc.skillPoints;
+    cp.skills = pc.skills;
+    cp.loadout = pc.loadout;
   }
 
   function applyBaseStats(player: Entity, cls: ClassDef, level: number, reset: boolean): void {
@@ -489,7 +488,7 @@ export function createProgressionSystem(game: Game): System & ProgressionApi {
   function breakdown(player: Entity): MasteryBreakdown {
     const pc = player.player;
     if (pc) return masteryBreakdown(pc);
-    return { classLevels: 0, bestiary: 0, bestiaryEntries: 0, discoveries: 0, discoveredPois: 0, liberated: 0, total: 0, bonusSteps: 0, nextBonusAt: 10 };
+    return { classLevels: 0, bestiary: 0, bestiaryEntries: 0, discoveries: 0, discoveredPois: 0, liberated: 0, total: 0, bonusSteps: 0, nextBonusAt: MASTERY_STEP };
   }
 
   // ------------------------------------------------------------------ event reactions
@@ -549,10 +548,12 @@ export function createProgressionSystem(game: Game): System & ProgressionApi {
       const slot = findItemSlot(inv, stack.key);
       if (slot >= 0) game.items.equip(player, slot);
     }
-    const bind = (quick: number, kind: string): void => {
+    const bind = (quick: number, wantFood: boolean): void => {
       if (inv.quick[quick] != null) return;
       for (const stack of cls.startingItems) {
-        if (items.find(stack.key)?.kind !== kind) continue;
+        const def = items.find(stack.key);
+        if (!def || (def.kind !== 'consumable' && def.kind !== 'food')) continue;
+        if ((def.kind === 'food' || def.use?.type === 'food') !== wantFood) continue;
         const slot = findItemSlot(inv, stack.key);
         if (slot >= 0) {
           inv.quick[quick] = slot;
@@ -560,8 +561,8 @@ export function createProgressionSystem(game: Game): System & ProgressionApi {
         }
       }
     };
-    bind(0, 'consumable');
-    bind(1, 'food');
+    bind(0, false);
+    bind(1, true);
   }
 
   subscriptions.push(
