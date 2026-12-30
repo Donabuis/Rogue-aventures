@@ -71,9 +71,3 @@ export function firstFreeSlot(inv: InventoryComponent): number {
   for (let i = 0; i < inv.slots.length; i++) if (!inv.slots[i]) return i;
   return -1;
 }
-
-export function isEmpty(inv: InventoryComponent): boolean {
-  for (const s of inv.slots) if (s) return false;
-  for (const slot in inv.equipment) if (inv.equipment[slot as keyof typeof inv.equipment]) return false;
-  return true;
-}

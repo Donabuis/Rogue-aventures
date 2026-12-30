@@ -11,7 +11,7 @@ import type { CreatureRank } from '../creatures/types';
 import { createBody } from '../player/factory';
 import { getStat, recomputeStats, removeStatMods, setStatMods } from '../stats/stats';
 import { displayName, gearMods, isGearDef, buyValue, rarityOf, rollGear, rollRarity, sellValue, upgradeCost, upgradeGear } from './gear';
-import { addStack, canStackWith, countItem, firstFreeSlot, isEmpty, maxStack, overflow, removeItem } from './inventory';
+import { addStack, canStackWith, countItem, firstFreeSlot, maxStack, overflow, removeItem } from './inventory';
 import { rollLoot } from './loot';
 import { TIER_MAX_LEVEL } from './tiers';
 import {
@@ -80,7 +80,7 @@ const cooldownKey = (itemKey: string): string => {
 };
 
 /** 'item:<name>' model for a dropped stack, following the renderer's item conventions. */
-function dropModel(def: ItemDef | undefined): string {
+export function dropModel(def: ItemDef | undefined): string {
   if (!def) return 'item:generic';
   if (def.model) return def.model.startsWith('item:') ? def.model : `item:${def.model}`;
   if (def.weaponType && def.weaponType !== 'fists') return `item:${def.weaponType}`;

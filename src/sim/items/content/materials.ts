@@ -32,7 +32,7 @@ const CREATURE_MATERIALS: ItemDef[] = [
   mat('spirit_essence', 'Spirit Essence', 'essence', 0xb0a0ff, 18, { rarity: 'uncommon', description: 'What a spirit leaves behind when it lets go.' }),
   mat('sap', 'Amber Sap', 'drop', 0xd99a2a, 4, { description: 'Thick tree sap. Sets hard and burns slow.' }),
   mat('spore', 'Spore Cluster', 'essence', 0xc08ae0, 5, { description: 'Dust-fine spores from the sporewood.' }),
-  mat('crystal_shard', 'Crystal Shard', 'gem', 0x9fd6ff, 12, { description: 'A splinter of living crystal.' }),
+  mat('crystal_shard', 'Crystal Shard', 'gem', 0x9fd6ff, 12, { description: 'A splinter of living crystal.', model: 'item:gem' }),
   mat('drake_scale', 'Drake Scale', 'shield', 0xc23b3b, 40, { rarity: 'rare', description: 'A palm-sized scale that shrugs off flame.' }),
   mat('venom_sac', 'Venom Sac', 'poison', 0x8fd03a, 10, { description: 'Handle with care, and with gloves.' }),
   mat('silk', 'Silk Strand', 'cloth', 0xf0ece0, 8, { description: 'Spun by something with too many legs. Finer than flax.' }),
@@ -40,7 +40,7 @@ const CREATURE_MATERIALS: ItemDef[] = [
 
 const GATHERED: ItemDef[] = [
   mat('coal', 'Coal', 'ore', 0x2f2f36, 3, { description: 'Fuel for forges and torches.' }),
-  mat('rough_gem', 'Rough Gem', 'gem', 0xe04a6a, 30, { rarity: 'uncommon', description: 'An uncut stone. A workbench can bring out its shine.' }),
+  mat('rough_gem', 'Rough Gem', 'gem', 0xe04a6a, 30, { rarity: 'uncommon', description: 'An uncut stone. A workbench can bring out its shine.', model: 'item:gem' }),
   mat('stick', 'Stick', 'wood', 0x9a7a4a, 1, { description: 'Handles, shafts and kindling.' }),
   mat('flint', 'Flint', 'stone', 0x55555f, 2, { description: 'Knapped from gravel. Holds an edge, for a while.' }),
   mat('flax', 'Flax', 'herb', 0xb0c0f0, 2, { description: 'Blue-flowered stalks. Spun into cloth at a loom.' }),
@@ -66,7 +66,7 @@ const REFINED: ItemDef[] = [
   mat('cloth', 'Cloth', 'cloth', 0xe8e4d8, 6, { description: 'A bolt of woven flax.' }),
   mat('paper', 'Paper', 'scroll', 0xf0e8d0, 3, { description: 'Pressed reed pulp. Takes ink well.' }),
   mat('glass_vial', 'Glass Vial', 'potion', 0xcfeaf5, 3, { description: 'An empty vial waiting for something worth bottling.' }),
-  mat('polished_gem', 'Polished Gem', 'gem', 0xff6a8a, 75, { rarity: 'rare', description: 'A cut and polished stone. Set into jewellery and the finest upgrades.' }),
+  mat('polished_gem', 'Polished Gem', 'gem', 0xff6a8a, 75, { rarity: 'rare', description: 'A cut and polished stone. Set into jewellery and the finest upgrades.', model: 'item:gem' }),
   mat('aether_dust', 'Aether Dust', 'essence', 0xb07cff, 14, { description: 'Ground aether crystal. It makes workings hold.' }),
 ];
 
@@ -99,6 +99,8 @@ const BLOCK_ITEM_OVERRIDES: Record<string, Partial<ItemDef>> = {
   aether_crystal: { icon: 'gem', description: 'A glowing crystal cluster. Grinds down to aether dust.' },
   crystal_blue: { icon: 'gem' },
   crystal_violet: { icon: 'gem' },
+  // The snack picked from small glowshrooms already goes by "Glowcap".
+  shroom_cap_blue: { name: 'Giant Glowcap' },
 };
 
 function blockIcon(b: BlockDef): string {
