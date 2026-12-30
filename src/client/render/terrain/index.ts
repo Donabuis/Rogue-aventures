@@ -1,136 +1,492 @@
 import * as THREE from 'three';
-import { CHUNK_SIZE, SEA_LEVEL } from '../../../core/constants';
+import { CHUNK_SIZE } from '../../../core/constants';
 import type { Game } from '../../../core/game';
-import { blockDef } from '../../../content/blocks';
-import { chunkKey } from '../../../sim/world/chunk';
+import { type Chunk, chunkKey } from '../../../sim/world/chunk';
 import type { RenderContext } from '../core';
+import { createTerrainMaterials } from './materials';
+import { type ChunkMesh, type MeshPart, editReach, topLayer } from './mesher';
+import { type ChunkJob, ChunkWorkPool, type PoolClient } from './pool';
 import type { TerrainLayerApi } from './types';
 
+const MIN_VIEW = 2;
+const MAX_VIEW = 24;
+/** Chunks stay loaded this many chunks beyond the view distance before they are unloaded. */
+const KEEP_MARGIN = 2;
+/** Main-thread time per frame for applying results (and for running jobs when there are no workers). */
+const FRAME_BUDGET_MS = 3;
+const LOADING_BUDGET_MS = 12;
+/** New chunk geometries handed to the GPU per frame while playing. */
+const MAX_UPLOADS_PER_FRAME = 6;
+const MAX_FAILURES = 3;
+const LAYER = CHUNK_SIZE * CHUNK_SIZE;
+
+interface Entry {
+  readonly key: number;
+  readonly cx: number;
+  readonly cz: number;
+  /** Identifies this entry in mesh jobs, so a result for a chunk that was unloaded in between is dropped. */
+  readonly serial: number;
+  chunk: Chunk | null;
+  /** Chunk revision the mesh state accounts for. */
+  revision: number;
+  /** Upper bound of the chunk's highest non-air layer, plus one. */
+  top: number;
+  generating: boolean;
+  meshing: boolean;
+  meshed: boolean;
+  /** The mesh is missing or out of date. */
+  dirty: boolean;
+  /** Waiting in the urgent remesh list. */
+  queued: boolean;
+  /** The running mesh job answers an edit; its result jumps the upload queue. */
+  priority: boolean;
+  failures: number;
+  opaque: THREE.Mesh | null;
+  blended: THREE.Mesh | null;
+  triangles: number;
+}
+
+function releaseArray(this: THREE.BufferAttribute): void {
+  // The data lives on the GPU now; drop the CPU copy.
+  (this as { array: unknown }).array = null;
+}
+
+function buildGeometry(part: MeshPart): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(part.positions, 3).onUpload(releaseArray));
+  geometry.setAttribute('normal', new THREE.BufferAttribute(part.normals, 3, true).onUpload(releaseArray));
+  geometry.setAttribute('aColor', new THREE.BufferAttribute(part.colors, 4, true).onUpload(releaseArray));
+  geometry.setAttribute('aLight', new THREE.BufferAttribute(part.light, 4, false).onUpload(releaseArray));
+  geometry.setIndex(new THREE.BufferAttribute(part.indices, 1).onUpload(releaseArray));
+  // Exact bounds, so frustum culling works without three.js reading the positions back.
+  const box = new THREE.Box3(new THREE.Vector3(0, part.minY, 0), new THREE.Vector3(CHUNK_SIZE, part.maxY, CHUNK_SIZE));
+  geometry.boundingBox = box;
+  geometry.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+  return geometry;
+}
+
 /**
- * PLACEHOLDER terrain: synchronous generation and a surface-only mesh, one chunk per frame.
- * The terrain rendering module owns and replaces this file (worker pool, greedy meshing, AO, water).
+ * Terrain layer: streams chunks around the player through a worker pool, inserts them into the
+ * world, keeps one opaque and one blended mesh per chunk up to date, and unloads distant chunks.
  */
 export function createTerrainLayer(ctx: RenderContext): TerrainLayerApi {
   const group = new THREE.Group();
   group.name = 'terrain';
   ctx.scene.add(group);
-  const solidMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const waterMat = new THREE.MeshLambertMaterial({ color: 0x3d7fd9, transparent: true, opacity: 0.7 });
-  const meshes = new Map<number, THREE.Object3D>();
-  let game: Game | null = null;
-  const RADIUS = 3;
+  const materials = createTerrainMaterials();
 
-  function build(cx: number, cz: number): THREE.Object3D {
-    const g = game as Game;
-    const chunk = g.world.ensureChunk(cx, cz);
-    const pos: number[] = [];
-    const col: number[] = [];
-    const water: number[] = [];
-    const c = new THREE.Color();
-    const height = (lx: number, lz: number): number =>
-      lx >= 0 && lz >= 0 && lx < CHUNK_SIZE && lz < CHUNK_SIZE
-        ? chunk.heightmap[lx | (lz << 5)]
-        : g.world.generator.surfaceHeight(cx * CHUNK_SIZE + lx, cz * CHUNK_SIZE + lz);
-    const quad = (v: number[], shade: number, hex: number): void => {
-      c.setHex(hex).multiplyScalar(shade);
-      for (const i of [0, 1, 2, 0, 2, 3]) {
-        pos.push(v[i * 3] as number, v[i * 3 + 1] as number, v[i * 3 + 2] as number);
-        col.push(c.r, c.g, c.b);
-      }
-    };
-    for (let z = 0; z < CHUNK_SIZE; z++) {
-      for (let x = 0; x < CHUNK_SIZE; x++) {
-        const h = height(x, z);
-        const top = blockDef(chunk.get(x, h, z));
-        quad([x, h + 1, z, x, h + 1, z + 1, x + 1, h + 1, z + 1, x + 1, h + 1, z], 1, top.colorTop ?? top.color);
-        const sides: Array<[number, number, number[]]> = [
-          [1, 0, [x + 1, 0, z + 1, x + 1, 0, z, x + 1, 1, z, x + 1, 1, z + 1]],
-          [-1, 0, [x, 0, z, x, 0, z + 1, x, 1, z + 1, x, 1, z]],
-          [0, 1, [x, 0, z + 1, x + 1, 0, z + 1, x + 1, 1, z + 1, x, 1, z + 1]],
-          [0, -1, [x + 1, 0, z, x, 0, z, x, 1, z, x + 1, 1, z]],
-        ];
-        for (const [dx, dz, v] of sides) {
-          const nh = height(x + dx, z + dz);
-          for (let y = nh + 1; y <= h; y++) {
-            const d = blockDef(chunk.get(x, y, z));
-            quad(v.map((n, i) => (i % 3 === 1 ? n + y : n)), dx !== 0 ? 0.78 : 0.86, d.color);
-          }
-        }
-        if (h < SEA_LEVEL - 1) {
-          const y = SEA_LEVEL - 0.12;
-          water.push(x, y, z, x, y, z + 1, x + 1, y, z + 1, x, y, z, x + 1, y, z + 1, x + 1, y, z);
-        }
+  let game: Game | null = null;
+  let pool: ChunkWorkPool | null = null;
+  let unsubscribe: Array<() => void> = [];
+  const entries = new Map<number, Entry>();
+  /** Keys of edited chunks waiting for a remesh, most urgent first. */
+  const urgent: number[] = [];
+  const generated: Array<{ cx: number; cz: number; blocks: Uint8Array }> = [];
+  const meshes: Array<{ entry: Entry; mesh: ChunkMesh }> = [];
+  /** Chunk offsets from the player's chunk, nearest first, as (dx, dz, distance squared) triples. */
+  let offsets = new Int32Array(0);
+  let meshRadiusSq = 0;
+  let radius = 0;
+  let pcx = 0;
+  let pcz = 0;
+  let located = false;
+  /** Nothing can be scheduled until something changes. */
+  let settled = false;
+  let serial = 0;
+  let loadedCount = 0;
+  let meshedCount = 0;
+  let triangles = 0;
+
+  function buildOffsets(r: number): void {
+    const list: Array<[number, number, number]> = [];
+    const genRadiusSq = (r + 2) * (r + 2);
+    for (let dz = -r - 1; dz <= r + 1; dz++) {
+      for (let dx = -r - 1; dx <= r + 1; dx++) {
+        const d = dx * dx + dz * dz;
+        if (d <= genRadiusSq) list.push([dx, dz, d]);
       }
     }
-    const root = new THREE.Group();
-    root.position.set(cx * CHUNK_SIZE, 0, cz * CHUNK_SIZE);
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    geo.computeVertexNormals();
-    root.add(new THREE.Mesh(geo, solidMat));
-    if (water.length) {
-      const wg = new THREE.BufferGeometry();
-      wg.setAttribute('position', new THREE.Float32BufferAttribute(water, 3));
-      wg.computeVertexNormals();
-      root.add(new THREE.Mesh(wg, waterMat));
-    }
-    return root;
+    list.sort((a, b) => a[2] - b[2]);
+    offsets = new Int32Array(list.length * 3);
+    list.forEach((o, i) => offsets.set(o, i * 3));
+    meshRadiusSq = (r + 0.5) * (r + 0.5);
   }
 
-  const playerChunk = (): [number, number] => [Math.floor(ctx.playerPos.x / CHUNK_SIZE), Math.floor(ctx.playerPos.z / CHUNK_SIZE)];
+  function createEntry(cx: number, cz: number): Entry {
+    const entry: Entry = {
+      key: chunkKey(cx, cz), cx, cz, serial: ++serial, chunk: null, revision: 0, top: 0, generating: false, meshing: false,
+      meshed: false, dirty: true, queued: false, priority: false, failures: 0, opaque: null, blended: null, triangles: 0,
+    };
+    entries.set(entry.key, entry);
+    return entry;
+  }
 
-  function clear(): void {
-    for (const m of meshes.values()) {
-      group.remove(m);
-      m.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+  function disposeMesh(mesh: THREE.Mesh | null): void {
+    if (!mesh) return;
+    group.remove(mesh);
+    mesh.geometry.dispose();
+  }
+
+  function removeEntry(entry: Entry): void {
+    if (entries.get(entry.key) !== entry) return;
+    entries.delete(entry.key);
+    disposeMesh(entry.opaque);
+    disposeMesh(entry.blended);
+    triangles -= entry.triangles;
+    if (entry.meshed) meshedCount--;
+    if (entry.chunk) loadedCount--;
+    settled = false;
+  }
+
+  function neighboursLoaded(entry: Entry): boolean {
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (!entries.get(chunkKey(entry.cx + dx, entry.cz + dz))?.chunk) return false;
+      }
     }
-    meshes.clear();
+    return true;
+  }
+
+  function markDirty(entry: Entry, first: boolean): void {
+    entry.dirty = true;
+    settled = false;
+    if (!entry.meshed || entry.queued) return;
+    entry.queued = true;
+    if (first) urgent.unshift(entry.key);
+    else urgent.push(entry.key);
+  }
+
+  /** Mark the chunks around `entry` whose meshes can see a change `reach` blocks from local position (lx, lz). */
+  function markAround(entry: Entry, lx: number, lz: number, reach: number): void {
+    for (let dz = -1; dz <= 1; dz++) {
+      if (dz !== 0 && (dz < 0 ? lz >= reach : lz < CHUNK_SIZE - reach)) continue;
+      for (let dx = -1; dx <= 1; dx++) {
+        if (dx === 0 && dz === 0) continue;
+        if (dx !== 0 && (dx < 0 ? lx >= reach : lx < CHUNK_SIZE - reach)) continue;
+        const other = entries.get(chunkKey(entry.cx + dx, entry.cz + dz));
+        if (other) markDirty(other, false);
+      }
+    }
+  }
+
+  function meshJob(entry: Entry): ChunkJob {
+    const copy = pool?.mode === 'workers';
+    const blocks: Array<Uint8Array | null> = [];
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const other = entries.get(chunkKey(entry.cx + dx, entry.cz + dz));
+        if (!other?.chunk) {
+          blocks.push(null);
+          continue;
+        }
+        // Only the layers that hold blocks travel to the worker.
+        const length = other.top * LAYER;
+        blocks.push(copy ? other.chunk.blocks.slice(0, length) : other.chunk.blocks.subarray(0, length));
+      }
+    }
+    entry.meshing = true;
+    entry.dirty = false;
+    return { kind: 'mesh', cx: entry.cx, cz: entry.cz, tag: entry.serial, blocks };
+  }
+
+  const client: PoolClient = {
+    nextJob(): ChunkJob | null {
+      if (!game || !located) return null;
+      for (let i = 0; i < urgent.length; i++) {
+        const entry = entries.get(urgent[i] as number);
+        if (entry?.meshing && entry.dirty) continue;
+        urgent.splice(i--, 1);
+        if (!entry) continue;
+        entry.queued = false;
+        if (!entry.dirty || !entry.chunk || entry.failures >= MAX_FAILURES || !neighboursLoaded(entry)) continue;
+        entry.priority = true;
+        return meshJob(entry);
+      }
+      if (settled) return null;
+      let waiting = generated.length > 0;
+      for (let i = 0; i < offsets.length; i += 3) {
+        const cx = pcx + (offsets[i] as number);
+        const cz = pcz + (offsets[i + 1] as number);
+        const entry = entries.get(chunkKey(cx, cz)) ?? createEntry(cx, cz);
+        if (entry.generating || entry.meshing) {
+          waiting = true;
+        } else if (entry.failures >= MAX_FAILURES) {
+          continue;
+        } else if (!entry.chunk) {
+          entry.generating = true;
+          return { kind: 'generate', cx, cz };
+        } else if (entry.dirty && (offsets[i + 2] as number) <= meshRadiusSq) {
+          if (neighboursLoaded(entry)) return meshJob(entry);
+          waiting = true;
+        }
+      }
+      settled = !waiting;
+      return null;
+    },
+    onGenerated(job, blocks): void {
+      generated.push({ cx: job.cx, cz: job.cz, blocks });
+    },
+    onMeshed(job, mesh): void {
+      const entry = entries.get(chunkKey(job.cx, job.cz));
+      if (!entry || job.kind !== 'mesh' || entry.serial !== job.tag) return;
+      entry.meshing = false;
+      entry.failures = 0;
+      if (entry.priority) meshes.unshift({ entry, mesh });
+      else meshes.push({ entry, mesh });
+      entry.priority = false;
+    },
+    onAborted(job, message, retry): void {
+      const entry = entries.get(chunkKey(job.cx, job.cz));
+      if (!entry) return;
+      if (job.kind === 'generate') {
+        entry.generating = false;
+      } else if (entry.serial === job.tag) {
+        entry.meshing = false;
+        entry.priority = false;
+        entry.dirty = true;
+      }
+      settled = false;
+      if (retry) return;
+      entry.failures++;
+      console.error(`[terrain] ${job.kind} job for chunk ${job.cx},${job.cz} failed${entry.failures >= MAX_FAILURES ? ' (giving up)' : ''}: ${message}`);
+    },
+  };
+
+  function onChunkLoaded(cx: number, cz: number): void {
+    const chunk = game?.world.getChunk(cx, cz);
+    if (!chunk) return;
+    const entry = entries.get(chunkKey(cx, cz)) ?? createEntry(cx, cz);
+    const replaced = entry.chunk !== null;
+    if (!replaced) loadedCount++;
+    entry.chunk = chunk;
+    entry.revision = chunk.revision;
+    entry.top = topLayer(chunk.blocks);
+    entry.generating = false;
+    markDirty(entry, false);
+    // New data for a chunk that neighbours were already meshed against.
+    if (replaced) markAround(entry, 0, 0, CHUNK_SIZE);
+    settled = false;
+  }
+
+  function onBlockChanged(x: number, y: number, z: number, oldId: number, newId: number): void {
+    const cx = Math.floor(x / CHUNK_SIZE);
+    const cz = Math.floor(z / CHUNK_SIZE);
+    const entry = entries.get(chunkKey(cx, cz));
+    if (!entry?.chunk) return;
+    entry.revision = entry.chunk.revision;
+    if (newId !== 0 && y + 1 > entry.top) entry.top = y + 1;
+    markDirty(entry, true);
+    markAround(entry, x - cx * CHUNK_SIZE, z - cz * CHUNK_SIZE, editReach(oldId, newId));
+  }
+
+  /** Blocks changed without an event (direct chunk writes): where is unknown, so refresh the chunk and all neighbours. */
+  function pollRevisions(): void {
+    for (const entry of entries.values()) {
+      const chunk = entry.chunk;
+      if (!chunk || chunk.revision === entry.revision) continue;
+      entry.revision = chunk.revision;
+      entry.top = topLayer(chunk.blocks);
+      markDirty(entry, true);
+      markAround(entry, 0, 0, CHUNK_SIZE);
+    }
+  }
+
+  function unloadFar(): void {
+    const world = (game as Game).world;
+    const limit = radius + KEEP_MARGIN;
+    const doomed: Entry[] = [];
+    for (const entry of entries.values()) {
+      if (Math.max(Math.abs(entry.cx - pcx), Math.abs(entry.cz - pcz)) > limit) doomed.push(entry);
+    }
+    for (const entry of doomed) {
+      // Removing a loaded chunk comes back through 'world:chunkUnloaded', which drops the entry.
+      if (entry.chunk) world.removeChunk(entry.cx, entry.cz);
+      removeEntry(entry);
+    }
+  }
+
+  function applyGenerated(deadline: number): void {
+    const world = (game as Game).world;
+    let done = 0;
+    while (done < generated.length && (done === 0 || performance.now() < deadline)) {
+      const { cx, cz, blocks } = generated[done++] as (typeof generated)[number];
+      const entry = entries.get(chunkKey(cx, cz));
+      // Dropped while it was being generated, or loaded by someone else in the meantime.
+      if (!entry || entry.chunk || world.getChunk(cx, cz)) {
+        if (entry) entry.generating = false;
+        continue;
+      }
+      try {
+        world.addChunk(cx, cz, blocks);
+      } catch (err) {
+        client.onAborted({ kind: 'generate', cx, cz }, err instanceof Error ? err.message : String(err), false);
+      }
+    }
+    generated.splice(0, done);
+  }
+
+  function setPart(entry: Entry, current: THREE.Mesh | null, part: MeshPart | null, blended: boolean): THREE.Mesh | null {
+    if (!part) {
+      disposeMesh(current);
+      return null;
+    }
+    const geometry = buildGeometry(part);
+    if (current) {
+      current.geometry.dispose();
+      current.geometry = geometry;
+      return current;
+    }
+    const mesh = new THREE.Mesh(geometry, blended ? materials.blended : materials.opaque);
+    mesh.position.set(entry.cx * CHUNK_SIZE, 0, entry.cz * CHUNK_SIZE);
+    mesh.matrixAutoUpdate = false;
+    mesh.updateMatrix();
+    mesh.receiveShadow = true;
+    mesh.castShadow = !blended;
+    // Water and glass go before other transparent objects, which then draw over them where they are in front.
+    if (blended) mesh.renderOrder = -1;
+    group.add(mesh);
+    return mesh;
+  }
+
+  function applyMeshes(deadline: number, limit: number): void {
+    let done = 0;
+    while (done < meshes.length && done < limit && (done === 0 || performance.now() < deadline)) {
+      const { entry, mesh } = meshes[done++] as (typeof meshes)[number];
+      if (entries.get(entry.key) !== entry) continue;
+      entry.opaque = setPart(entry, entry.opaque, mesh.opaque, false);
+      entry.blended = setPart(entry, entry.blended, mesh.blended, true);
+      triangles -= entry.triangles;
+      entry.triangles = ((mesh.opaque?.indexCount ?? 0) + (mesh.blended?.indexCount ?? 0)) / 3;
+      triangles += entry.triangles;
+      if (!entry.meshed) {
+        entry.meshed = true;
+        meshedCount++;
+      }
+    }
+    meshes.splice(0, done);
+  }
+
+  function isReady(): boolean {
+    if (!game || !located) return false;
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) if (!entries.get(chunkKey(pcx + dx, pcz + dz))?.meshed) return false;
+    }
+    return true;
+  }
+
+  function endGame(): void {
+    for (const off of unsubscribe) off();
+    unsubscribe = [];
+    pool?.dispose();
+    pool = null;
+    game = null;
+    for (const entry of entries.values()) {
+      disposeMesh(entry.opaque);
+      disposeMesh(entry.blended);
+    }
+    entries.clear();
+    urgent.length = 0;
+    generated.length = 0;
+    meshes.length = 0;
+    located = false;
+    loadedCount = 0;
+    meshedCount = 0;
+    triangles = 0;
   }
 
   return {
     name: 'terrain',
+    lighting: materials.lighting,
+
     onGameStart(g: Game): void {
+      endGame();
       game = g;
+      radius = 0;
+      settled = false;
+      pool = new ChunkWorkPool(g.seed, g.world.generator, client);
+      unsubscribe = [
+        g.events.on('world:chunkLoaded', (e) => onChunkLoaded(e.cx, e.cz)),
+        g.events.on('world:chunkUnloaded', (e) => {
+          const entry = entries.get(chunkKey(e.cx, e.cz));
+          if (entry) removeEntry(entry);
+        }),
+        g.events.on('world:blockChanged', (e) => onBlockChanged(e.x, e.y, e.z, e.oldId, e.newId)),
+      ];
+      for (const chunk of g.world.chunks.values()) onChunkLoaded(chunk.cx, chunk.cz);
     },
+
     onGameEnd(): void {
-      game = null;
-      clear();
+      endGame();
     },
-    update(): void {
-      if (!game || !ctx.hasPlayer) return;
-      const [pcx, pcz] = playerChunk();
-      let best: [number, number] | null = null;
-      let bestD = Infinity;
-      for (let dz = -RADIUS; dz <= RADIUS; dz++) {
-        for (let dx = -RADIUS; dx <= RADIUS; dx++) {
-          const d = dx * dx + dz * dz;
-          if (d < bestD && !meshes.has(chunkKey(pcx + dx, pcz + dz))) {
-            bestD = d;
-            best = [pcx + dx, pcz + dz];
-          }
+
+    update(_dt: number, c: RenderContext): void {
+      materials.update(c.time, c.env);
+      if (!game || !pool || !c.hasPlayer) return;
+      const cx = Math.floor(c.playerPos.x / CHUNK_SIZE);
+      const cz = Math.floor(c.playerPos.z / CHUNK_SIZE);
+      const view = Math.max(MIN_VIEW, Math.min(MAX_VIEW, Math.round(c.client.settings.viewDistance) || MIN_VIEW));
+      let moved = !located || cx !== pcx || cz !== pcz;
+      if (view !== radius) {
+        radius = view;
+        buildOffsets(view);
+        moved = true;
+      }
+      if (moved) {
+        pcx = cx;
+        pcz = cz;
+        located = true;
+        settled = false;
+        unloadFar();
+      }
+      pollRevisions();
+
+      const loading = !isReady();
+      const deadline = performance.now() + (loading ? LOADING_BUDGET_MS : FRAME_BUDGET_MS);
+      applyGenerated(deadline);
+      applyMeshes(deadline, loading ? Infinity : MAX_UPLOADS_PER_FRAME);
+      pool.pump(loading ? LOADING_BUDGET_MS : FRAME_BUDGET_MS);
+    },
+
+    isReady,
+
+    progress(): number {
+      if (!game || !located) return 0;
+      let loaded = 0;
+      let meshed = 0;
+      for (let dz = -2; dz <= 2; dz++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          const entry = entries.get(chunkKey(pcx + dx, pcz + dz));
+          if (entry?.chunk) loaded++;
+          if (entry?.meshed && Math.abs(dx) <= 1 && Math.abs(dz) <= 1) meshed++;
         }
       }
-      if (best) {
-        const m = build(best[0], best[1]);
-        meshes.set(chunkKey(best[0], best[1]), m);
-        group.add(m);
-      }
+      // 25 chunks have to be generated before the inner 9 can be meshed; meshing counts double.
+      return (loaded + meshed * 2) / (25 + 9 * 2);
     },
-    isReady(): boolean {
-      if (!game || !ctx.hasPlayer) return false;
-      const [pcx, pcz] = playerChunk();
-      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (!meshes.has(chunkKey(pcx + dx, pcz + dz))) return false;
-      return true;
-    },
-    progress(): number {
-      return Math.min(1, meshes.size / 9);
-    },
+
     stats() {
-      return { loaded: game ? game.world.chunks.size : 0, meshed: meshes.size, pending: 0, triangles: ctx.renderer.info.render.triangles };
+      let pending = generated.length + meshes.length;
+      if (located) {
+        for (let i = 0; i < offsets.length; i += 3) {
+          const entry = entries.get(chunkKey(pcx + (offsets[i] as number), pcz + (offsets[i + 1] as number)));
+          if (!entry?.chunk) pending++;
+          else if ((offsets[i + 2] as number) <= meshRadiusSq && (entry.dirty || entry.meshing || !entry.meshed)) pending++;
+        }
+      }
+      return { loaded: loadedCount, meshed: meshedCount, pending, triangles };
     },
+
+    isChunkMeshed(cx: number, cz: number): boolean {
+      return entries.get(chunkKey(cx, cz))?.meshed === true;
+    },
+
+    workMode() {
+      return pool ? pool.mode : 'idle';
+    },
+
     dispose(): void {
-      clear();
+      endGame();
+      materials.dispose();
       ctx.scene.remove(group);
     },
   };

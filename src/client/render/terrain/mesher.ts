@@ -153,6 +153,17 @@ export function rebuildMeshTables(): void {
 }
 rebuildMeshTables();
 
+/**
+ * How far, in blocks, replacing one block id with another can change a chunk mesh. Faces and
+ * ambient occlusion reach the adjacent block; a change in emitted or transmitted light reaches further.
+ */
+export function editReach(oldId: number, newId: number): number {
+  if (T_TRANS[oldId & 255] !== T_TRANS[newId & 255]) return LIGHT_PAD;
+  const before = T_EMIT[oldId & 255] as number;
+  const after = T_EMIT[newId & 255] as number;
+  return before === after ? 1 : Math.max(1, before, after);
+}
+
 // Scratch volumes over the padded footprint.
 const P = new Uint8Array(PN);
 const T = new Uint8Array(PN);

@@ -1,0 +1,193 @@
+import * as THREE from 'three';
+import type { RenderEnv } from '../core';
+import { LIGHT_SCALE } from './mesher';
+import type { TerrainLighting } from './types';
+
+/**
+ * Terrain materials: MeshLambertMaterial (so the atmosphere layer's lights and fog apply) extended
+ * with the mesher's baked per-vertex data. One opaque and one blended material are shared by all chunks.
+ *
+ * Vertex attributes (see MeshPart): `aColor` = sRGB colour + block variance, `aLight` = sky
+ * exposure, block light, packed ambient occlusion / flags / alpha, and glow.
+ */
+export interface TerrainMaterials {
+  opaque: THREE.MeshLambertMaterial;
+  blended: THREE.MeshLambertMaterial;
+  lighting: TerrainLighting;
+  update(time: number, env: RenderEnv): void;
+  dispose(): void;
+}
+
+const VERTEX_PARS = /* glsl */ `
+attribute vec4 aColor;
+attribute vec4 aLight;
+varying vec3 vTerrainColor;
+varying vec4 vTerrainLight;
+varying vec4 vTerrainMisc;
+varying vec3 vTerrainCell;
+varying float vTerrainUp;
+`;
+
+const VERTEX_MAIN = /* glsl */ `
+vTerrainColor = mix(aColor.rgb / 12.92, pow((aColor.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, aColor.rgb));
+float tPacked = aLight.z;
+float tAlpha = floor(tPacked / 16.0);
+tPacked -= tAlpha * 16.0;
+float tPulse = floor(tPacked / 8.0);
+tPacked -= tPulse * 8.0;
+float tLiquid = floor(tPacked / 4.0);
+tPacked -= tLiquid * 4.0;
+vTerrainLight = vec4(aLight.xy / ${LIGHT_SCALE.toFixed(1)}, tPacked / 3.0, aLight.w / 255.0);
+vTerrainMisc = vec4(aColor.a, tLiquid, tPulse, tAlpha / 15.0);
+// Block-space position, moved half a block into the face's own block and wrapped so it stays precise far from the origin.
+vTerrainCell = position - normal * 0.5 + vec3(mod(modelMatrix[3].x, 1024.0), 0.0, mod(modelMatrix[3].z, 1024.0));
+vTerrainUp = normal.y;
+`;
+
+const FRAGMENT_PARS = /* glsl */ `
+uniform float uTerrainTime;
+uniform float uTerrainSky;
+uniform float uTerrainDay;
+uniform float uTerrainMin;
+uniform float uTerrainGlow;
+uniform vec3 uTerrainBlock;
+uniform vec3 uTerrainTint;
+varying vec3 vTerrainColor;
+varying vec4 vTerrainLight;
+varying vec4 vTerrainMisc;
+varying vec3 vTerrainCell;
+varying float vTerrainUp;
+
+float terrainHash(vec3 p) {
+  p = fract(p * 0.1031);
+  p += dot(p, p.zyx + 31.32);
+  return fract((p.x + p.y) * p.z);
+}
+`;
+
+/** Per-block brightness jitter from the integer block position, so merged quads still show single blocks. */
+const FRAGMENT_COLOR = /* glsl */ `
+float tJitter = (terrainHash(floor(vTerrainCell)) - 0.5) * 4.4 * vTerrainMisc.x;
+diffuseColor.rgb *= vTerrainColor * max(0.0, 1.0 + tJitter);
+#ifdef TERRAIN_BLENDED
+  diffuseColor.a *= vTerrainMisc.w;
+#endif
+`;
+
+/** Liquid surfaces: animated ripples that tilt the shading normal. Wave numbers are whole fractions of the 1024-block wrap. */
+const FRAGMENT_NORMAL = /* glsl */ `
+#ifdef TERRAIN_BLENDED
+  if (vTerrainMisc.y > 0.5 && abs(vTerrainUp) > 0.5) {
+    vec2 tP = vTerrainCell.xz;
+    float tT = uTerrainTime;
+    vec2 tSlope = vec2(0.5890, 0.1963) * cos(dot(tP, vec2(0.5890, 0.1963)) + tT * 1.1) * 0.10;
+    tSlope += vec2(-0.2945, 0.8836) * cos(dot(tP, vec2(-0.2945, 0.8836)) + tT * 1.4) * 0.07;
+    tSlope += vec2(1.5708, 1.3744) * cos(dot(tP, vec2(1.5708, 1.3744)) - tT * 2.1) * 0.03;
+    tSlope += vec2(-2.1598, 0.9817) * cos(dot(tP, vec2(-2.1598, 0.9817)) + tT * 2.6) * 0.02;
+    vec3 tRipple = normalize(vec3(-tSlope.x, 1.0, -tSlope.y));
+    normal = normalize((viewMatrix * vec4(tRipple, 0.0)).xyz) * sign(vTerrainUp) * faceDirection;
+  }
+#endif
+`;
+
+/** Baked light: sky exposure and occlusion scale the scene lights; block light is added on top. */
+const FRAGMENT_LIGHT = /* glsl */ `
+float tSky = vTerrainLight.x * sqrt(max(vTerrainLight.x, 0.0));
+float tBlock = vTerrainLight.y * sqrt(max(vTerrainLight.y, 0.0));
+float tOcclusion = 0.5 + 0.5 * vTerrainLight.z;
+float tSkyLight = tSky * uTerrainSky;
+reflectedLight.directDiffuse *= tSkyLight * tOcclusion;
+reflectedLight.indirectDiffuse *= tSkyLight * tOcclusion;
+reflectedLight.indirectDiffuse += diffuseColor.rgb * tOcclusion * (uTerrainBlock * tBlock * (1.0 - 0.6 * tSky * uTerrainDay) + uTerrainMin);
+`;
+
+/** Self-lit blocks ignore the lighting above; lava pulses slowly; water gets a sky tint and a sun glint at grazing angles. */
+const FRAGMENT_OUTPUT = /* glsl */ `
+vec3 tGlow = diffuseColor.rgb * uTerrainGlow;
+#ifdef TERRAIN_BLENDED
+  if (vTerrainMisc.y > 0.5) {
+    vec3 tView = normalize(vViewPosition);
+    float tFresnel = pow(1.0 - saturate(dot(normal, tView)), 3.0);
+    outgoingLight = mix(outgoingLight, uTerrainTint * tSkyLight, tFresnel * 0.55);
+    diffuseColor.a = mix(diffuseColor.a, 0.96, tFresnel);
+    #if NUM_DIR_LIGHTS > 0
+      vec3 tHalf = normalize(directionalLights[0].direction + tView);
+      outgoingLight += directionalLights[0].color * pow(saturate(dot(normal, tHalf)), 90.0) * 0.35 * tSkyLight;
+    #endif
+  }
+#else
+  if (vTerrainMisc.z > 0.5) {
+    float tFlow = sin(dot(vTerrainCell, vec3(0.5890, 0.9, 0.3927)) + uTerrainTime * 0.6) * sin(dot(vTerrainCell, vec3(-0.3927, 0.5, 0.7854)) - uTerrainTime * 0.45);
+    float tBeat = sin(uTerrainTime * 0.9 + terrainHash(floor(vTerrainCell) + 17.0) * 6.2832);
+    tGlow *= 0.82 + 0.3 * tFlow + 0.1 * tBeat;
+  }
+#endif
+outgoingLight = mix(outgoingLight, tGlow, vTerrainLight.w);
+`;
+
+function inject(source: string, anchor: string, code: string, before = false): string {
+  if (!source.includes(anchor)) throw new Error(`terrain material: shader anchor "${anchor}" not found`);
+  return source.replace(anchor, before ? `${code}\n${anchor}` : `${anchor}\n${code}`);
+}
+
+export function createTerrainMaterials(): TerrainMaterials {
+  const lighting: TerrainLighting = { nightSky: 0.7, minLight: 0.03, glow: 1, blockLight: new THREE.Color(1.0, 0.8, 0.52) };
+  const uniforms = {
+    uTerrainTime: { value: 0 },
+    uTerrainSky: { value: 1 },
+    uTerrainDay: { value: 1 },
+    uTerrainMin: { value: lighting.minLight },
+    uTerrainGlow: { value: lighting.glow },
+    uTerrainBlock: { value: lighting.blockLight },
+    uTerrainTint: { value: new THREE.Color(0xbfd8ee) },
+  };
+
+  const extend = (material: THREE.MeshLambertMaterial, key: string): void => {
+    material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, uniforms);
+      let vs = shader.vertexShader;
+      vs = inject(vs, '#include <common>', VERTEX_PARS);
+      vs = inject(vs, '#include <begin_vertex>', VERTEX_MAIN);
+      shader.vertexShader = vs;
+      let fs = shader.fragmentShader;
+      fs = inject(fs, '#include <common>', FRAGMENT_PARS);
+      fs = inject(fs, '#include <color_fragment>', FRAGMENT_COLOR);
+      fs = inject(fs, '#include <normal_fragment_maps>', FRAGMENT_NORMAL);
+      fs = inject(fs, '#include <lights_fragment_end>', FRAGMENT_LIGHT);
+      fs = inject(fs, '#include <envmap_fragment>', FRAGMENT_OUTPUT, true);
+      shader.fragmentShader = fs;
+    };
+    material.customProgramCacheKey = () => key;
+  };
+
+  const opaque = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  opaque.name = 'terrain-opaque';
+  extend(opaque, 'terrain-opaque');
+
+  // Blended faces do not write depth, so nothing behind water or glass is ever cut out; three.js
+  // draws them after all opaque geometry. A single double-sided pass keeps it to one draw call per chunk
+  // and shows the water surface from below.
+  const blended = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  blended.name = 'terrain-blended';
+  blended.forceSinglePass = true;
+  blended.defines = { TERRAIN_BLENDED: '' };
+  extend(blended, 'terrain-blended');
+
+  return {
+    opaque,
+    blended,
+    lighting,
+    update(time: number, env: RenderEnv): void {
+      uniforms.uTerrainTime.value = time;
+      uniforms.uTerrainDay.value = env.daylight;
+      uniforms.uTerrainSky.value = lighting.nightSky + (1 - lighting.nightSky) * env.daylight;
+      uniforms.uTerrainMin.value = lighting.minLight;
+      uniforms.uTerrainGlow.value = lighting.glow;
+      uniforms.uTerrainTint.value.copy(env.fogColor);
+    },
+    dispose(): void {
+      opaque.dispose();
+      blended.dispose();
+    },
+  };
+}
