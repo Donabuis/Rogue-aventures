@@ -28,8 +28,8 @@ export interface SettlementSpec {
 
 export const SETTLEMENTS: Record<SettlementSize, SettlementSpec> = {
   town: { r: 46, plaza: 7, ring: 25, minBuildings: 12, maxBuildings: 14, roads: 5 },
-  village: { r: 38, plaza: 6, ring: 22, minBuildings: 8, maxBuildings: 10, roads: 4 },
-  outpost: { r: 28, plaza: 5, ring: 0, minBuildings: 6, maxBuildings: 7, roads: 3 },
+  village: { r: 42, plaza: 6, ring: 23, minBuildings: 8, maxBuildings: 10, roads: 4 },
+  outpost: { r: 31, plaza: 5, ring: 0, minBuildings: 6, maxBuildings: 7, roads: 3 },
 };
 
 export const LAIR_RADIUS = 22;
@@ -50,7 +50,7 @@ const MINOR: Record<MinorType, MinorSpec> = {
   tower: { r: 5, padR: 5, blend: 5, reach: 6 },
   landmark: { r: 9, padR: 9, blend: 6, reach: 10 },
   treasure: { r: 5, padR: 2, blend: 6, reach: 6 },
-  mine: { r: 14, padR: 4, blend: 5, reach: 21 },
+  mine: { r: 18, padR: 4, blend: 5, reach: 21 },
   grove: { r: 9, padR: 9, blend: 7, reach: 10 },
 };
 
@@ -191,7 +191,7 @@ export function planZone(seed: number, zones: ZoneField, terrain: Terrain, site:
   if (biome === Bi.ALPINE) {
     // Cliff terraces: the northern part of the settlement stands two blocks higher.
     townPad.terraceZ = -1;
-    townPad.terraceAt = spec.ring > 0 ? spec.ring + 1 : 13;
+    townPad.terraceAt = spec.ring > 0 ? spec.ring + 1 : 15;
   }
   const settlement = add(size, ax, az, spec.r, townPad, spec.r + 1, size, 0);
   settlement.origin = origin;
@@ -278,7 +278,7 @@ export function planZone(seed: number, zones: ZoneField, terrain: Terrain, site:
     }
     if (!at) continue;
     const r = DUNGEON_RADIUS[variant];
-    add('dungeon', at.x, at.z, r, makePad(at.x, at.z, 5, 5, at.ground), r + 1, variant, 1);
+    add('dungeon', at.x, at.z, r, makePad(at.x, at.z, 5, 5, Math.max(at.ground, SL + 1)), r + 1, variant, 1);
   }
 
   // ---------------------------------------------------------------- minor places, chosen by biome
@@ -357,8 +357,11 @@ export function planZone(seed: number, zones: ZoneField, terrain: Terrain, site:
     if (!settlement.roadAngles.some((b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) < 0.8)) settlement.roadAngles.push(a);
   }
   for (const p of plan.pois) {
-    // An approach path leads from the lair towards the settlement.
-    if (p.type === 'boss_lair') road(p.x, p.z, Math.atan2(az - p.z, ax - p.x), LAIR_RADIUS - 3, LAIR_RADIUS + 24);
+    // An approach path leads from the lair's entrance towards the settlement.
+    if (p.type !== 'boss_lair') continue;
+    const ex = p.x + p.faceX * (LAIR_RADIUS - 5);
+    const ez = p.z + p.faceZ * (LAIR_RADIUS - 5);
+    road(ex, ez, Math.atan2(az - ez, ax - ex), 0, 30);
   }
   return plan;
 }

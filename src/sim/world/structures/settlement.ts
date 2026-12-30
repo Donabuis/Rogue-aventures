@@ -71,14 +71,14 @@ const AWNINGS = [B.CLOTH_RED, B.CLOTH_BLUE, B.CLOTH_YELLOW, B.CLOTH_WHITE];
 function roles(size: SettlementSize, rng: Rng): BuildingRole[] {
   if (size === 'town') {
     const homes = rng.int(5, 7);
-    return ['hall', 'inn', 'stable', 'smithy', 'store', 'workshop', 'apothecary', ...new Array<BuildingRole>(homes).fill('home')];
+    return ['store', 'hall', 'inn', 'stable', 'smithy', 'workshop', 'apothecary', ...new Array<BuildingRole>(homes).fill('home')];
   }
   const extras = rng.shuffle<BuildingRole>(['workshop', 'apothecary', 'stable', 'hall', 'smithy']);
   if (size === 'village') {
-    return ['inn', extras[0] as BuildingRole, 'store', 'smithy', extras[1] === 'smithy' ? 'workshop' : (extras[1] as BuildingRole),
+    return ['store', 'inn', extras[0] as BuildingRole, 'smithy', extras[1] === 'smithy' ? 'workshop' : (extras[1] as BuildingRole),
       ...new Array<BuildingRole>(rng.int(3, 5)).fill('home')];
   }
-  return ['inn', 'store', extras[0] === 'hall' ? 'smithy' : (extras[0] as BuildingRole), ...new Array<BuildingRole>(rng.int(3, 4)).fill('home')];
+  return ['store', 'inn', extras[0] === 'hall' ? 'smithy' : (extras[0] as BuildingRole), ...new Array<BuildingRole>(rng.int(3, 4)).fill('home')];
 }
 
 /**
@@ -155,7 +155,7 @@ export function buildSettlement(poi: PlannedPoi): Blueprint {
     const hw = round ? (ROUND[role] as number) : RECT[role][0];
     const depth = round ? hw * 2 + 1 : RECT[role][1];
     const stilt = role === 'stable' || role === 'farm' ? 0 : st.stilt;
-    const ext = hw + (round && st.roofKind === 'cap' ? 2 : 1);
+    const ext = hw + 1;
     const front = Math.min(-(stilt + 2), round ? hw - ext : 0);
     const back = round ? hw + ext : depth;
     const lo = inner ? spec.plaza + 2 : spec.ring + 2;
@@ -188,14 +188,18 @@ export function buildSettlement(poi: PlannedPoi): Blueprint {
     }
     return null;
   };
+  // Lots are packed around each ring: the search for the next one starts where the last one was placed.
+  const cursor = [rng.next() * Math.PI * 2, rng.next() * Math.PI * 2];
   const placeLot = (role: BuildingRole, preferInner: boolean): Lot | null => {
-    const start = rng.next() * Math.PI * 2;
     const rings = spec.ring > 0 ? [preferInner, !preferInner] : [true];
     for (const inner of rings) {
-      for (let k = 0; k < 48; k++) {
-        const lot = tryLot(role, start + (k / 48) * Math.PI * 2, inner);
+      const from = cursor[inner ? 0 : 1] as number;
+      for (let k = 0; k < 72; k++) {
+        const angle = from + (k / 72) * Math.PI * 2;
+        const lot = tryLot(role, angle, inner);
         if (lot) {
           lots.push(lot);
+          cursor[inner ? 0 : 1] = angle + rng.next() * 0.12;
           return lot;
         }
       }
@@ -335,7 +339,7 @@ function house(bp: Blueprint, st: Style, lot: Lot, index: number, rng: Rng): voi
 
   if (lot.round) {
     const r = hw;
-    const reach = r + (st.roofKind === 'cap' ? 2 : 1);
+    const reach = r + 1;
     const disc = (dy: number, radius: number, id: number, ringOnly: boolean): void => {
       for (let b = -reach; b <= reach; b++) {
         for (let a = -reach; a <= reach; a++) {
@@ -351,10 +355,11 @@ function house(bp: Blueprint, st: Style, lot: Lot, index: number, rng: Rng): voi
     f.set(-r, 2, r, st.glass);
     f.set(0, 2, r * 2, st.glass);
     if (st.roofKind === 'cap') {
-      disc(wallH, r + 2, roof, true);
-      disc(wallH + 1, r + 2, roof, false);
-      disc(wallH + 2, r + 1, roof, false);
-      disc(wallH + 3, r - 1, roof, false);
+      // A mushroom cap: a drooping rim, a full disc as the ceiling and a dome above it.
+      disc(wallH, r + 1, roof, true);
+      disc(wallH + 1, r + 1, roof, false);
+      disc(wallH + 2, r, roof, false);
+      disc(wallH + 3, r - 2, roof, false);
       f.set(0, wallH + 1, r, st.lamp);
     } else {
       for (let k = 0; k <= r + 1; k++) disc(wallH + k, r + 1 - k, roof, true);
@@ -443,7 +448,7 @@ function house(bp: Blueprint, st: Style, lot: Lot, index: number, rng: Rng): voi
   }
 
   // Doorway, steps up to raised floors and the awning.
-  f.fill(-1, 1 - stilt, -stilt - 1, 1, 3, -1, B.AIR);
+  f.fill(-1, 1 - stilt, -stilt - 1, 1, 2, -1, B.AIR);
   f.fill(0, 1, 0, 0, 2, 0, B.AIR);
   for (let i = 1; i <= stilt; i++) f.fill(-1, 1 - stilt, -i, 1, 1 - i, -i, st.floor);
   bp.doors.push({ x: f.x(0, 0), y: f.oy + 1, z: f.z(0, 0), outX: -lot.ix, outZ: -lot.iz });
