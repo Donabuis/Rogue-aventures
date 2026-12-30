@@ -11,6 +11,11 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, className?: str
   return el;
 }
 
+/** Replace an element's children; null, undefined and false entries are skipped, as in h(). */
+export function setChildren(el: Element, ...children: Child[]): void {
+  el.replaceChildren(...children.filter((c): c is Node | string => c !== null && c !== undefined && c !== false));
+}
+
 /** An icon wrapped in a span. `size` is in design pixels; omit to follow the font size. */
 export function icon(id: string, color?: string | number, size?: number, className = 'ra-ico'): HTMLSpanElement {
   const span = document.createElement('span');

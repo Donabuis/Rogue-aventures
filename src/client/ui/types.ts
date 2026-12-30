@@ -1,5 +1,6 @@
 import type { Game } from '../../core/game';
 import type { ToastKind } from '../../core/event-types';
+import type { Poi } from '../../sim/world/types';
 import type { Client } from '../app';
 
 /**
@@ -34,6 +35,28 @@ export interface UiApi {
   banner(title: string, subtitle?: string, kind?: BannerKind): void;
   /** Tell the title screen where saved journeys come from. Enables Continue when the list is not empty. */
   setSaveSource(source: SaveSource | null): void;
+
+  // --- game windows (inventory, skills, crafting, map, journal) ---
+  /**
+   * World map: offer an action on points of interest (fast travel between waystones, for example). `label(poi)`
+   * returns the button text for a place, or null when it has no action; `run(poi)` is called when the player
+   * presses that button. Pass null to remove the action.
+   */
+  setMapAction(label: MapActionLabel | null, run?: (poi: Poi) => void): void;
+  /** Journal: add a tab, or replace the one with the same id. This is how the quests module adds "Quests". */
+  registerJournalTab(tab: JournalTabDef): void;
+}
+
+export type MapActionLabel = (poi: Poi) => string | null;
+
+/** A tab of the journal window. Built-in tabs use order 10 (Bestiary), 20 (Boons), 30 (Statistics) and 40 (Discoveries). */
+export interface JournalTabDef {
+  id: string;
+  title: string;
+  /** Sort position among the tabs; lower comes first. Default 100. */
+  order?: number;
+  /** Fill the (empty) tab body. Called when the tab is shown and whenever the journal re-renders. */
+  render(container: HTMLElement, ctx: PanelContext): void;
 }
 
 export type BannerKind = 'zone' | 'level' | 'boss' | 'quest' | 'discover' | 'death';
@@ -64,6 +87,8 @@ export interface PanelDef {
   icon: string;
   /** Default KeyboardEvent.code that toggles the panel during play. Rebindable as `panel:<id>` in settings.keybinds. */
   hotkey?: string;
+  /** Further default key codes that toggle the panel (the inventory also answers to Tab). */
+  hotkeys?: string[];
   /** Modal: gameplay input is suppressed and the pointer is released while it is open. */
   blocking: boolean;
   /** Fill the (empty) body element. Called on open and on ctx.rerender(). */

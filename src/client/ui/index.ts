@@ -5,24 +5,32 @@
  * properties and component classes defined in ./ui.css.
  */
 import './ui.css';
+import './panels/panels.css';
 import type { ToastKind } from '../../core/event-types';
 import type { Game } from '../../core/game';
 import { biomes } from '../../content';
+import type { Poi } from '../../sim/world/types';
 import type { Client } from '../app';
 import type { UiContext } from './context';
 import { createDeathScreen } from './death';
 import { h, isTyping } from './dom';
-import { levelTone, titleCase } from './format';
+import { keyLabel, levelTone, titleCase } from './format';
 import { createHud } from './hud';
 import { createLoadingScreen } from './loading';
 import { createNotices } from './notices';
+import { craftingPanel } from './panels/crafting';
 import { helpPanel } from './panels/help';
+import { inventoryPanel } from './panels/inventory';
+import { createJournalTabs, journalPanel, registerBuiltInJournalTabs } from './panels/journal';
+import { type MapActionState, mapPanel } from './panels/map';
 import { pausePanel } from './panels/pause';
+import { CRAFTING_STATIONS } from './panels/recipes';
 import { settingsPanel } from './panels/settings';
+import { skillsPanel } from './panels/skills';
 import { COMPACT_WIDTH, computeUiScale, loadPrefs, savePrefs } from './prefs';
 import { createTitleFlow } from './title';
 import { hideTooltip, initTooltip } from './tooltip';
-import type { BannerKind, PanelDef, SaveSource, UiApi } from './types';
+import type { BannerKind, JournalTabDef, MapActionLabel, PanelDef, SaveSource, UiApi } from './types';
 import { createWindows } from './windows';
 
 export { ICON_IDS, iconSvg } from './icons';
@@ -62,7 +70,16 @@ export function createUi(client: Client): UiApi {
       // The audio module is constructed after the UI; sounds only play once it exists.
       (client.audio as Client['audio'] | undefined)?.play(name);
     },
+    panelKeyLabel(id: string): string {
+      const def = windows.defs().find((d) => d.id === id);
+      const code = def ? windows.hotkeyCodes(def)[0] : undefined;
+      return code ? keyLabel(code) : '';
+    },
+    gameplayOpens: () => windows.gameplayOpens(),
   };
+  const mapAction: MapActionState = { label: null, run: null, version: 0 };
+  const journalTabs = createJournalTabs();
+  registerBuiltInJournalTabs(journalTabs);
 
   const hud = createHud(ui);
   const notices = createNotices(ui);
@@ -149,6 +166,10 @@ export function createUi(client: Client): UiApi {
         warnedPanels.add(e.panel);
         console.warn(`[ui] 'ui:open' asked for panel "${e.panel}", which is not registered`);
       }),
+      // Crafting stations open the crafting window for that station.
+      ev.on('interact', (e) => {
+        if (e.player === game.player && e.focus.type === 'block' && CRAFTING_STATIONS.includes(e.focus.kind)) api.openPanel('crafting', { station: e.focus.kind });
+      }),
       ev.on('player:zoneEntered', (e) => {
         if (e.player !== game.player) return;
         const level = h('span', 'ra-tone', String(e.zone.level));
@@ -187,6 +208,7 @@ export function createUi(client: Client): UiApi {
       death.hide();
       notices.clear();
       pausedByUi = false;
+      windows.resetGameplayOpens();
       hud.start(game);
       bindGame(game);
       sync();
@@ -243,6 +265,15 @@ export function createUi(client: Client): UiApi {
     setSaveSource(source: SaveSource | null): void {
       title.setSaveSource(source);
     },
+    setMapAction(label: MapActionLabel | null, run?: (poi: Poi) => void): void {
+      mapAction.label = label;
+      mapAction.run = label ? run ?? null : null;
+      mapAction.version++;
+    },
+    registerJournalTab(tab: JournalTabDef): void {
+      journalTabs.add(tab);
+      if (windows.isOpen('journal')) windows.open('journal', {});
+    },
     dispose(): void {
       offKey();
       document.removeEventListener('pointerlockchange', onLockChange);
@@ -262,5 +293,10 @@ export function createUi(client: Client): UiApi {
   windows.register(pausePanel(ui, quitToTitle));
   windows.register(settingsPanel(ui, windows));
   windows.register(helpPanel(ui, windows));
+  windows.register(inventoryPanel(ui));
+  windows.register(skillsPanel(ui));
+  windows.register(craftingPanel(ui));
+  windows.register(mapPanel(ui, mapAction));
+  windows.register(journalPanel(ui, journalTabs));
   return api;
 }

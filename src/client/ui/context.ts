@@ -14,4 +14,8 @@ export interface UiContext {
   readonly api: UiApi;
   /** Play an interface sound. */
   sfx(name: SfxName): void;
+  /** Label of the first key that toggles a panel ("K"), or '' when it has none. */
+  panelKeyLabel(id: string): string;
+  /** How many gameplay windows the player has opened in this session of play. */
+  gameplayOpens(): number;
 }

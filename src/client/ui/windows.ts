@@ -31,6 +31,9 @@ export interface Windows {
   defs(): PanelDef[];
   /** Key codes that currently toggle a panel. */
   hotkeyCodes(def: PanelDef): string[];
+  /** How many times a gameplay (non-menu) panel has been opened since the last reset. */
+  gameplayOpens(): number;
+  resetGameplayOpens(): void;
   update(dt: number): void;
   dispose(): void;
 }
@@ -43,6 +46,7 @@ export function createWindows(ui: UiContext): Windows {
   const stack = new PanelStack();
   const defs = new Map<string, PanelDef>();
   const open = new Map<string, OpenPanel>();
+  let gameplayOpens = 0;
   const modals = h('div', 'ra-modals');
   const floats = h('div', 'ra-floats');
   ui.root.append(floats, modals);
@@ -106,6 +110,7 @@ export function createWindows(ui: UiContext): Windows {
       const panel = build(def, data);
       open.set(t.id, panel);
       (def.blocking ? modals : floats).append(panel.el);
+      if (t.type === 'open' && !def.pauses && !def.menu) gameplayOpens++;
       try {
         if (t.type === 'open') def.onOpen?.(panel.ctx);
         def.render(panel.body, panel.ctx);
@@ -161,7 +166,14 @@ export function createWindows(ui: UiContext): Windows {
     escape: (canPause: boolean) => apply(stack.escape(canPause && defs.has('pause'))),
     defs: () => [...defs.values()],
     hotkeyCodes(def: PanelDef): string[] {
-      return client.settings.keybinds[panelBindKey(def.id)] ?? (def.hotkey ? [def.hotkey] : []);
+      const bound = client.settings.keybinds[panelBindKey(def.id)];
+      if (bound) return bound;
+      const codes = def.hotkey ? [def.hotkey] : [];
+      return def.hotkeys ? codes.concat(def.hotkeys) : codes;
+    },
+    gameplayOpens: () => gameplayOpens,
+    resetGameplayOpens(): void {
+      gameplayOpens = 0;
     },
     update(dt: number): void {
       for (const panel of open.values()) panel.def.update?.(dt, panel.ctx);
