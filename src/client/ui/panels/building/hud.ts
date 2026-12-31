@@ -30,7 +30,8 @@ export function createBuildHud(client: Client, ui: UiApi): BuildHud {
   let blocks: CarriedBlock[] = [];
   let first = 0;
   let wheel = 0;
-  let signAt = '';
+  /** The sign whose text is on the plate, '' for none, null when that has to be looked up again. */
+  let signAt: string | null = null;
 
   // --- build bar ----------------------------------------------------------------------------------
   const name = h('span', 'ra-build-name');
@@ -187,7 +188,11 @@ export function createBuildHud(client: Client, ui: UiApi): BuildHud {
       const p = g?.player;
       const live = !!g && !!p && client.state === 'playing' && !ui.isBlocking();
       shown(root, live);
-      if (!live || !g || !p) return;
+      if (!live || !g || !p) {
+        // Whatever covered the game may have been the sign window.
+        signAt = null;
+        return;
+      }
 
       const on = g.building.isBuildMode(p);
       shown(bar, on);
