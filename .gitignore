@@ -1,0 +1,8 @@
+# Build outputs
+bin/
+obj/
+/build/
+*.apk
+*.aab
+*.keystore
+.DS_Store

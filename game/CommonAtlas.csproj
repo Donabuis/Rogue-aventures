@@ -1,0 +1,18 @@
+<Project Sdk="Godot.NET.Sdk/4.8.0">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <RootNamespace>CommonAtlas</RootNamespace>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The script engine that runs the rule modules in res://rules.
+         The netstandard2.1 builds are referenced on purpose: the net8.0 build of Jint crashed inside the Mono
+         runtime (the .NET runtime Godot uses on Android) when it was tested, the netstandard2.1 build did not. -->
+    <PackageReference Include="Jint" Version="4.19.0" GeneratePathProperty="true" ExcludeAssets="all" />
+    <PackageReference Include="Acornima" Version="1.9.3" GeneratePathProperty="true" ExcludeAssets="all" />
+    <Reference Include="Jint"><HintPath>$(PkgJint)/lib/netstandard2.1/Jint.dll</HintPath></Reference>
+    <Reference Include="Acornima"><HintPath>$(PkgAcornima)/lib/netstandard2.1/Acornima.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

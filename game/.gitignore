@@ -1,0 +1,10 @@
+# Godot
+.godot/
+*.translation
+export_credentials.cfg
+# .NET
+bin/
+obj/
+*.user
+# Builds
+build/
