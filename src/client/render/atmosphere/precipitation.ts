@@ -80,6 +80,8 @@ uniform float uAlpha;
 varying float vAlpha;
 void main() {
   gl_FragColor = vec4(uColor, uAlpha * vAlpha);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
 }
 `;
 
@@ -91,6 +93,7 @@ export function createPrecipitation(): Precipitation {
     uColor: { value: new THREE.Vector3(1, 1, 1) },
     uAlpha: { value: 1 },
   };
+  const scratch = new THREE.Color();
   /** x, y, z and a fixed random 0..1 per particle. */
   const particles = new Float32Array(MAX_COUNT * 4);
   /** Lowest y a particle may fall to in its column. */
@@ -203,7 +206,8 @@ export function createPrecipitation(): Precipitation {
       uniforms.uFlake.value = style.streak > 0 ? 0 : 1;
       uniforms.uSize.value = style.size;
       uniforms.uStreak.value.set(vx * style.streak, -style.fall * style.streak, vz * style.streak);
-      uniforms.uColor.value.set(((style.color >> 16) & 255) / 255, ((style.color >> 8) & 255) / 255, (style.color & 255) / 255).multiplyScalar(light);
+      scratch.setHex(style.color);
+      uniforms.uColor.value.set(scratch.r, scratch.g, scratch.b).multiplyScalar(light);
       uniforms.uAlpha.value = style.alpha;
     },
     count: () => drawn,

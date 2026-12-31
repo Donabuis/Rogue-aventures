@@ -1,16 +1,19 @@
 import * as THREE from 'three';
-import { CHUNK_SIZE } from '../../../core/constants';
+import { CHUNK_SIZE, SEA_LEVEL } from '../../../core/constants';
 import type { Game } from '../../../core/game';
 import { B, BLOCK_LIQUID } from '../../../content/blocks';
 import { biomes } from '../../../content/index';
 import type { RenderContext } from '../core';
+import { type AerialState, installAerialPerspective, writeAerial } from './aerial';
 import { CLOUD_CELL, CLOUD_HEIGHT, CLOUD_WRAP_CELLS, createCloudLayers } from './clouds';
+import { applyWeatherToGrading, createGrading, easeExposure, exposureFor, gradingAt, skyCover } from './grading';
 import { createPrecipitation } from './precipitation';
+import { SHADOW_TIERS, createShadowRig } from './shadows';
 import { createSkyDome } from './sky';
 import {
   type Rgb, applyWeatherToSky, celestialDirections, createSkyColors, mixRgb, moonLit, setHex, skyColors, toHex,
 } from './sky-model';
-import type { AtmosphereApi, WeatherKind, WeatherState } from './types';
+import type { AtmosphereApi, FrameLook, ShadowInfo, WeatherKind, WeatherState } from './types';
 import {
   LIGHTNING_SLOT_SECONDS, type ParticleKind, WEATHER_LOOKS, fairCloudCover, isPrecipitation, lightningStrike, weatherAt, weatherStream,
 } from './weather';
@@ -40,6 +43,31 @@ const CLOUD_SPEED = 6;
 const CLOUD_PERIOD = CLOUD_CELL * CLOUD_WRAP_CELLS;
 /** The directional light never comes from lower than this, so it cannot light the ground from below. */
 const MIN_LIGHT_HEIGHT = 0.14;
+/** Distance in blocks at which the thin haze of clear air hides about two thirds of what is behind it. */
+const HAZE_DISTANCE = 640;
+/** With distant terrain drawn, the closing wall of haze starts this share of the way to its far edge. */
+const FAR_WALL_START = 0.5;
+/** Ground mist: density per block at its base (sea level) when it is thickest, and the height over which it thins out. */
+const MIST_DENSITY = 0.012;
+const MIST_HEIGHT = 12;
+/** The cover above the camera is sampled again after this many seconds. */
+const COVER_POLL_SECONDS = 0.2;
+/**
+ * Levels on screen, after exposure, relative to a block's own colour: self-lit blocks, torchlight at
+ * its source, and the faint light that reaches everywhere. Dividing by the exposure keeps lanterns
+ * and their pools of light as bright on screen in a cave at noon as outdoors at midnight.
+ */
+const GLOW_LEVEL = 1.5;
+const BLOCK_LIGHT_LEVEL = { r: 1.75, g: 1.02, b: 0.44 };
+const MIN_LIGHT_LEVEL = 0.04;
+/** Brightness of the sun's and the moon's disc relative to a sunlit white wall: far over 1, so the sun blooms. */
+const SUN_DISC = 12;
+const MOON_DISC = 1.45;
+/** How much brighter than its colour suggests snow and sand read, by biome mood, for the exposure. */
+const BRIGHT_LANDS: Readonly<Record<string, number>> = { snow: 1, desert: 0.75 };
+
+/** Intensity of the full moon as the main light, as the sky model has it deep in the night. */
+const MOON_LIGHT_FULL = 0.62;
 
 const QUALITY: Record<'low' | 'medium' | 'high', { cloudLayers: number; particles: number }> = {
   low: { cloudLayers: 1, particles: 0.4 },
@@ -62,18 +90,20 @@ function flashAt(age: number): number {
 
 /** The cold white of a lightning flash, added to a sky colour. */
 function brighten(c: Rgb, amount: number): void {
-  c.r += 0.78 * amount;
-  c.g += 0.82 * amount;
-  c.b += amount;
+  c.r = Math.min(1, c.r + 0.78 * amount);
+  c.g = Math.min(1, c.g + 0.82 * amount);
+  c.b = Math.min(1, c.b + amount);
 }
 
 /**
- * The atmosphere layer: sky dome, sun, moon, stars, clouds, fog, the scene's two global lights and
- * the weather. Fills `ctx.env` every frame. See AtmosphereApi.
+ * The atmosphere layer: sky dome, sun, moon, stars, clouds, aerial perspective, the scene's two
+ * global lights with their shadows, and the weather. Fills `ctx.env` every frame. See AtmosphereApi.
  */
 export function createAtmosphereLayer(ctx: RenderContext): AtmosphereApi {
+  installAerialPerspective();
   const hemi = new THREE.HemisphereLight(0xbfd8ff, 0x8a7a5a, 1.1);
   const sun = new THREE.DirectionalLight(0xfff2d9, 1.6);
+  const shadowRig = createShadowRig(ctx.renderer, sun);
   const fog = new THREE.Fog(0xbfd8ee, 80, 220);
   const background = new THREE.Color(0xbfd8ee);
   const dome = createSkyDome();
@@ -93,6 +123,14 @@ export function createAtmosphereLayer(ctx: RenderContext): AtmosphereApi {
   ctx.scene.background = background;
 
   const sky = createSkyColors();
+  const grading = createGrading();
+  const frameLook: FrameLook = { ...createGrading(), shadowTint: { r: 1, g: 1, b: 1 }, highlightTint: { r: 1, g: 1, b: 1 }, liquid: { r: 0, g: 0, b: 0 }, submerged: 0 };
+  const shadowInfo: ShadowInfo = { active: false, mapSize: 0, radius: 0 };
+  const aerial: AerialState = {
+    horizon: new THREE.Color(), zenith: new THREE.Color(), glow: new THREE.Color(), anti: new THREE.Color(), antiAmount: 0,
+    sunDir: new THREE.Vector3(0, 1, 0), wallNear: 80, wallFar: 220, hazeDistance: HAZE_DISTANCE, mistDensity: 0, mistHeight: MIST_HEIGHT, mistBase: SEA_LEVEL,
+  };
+  const color = new THREE.Color();
   const state: WeatherState = { kind: 'clear', intensity: 0 };
   let game: Game | null = null;
   let forced: WeatherKind | null = null;
@@ -110,6 +148,16 @@ export function createAtmosphereLayer(ctx: RenderContext): AtmosphereApi {
   const targetFog: Rgb = setHex({ r: 0, g: 0, b: 0 }, TITLE_FOG);
   const biomeTint: Rgb = { ...targetTint };
   const biomeFog: Rgb = { ...targetFog };
+  /** How bright the land reads (snow, sand) and how damp its air is, as targets and eased. */
+  let targetBright = 0;
+  let targetDamp = 0.6;
+  let bright = 0;
+  let damp = 0.6;
+  /** Share of the sky above the camera that is hidden by a roof, a canopy or rock. */
+  let coverTarget = 0;
+  let cover = 0;
+  let coverPoll = 0;
+  let exposure = 1;
 
   // The look of the weather right now, following the weather state.
   const clear = WEATHER_LOOKS.clear;
@@ -145,6 +193,8 @@ export function createAtmosphereLayer(ctx: RenderContext): AtmosphereApi {
     weights = biome?.weather ?? NO_WEATHER;
     setHex(targetTint, biome?.skyTint ?? TITLE_SKY_TINT);
     setHex(targetFog, biome?.fogColor ?? TITLE_FOG);
+    targetBright = BRIGHT_LANDS[biome?.mood ?? ''] ?? 0;
+    targetDamp = 0.3 + 0.9 * (biome?.humidity ?? 0.45);
   }
 
   function updateZone(dt: number, c: RenderContext): void {
@@ -153,6 +203,8 @@ export function createAtmosphereLayer(ctx: RenderContext): AtmosphereApi {
         weights = NO_WEATHER;
         setHex(targetTint, TITLE_SKY_TINT);
         setHex(targetFog, TITLE_FOG);
+        targetBright = 0;
+        targetDamp = 0.6;
       }
       return;
     }
@@ -244,12 +296,30 @@ export function createAtmosphereLayer(ctx: RenderContext): AtmosphereApi {
     if (submerged < 0.004) submerged = 0;
   }
 
+  /** How much of the sky the camera can see, for the exposure and the mist. */
+  function updateCover(dt: number, c: RenderContext, snap: boolean): void {
+    coverPoll -= dt;
+    if (coverPoll <= 0 || snap) {
+      coverPoll = COVER_POLL_SECONDS;
+      const p = c.camera.position;
+      coverTarget = game && c.hasPlayer ? skyCover(p.x, p.y, p.z, columnTop) : 0;
+    }
+    cover = snap ? coverTarget : cover + (coverTarget - cover) * Math.min(1, dt * 4);
+  }
+
+  const toLinear = (out: THREE.Color, c: Rgb): THREE.Color => out.setRGB(c.r, c.g, c.b, THREE.SRGBColorSpace);
+  const toUniform = (out: THREE.Vector3, c: Rgb, scale: number): void => {
+    toLinear(color, c);
+    out.set(color.r * scale, color.g * scale, color.b * scale);
+  };
+
   function update(dt: number, c: RenderContext): void {
     const env = c.env;
     const g = game;
     const dayTime = g ? g.time.dayTime : TITLE_DAY_TIME;
     const day = g ? g.time.day : 1;
-    const quality = QUALITY[c.client.settings.quality] ?? QUALITY.high;
+    const settings = c.client.settings;
+    const quality = QUALITY[settings.quality] ?? QUALITY.high;
 
     updateZone(dt, c);
     if (forced) {
@@ -262,9 +332,13 @@ export function createAtmosphereLayer(ctx: RenderContext): AtmosphereApi {
     updateLightning(dt, g);
     updateSubmerged(dt, c);
 
-    const kb = snapBiome ? 1 : 1 - Math.exp(-dt / BIOME_BLEND_SECONDS);
+    const snap = snapBiome;
+    const kb = snap ? 1 : 1 - Math.exp(-dt / BIOME_BLEND_SECONDS);
     mixRgb(biomeTint, biomeTint, targetTint, kb);
     mixRgb(biomeFog, biomeFog, targetFog, kb);
+    bright += (targetBright - bright) * kb;
+    damp += (targetDamp - damp) * kb;
+    updateCover(dt, c, snap);
     snapBiome = false;
     snapWeather = false;
 
@@ -276,8 +350,9 @@ export function createAtmosphereLayer(ctx: RenderContext): AtmosphereApi {
       const lift = flash * (0.25 + 0.2 * look.dim);
       brighten(sky.zenith, lift);
       brighten(sky.horizon, lift);
+      brighten(sky.anti, lift);
       brighten(sky.cloudTop, lift);
-      brighten(sky.cloudBottom, lift);
+      brighten(sky.cloudBottom, lift * 1.4);
     }
     if (submerged > 0) {
       // The liquid's own colour, darker at night, takes over the fog and most of the sky.
@@ -286,29 +361,75 @@ export function createAtmosphereLayer(ctx: RenderContext): AtmosphereApi {
       scratch.g = liquidTint.g * glow;
       scratch.b = liquidTint.b * glow;
       mixRgb(sky.horizon, sky.horizon, scratch, submerged);
+      mixRgb(sky.anti, sky.anti, scratch, submerged);
       mixRgb(sky.zenith, sky.zenith, scratch, submerged * 0.8);
     }
+
+    // The look of the frame. The sky is authored for the plain exposure of the hour and weather, so
+    // it keeps its colours there and brightens or darkens with the eye when the situation changes it.
+    gradingAt(dayTime, grading);
+    applyWeatherToGrading(grading, look.dim);
+    const target = exposureFor(grading.exposure, bright, cover, sky.daylight);
+    exposure = snap ? target : easeExposure(exposure, target, dt);
+    const skyScale = 1 / grading.exposure;
+    frameLook.exposure = exposure;
+    frameLook.contrast = grading.contrast;
+    frameLook.saturation = grading.saturation;
+    frameLook.vignette = grading.vignette;
+    frameLook.bloom = grading.bloom;
+    frameLook.shadowTint.r = grading.shadowTint.r;
+    frameLook.shadowTint.g = grading.shadowTint.g;
+    frameLook.shadowTint.b = grading.shadowTint.b;
+    frameLook.highlightTint.r = grading.highlightTint.r;
+    frameLook.highlightTint.g = grading.highlightTint.g;
+    frameLook.highlightTint.b = grading.highlightTint.b;
+    toLinear(color, liquidTint);
+    frameLook.liquid.r = color.r;
+    frameLook.liquid.g = color.g;
+    frameLook.liquid.b = color.b;
+    frameLook.submerged = submerged;
 
     // Sun, moon and the main light.
     celestialDirections(dayTime, celestial);
     const from = sky.moonlight ? 3 : 0;
     lightDir.set(celestial[from] as number, Math.max(celestial[from + 1] as number, MIN_LIGHT_HEIGHT), celestial[from + 2] as number).normalize();
     env.sunDir.copy(lightDir);
-    env.sunColor.setRGB(sky.light.r, sky.light.g, sky.light.b, THREE.SRGBColorSpace);
-    env.sunIntensity = sky.lightIntensity * (1 - 0.45 * submerged);
-    env.skyColor.setRGB(sky.ambientSky.r, sky.ambientSky.g, sky.ambientSky.b, THREE.SRGBColorSpace);
-    env.groundColor.setRGB(sky.ambientGround.r, sky.ambientGround.g, sky.ambientGround.b, THREE.SRGBColorSpace);
-    env.ambientIntensity = sky.ambientIntensity + 1.5 * flash;
+    toLinear(env.sunColor, sky.light);
+    env.sunIntensity = sky.lightIntensity * (sky.moonlight ? moonLit(day) : 1) * (1 - 0.45 * submerged);
+    toLinear(env.skyColor, sky.ambientSky);
+    toLinear(env.groundColor, sky.ambientGround);
+    env.ambientIntensity = sky.ambientIntensity;
+    if (flash > 0) {
+      // Lightning: a burst of cold light from the whole sky.
+      env.skyColor.lerp(color.setRGB(0.72, 0.8, 1), Math.min(1, flash));
+      env.ambientIntensity += 5 * flash;
+    }
     env.daylight = sky.daylight;
 
-    // Fog: ends inside the loaded terrain in clear weather, closer in bad weather and under water.
-    env.viewRange = c.client.settings.viewDistance * CHUNK_SIZE;
-    const clearFar = Math.max(CHUNK_SIZE * 1.5, env.viewRange - FOG_MARGIN);
-    const base = Math.min(clearFar, WEATHER_FOG_RANGE + (clearFar - WEATHER_FOG_RANGE) * smooth(0.72, 1, look.fogFar));
+    // Air. With distant terrain behind the detailed chunks the haze only closes at the far edge of
+    // that; without it the wall hides the edge of the loaded chunks. Bad weather pulls it closer.
+    env.viewRange = settings.viewDistance * CHUNK_SIZE;
+    const farRange = env.farRange > env.viewRange ? env.farRange : 0;
+    const clearFar = farRange > 0 ? farRange : Math.max(CHUNK_SIZE * 1.5, env.viewRange - FOG_MARGIN);
+    const fair = smooth(0.72, 1, look.fogFar);
+    const base = Math.min(clearFar, WEATHER_FOG_RANGE + (clearFar - WEATHER_FOG_RANGE) * fair);
     const far = base * look.fogFar;
+    const nearShare = farRange > 0 ? look.fogNear + (FAR_WALL_START - look.fogNear) * fair : look.fogNear;
     env.fogFar = far + (UNDERWATER_FOG_FAR - far) * submerged;
-    env.fogNear = far * look.fogNear * (1 - submerged) + 0.5 * submerged;
-    env.fogColor.setRGB(sky.horizon.r, sky.horizon.g, sky.horizon.b, THREE.SRGBColorSpace);
+    env.fogNear = far * nearShare * (1 - submerged) + 0.5 * submerged;
+    toLinear(env.fogColor, sky.horizon).multiplyScalar(skyScale);
+
+    aerial.horizon.copy(env.fogColor);
+    toLinear(aerial.zenith, sky.zenith).multiplyScalar(skyScale);
+    toLinear(aerial.glow, sky.glow).multiplyScalar(sky.glowAmount * (1 - submerged) * skyScale);
+    toLinear(aerial.anti, sky.anti).multiplyScalar(skyScale);
+    aerial.antiAmount = sky.antiAmount * (1 - submerged);
+    aerial.sunDir.set(celestial[0] as number, celestial[1] as number, celestial[2] as number);
+    aerial.wallNear = env.fogNear;
+    aerial.wallFar = env.fogFar;
+    aerial.hazeDistance = HAZE_DISTANCE * (0.25 + 0.75 * look.fogFar);
+    aerial.mistDensity = MIST_DENSITY * Math.min(1, sky.mist * damp) * (1 - cover) * (1 - submerged);
+    writeAerial(aerial, 1);
 
     // Wind: a direction that veers slowly through the day, with gusts.
     const veer = (stream >>> 8) / 16777216 * Math.PI * 2 + 0.7 * Math.sin((day + dayTime) * 19);
@@ -324,29 +445,42 @@ export function createAtmosphereLayer(ctx: RenderContext): AtmosphereApi {
     hemi.intensity = env.ambientIntensity;
     sun.color.copy(env.sunColor);
     sun.intensity = env.sunIntensity;
-    sun.position.copy(c.playerPos).addScaledVector(lightDir, 200);
-    sun.target.position.copy(c.playerPos);
+    shadowRig.update(settings.shadows ? SHADOW_TIERS[settings.quality] ?? null : null, c.camera, c.hasPlayer ? c.playerPos : c.camera.position, lightDir);
+    shadowInfo.active = shadowRig.active;
+    shadowInfo.mapSize = shadowRig.mapSize;
+    shadowInfo.radius = shadowRig.radius;
     fog.color.copy(env.fogColor);
     fog.near = env.fogNear;
     fog.far = env.fogFar;
     background.copy(env.fogColor);
 
+    // The terrain's own light levels: nights get their depth from the moon and the sky, not from a
+    // flat multiplier, and lanterns and torchlight hold their brightness on screen at any exposure.
+    const terrainLight = c.client.terrain?.lighting;
+    if (terrainLight) {
+      terrainLight.nightSky = 1;
+      terrainLight.minLight = MIN_LIGHT_LEVEL / exposure;
+      terrainLight.glow = GLOW_LEVEL / exposure;
+      terrainLight.blockLight.setRGB(BLOCK_LIGHT_LEVEL.r / exposure, BLOCK_LIGHT_LEVEL.g / exposure, BLOCK_LIGHT_LEVEL.b / exposure);
+    }
+
     // Sky dome. Thick cloud, fog and dust hide the sun, the moon and the stars.
     const veil = 1 - Math.max(smooth(0.55, 0.95, look.cloud), Math.min(1, look.tintAmount * 1.25), submerged);
     const du = dome.uniforms;
-    du.uZenith.value.set(sky.zenith.r, sky.zenith.g, sky.zenith.b);
-    du.uHorizon.value.set(sky.horizon.r, sky.horizon.g, sky.horizon.b);
-    du.uGlow.value.set(sky.glow.r, sky.glow.g, sky.glow.b);
-    du.uGlowAmount.value = sky.glowAmount * (1 - submerged);
-    du.uSunDir.value.set(celestial[0] as number, celestial[1] as number, celestial[2] as number);
+    du.uSunDir.value.copy(aerial.sunDir);
     du.uMoonDir.value.set(celestial[3] as number, celestial[4] as number, celestial[5] as number);
-    du.uSunColor.value.set(1, 0.9 + 0.08 * sky.daylight, 0.62 + 0.3 * sky.daylight);
+    // The disc is the colour of the sunlight, whitened: pale gold at noon, deep orange on the horizon.
+    setHex(scratch, 0xffffff);
+    mixRgb(scratch, sky.moonlight ? scratch : sky.light, scratch, 0.3);
+    toUniform(du.uSunColor.value, scratch, SUN_DISC * skyScale);
+    du.uMoonColor.value.set(0.78, 0.86, 1).multiplyScalar(MOON_DISC * skyScale);
     du.uSunShow.value = veil;
     du.uMoonShow.value = veil * (0.35 + 0.65 * sky.stars);
     du.uStars.value = sky.stars * veil;
     du.uMoonLit.value = moonLit(day);
     du.uTurn.value = (day + dayTime) * Math.PI * 2;
     du.uTime.value = c.time;
+    du.uScale.value = skyScale;
 
     // Clouds drift with the wind over the world.
     cloudX = (cloudX + windX * CLOUD_SPEED * dt) % CLOUD_PERIOD;
@@ -355,23 +489,29 @@ export function createAtmosphereLayer(ctx: RenderContext): AtmosphereApi {
     const cam = c.camera.position;
     cu.uOffset.value.set((((cam.x - cloudX) % CLOUD_PERIOD) + CLOUD_PERIOD) % CLOUD_PERIOD, (((cam.z - cloudZ) % CLOUD_PERIOD) + CLOUD_PERIOD) % CLOUD_PERIOD);
     cu.uCover.value = look.cloud;
-    cu.uTop.value.set(sky.cloudTop.r, sky.cloudTop.g, sky.cloudTop.b);
-    cu.uBottom.value.set(sky.cloudBottom.r, sky.cloudBottom.g, sky.cloudBottom.b);
-    cu.uGlow.value.copy(du.uGlow.value);
-    cu.uGlowAmount.value = sky.glowAmount;
-    cu.uSunDir.value.copy(du.uSunDir.value);
-    cu.uOpacity.value = 0.94 * (1 - 0.85 * submerged);
+    toUniform(cu.uTop.value, sky.cloudTop, skyScale);
+    toUniform(cu.uBottom.value, sky.cloudBottom, skyScale);
+    if (sky.moonlight) {
+      cu.uGlow.value.set(0.34, 0.45, 0.72).multiplyScalar(0.1 * (sky.lightIntensity / MOON_LIGHT_FULL) * (1 - look.dim) * skyScale);
+      cu.uFacing.value = Math.min(1, sky.lightIntensity / (MOON_LIGHT_FULL * 0.5));
+    } else {
+      toUniform(cu.uGlow.value, sky.glow, (0.16 + 1.1 * sky.glowAmount) * Math.min(1, sky.lightIntensity) * skyScale);
+      cu.uFacing.value = Math.min(1, sky.lightIntensity / 1.2);
+    }
+    cu.uSunDir.value.copy(lightDir);
+    cu.uOpacity.value = 0.95 * (1 - 0.85 * submerged);
     cu.uLift.value = CLOUD_HEIGHT - cam.y;
     clouds.setLayers(quality.cloudLayers);
 
-    const particleLight = Math.min(1.2, 0.3 + 0.7 * sky.daylight + flash);
+    const particleLight = Math.min(1.4, (0.1 + 0.9 * sky.daylight) * (1 - 0.4 * look.dim) + 1.2 * flash) * skyScale;
     if (g && c.hasPlayer && submerged < 0.5) {
       rain.update(dt, particleKind, particleAmount * quality.particles, cam, windX, windZ, particleLight, columnTop);
     } else {
       rain.update(dt, 'none', 0, cam, windX, windZ, particleLight, columnTop);
     }
 
-    wash.visible = submerged > 0;
+    // Under water the effect pipeline tints the frame itself; the wash is for direct rendering.
+    wash.visible = submerged > 0 && c.present === null;
     if (wash.visible) {
       const glow = liquidTint.r > liquidTint.b ? 1 : 0.25 + 0.75 * sky.daylight;
       washMaterial.color.setRGB(liquidTint.r * glow, liquidTint.g * glow, liquidTint.b * glow, THREE.SRGBColorSpace);
@@ -409,6 +549,14 @@ export function createAtmosphereLayer(ctx: RenderContext): AtmosphereApi {
       return state;
     },
 
+    look(): Readonly<FrameLook> {
+      return frameLook;
+    },
+
+    shadows(): Readonly<ShadowInfo> {
+      return shadowInfo;
+    },
+
     setWeather(kind: WeatherKind | null, instant = false): void {
       forced = kind;
       if (instant) snapWeather = true;
@@ -419,6 +567,7 @@ export function createAtmosphereLayer(ctx: RenderContext): AtmosphereApi {
       ctx.camera.remove(wash);
       ctx.scene.fog = null;
       ctx.scene.background = null;
+      shadowRig.dispose();
       dome.dispose();
       clouds.dispose();
       rain.dispose();

@@ -17,7 +17,16 @@ export interface SkyColors {
   /** Glow around the sun on the sky dome, and its strength 0..1. */
   glow: Rgb;
   glowAmount: number;
-  /** Colour and intensity of the main light: the sun by day, the moon by night. */
+  /** Colour the horizon takes opposite the sun (a deeper blue by day, a rose band at dusk), and how far it goes 0..1. */
+  anti: Rgb;
+  antiAmount: number;
+  /** Ground mist 0..1: thickest at dawn, thin at midday. */
+  mist: number;
+  /**
+   * Colour and intensity of the main light: the sun by day, the moon by night. Intensities are in
+   * three.js units for a frame that is exposed and tone mapped afterwards: a face square to the
+   * light reflects intensity / pi of its colour.
+   */
   light: Rgb;
   lightIntensity: number;
   /** True when the main light is the moon. */
@@ -39,7 +48,7 @@ const rgb = (): Rgb => ({ r: 0, g: 0, b: 0 });
 
 export function createSkyColors(): SkyColors {
   return {
-    zenith: rgb(), horizon: rgb(), glow: rgb(), glowAmount: 0, light: rgb(), lightIntensity: 0, moonlight: false,
+    zenith: rgb(), horizon: rgb(), glow: rgb(), glowAmount: 0, anti: rgb(), antiAmount: 0, mist: 0, light: rgb(), lightIntensity: 0, moonlight: false,
     ambientSky: rgb(), ambientGround: rgb(), ambientIntensity: 0, cloudTop: rgb(), cloudBottom: rgb(), daylight: 0, stars: 0,
   };
 }
@@ -81,16 +90,29 @@ export const daylightAt = (dayTime: number): number => smooth(-0.12, 0.32, sunEl
 /** The sun is the main light above this elevation, the moon below; the light is at its faintest there. */
 export const MOON_TAKEOVER = -0.06;
 
-const DAY_ZENITH = 0x2a66cc;
-const DAY_HORIZON = 0xc4def8;
-const DUSK_ZENITH = 0x38468a;
-const DUSK_HORIZON = 0xf8975a;
-const DUSK_ROSE = 0xf2a2a8;
-const NIGHT_ZENITH = 0x04060e;
-const NIGHT_HORIZON = 0x0d1424;
+const DAY_ZENITH = 0x1d5ccd;
+const DAY_HORIZON = 0xc2ddf8;
+const DUSK_ZENITH = 0x3a3f8e;
+const DUSK_HORIZON = 0xfa9150;
+const DUSK_ROSE = 0xf0989c;
+const NIGHT_ZENITH = 0x060c26;
+const NIGHT_HORIZON = 0x16264c;
+
+/** Peak intensity of the sun and of the full moon, and of the sky's own light by day and by night. */
+const SUN_INTENSITY = 3.3;
+const MOON_INTENSITY = 0.62;
+const DAY_AMBIENT = 1.3;
+const NIGHT_AMBIENT = 0.6;
 
 const tA = rgb();
 const tB = rgb();
+
+/** Pull `c` towards the colour (r, g, b) by `t`. */
+function lean(c: Rgb, r: number, g: number, b: number, t: number): void {
+  c.r += (r - c.r) * t;
+  c.g += (g - c.g) * t;
+  c.b += (b - c.b) * t;
+}
 
 /**
  * The sky at a time of day in a biome. `skyTint` and `fogColor` are the biome's 0xRRGGBB hints: the
@@ -106,59 +128,55 @@ export function skyColors(dayTime: number, skyTint: number, fogColor: number, ou
 
   // Zenith: night to day, pulled towards the biome tint, then towards dusk violet.
   mixHex(out.zenith, NIGHT_ZENITH, DAY_ZENITH, day);
-  const lean = 0.08 + 0.47 * day;
-  out.zenith.r += (tint.r * (0.12 + 0.88 * day) - out.zenith.r) * lean;
-  out.zenith.g += (tint.g * (0.12 + 0.88 * day) - out.zenith.g) * lean;
-  out.zenith.b += (tint.b * (0.12 + 0.88 * day) - out.zenith.b) * lean;
-  const zr = out.zenith.r;
-  const zg = out.zenith.g;
-  const zb = out.zenith.b;
-  mixHex(out.zenith, DUSK_ZENITH, DUSK_ZENITH, 0);
-  out.zenith.r = zr + (out.zenith.r - zr) * dusk * 0.55;
-  out.zenith.g = zg + (out.zenith.g - zg) * dusk * 0.55;
-  out.zenith.b = zb + (out.zenith.b - zb) * dusk * 0.55;
+  const tintLevel = 0.16 + 0.84 * day;
+  lean(out.zenith, tint.r * tintLevel, tint.g * tintLevel, tint.b * tintLevel, 0.06 + 0.36 * day);
+  setHex(tA, DUSK_ZENITH);
+  mixRgb(out.zenith, out.zenith, tA, dusk * 0.6);
 
   // Horizon: night to day, pulled towards the biome's fog colour, then towards orange and rose.
   mixHex(out.horizon, NIGHT_HORIZON, DAY_HORIZON, day);
-  const haze = 0.1 + 0.6 * day;
-  out.horizon.r += (fog.r * (0.14 + 0.86 * day) - out.horizon.r) * haze;
-  out.horizon.g += (fog.g * (0.14 + 0.86 * day) - out.horizon.g) * haze;
-  out.horizon.b += (fog.b * (0.14 + 0.86 * day) - out.horizon.b) * haze;
-  const hr = out.horizon.r;
-  const hg = out.horizon.g;
-  const hb = out.horizon.b;
-  mixHex(out.horizon, DUSK_HORIZON, DUSK_ROSE, clamp01(0.5 - elevation * 2.2));
-  const warm = dusk * (0.42 + 0.3 * day);
-  out.horizon.r = hr + (out.horizon.r - hr) * warm;
-  out.horizon.g = hg + (out.horizon.g - hg) * warm;
-  out.horizon.b = hb + (out.horizon.b - hb) * warm;
+  const fogLevel = 0.2 + 0.8 * day;
+  lean(out.horizon, fog.r * fogLevel, fog.g * fogLevel, fog.b * fogLevel, 0.1 + 0.6 * day);
+  mixHex(tA, DUSK_HORIZON, DUSK_ROSE, clamp01(0.5 - elevation * 2.2));
+  mixRgb(out.horizon, out.horizon, tA, dusk * (0.44 + 0.3 * day));
 
-  mixHex(out.glow, 0xff7a36, 0xfff1cf, smooth(0, 0.5, elevation));
+  mixHex(out.glow, 0xff6a2a, 0xfff0cc, smooth(0, 0.5, elevation));
   out.glowAmount = smooth(-0.2, 0.05, elevation) * (0.35 + 0.65 * dusk);
 
-  // Main light: white-gold sun, orange when low; bluish moon after it has set.
+  // Opposite the sun: a deeper blue by day, the rose band of twilight at dusk, nothing at night.
+  mixRgb(out.anti, out.horizon, out.zenith, 0.45);
+  setHex(tA, 0xb98ac4);
+  mixRgb(out.anti, out.anti, tA, dusk * 0.8);
+  out.antiAmount = (0.3 + 0.5 * dusk) * smooth(-0.3, 0, elevation);
+
+  // Mist gathers overnight, is thickest as the sun comes up and burns off by mid-morning.
+  out.mist = 0.1 + 0.22 * (1 - day) + dusk * (dayTime < 0.5 ? 0.68 : 0.22);
+
+  // Main light: white-gold sun, deep orange when low; blue-white moon after it has set.
   out.moonlight = elevation < MOON_TAKEOVER;
   if (out.moonlight) {
-    setHex(out.light, 0x9db6ff);
-    out.lightIntensity = 0.42 * smooth(0, 0.3, MOON_TAKEOVER - elevation);
+    setHex(out.light, 0x9fbcff);
+    out.lightIntensity = MOON_INTENSITY * smooth(0, 0.3, MOON_TAKEOVER - elevation);
   } else {
-    mixHex(out.light, 0xff9a52, 0xfff3de, smooth(0, 0.45, elevation));
-    out.lightIntensity = 1.65 * smooth(MOON_TAKEOVER, 0.4, elevation);
+    mixHex(out.light, 0xff8c42, 0xfff1d8, smooth(0.02, 0.5, elevation));
+    out.lightIntensity = SUN_INTENSITY * smooth(MOON_TAKEOVER, 0.36, elevation);
   }
 
-  mixHex(out.ambientSky, 0x5f78c4, 0xc3dcff, day);
-  out.ambientSky.r += (out.horizon.r - out.ambientSky.r) * 0.25;
-  out.ambientSky.g += (out.horizon.g - out.ambientSky.g) * 0.25;
-  out.ambientSky.b += (out.horizon.b - out.ambientSky.b) * 0.25;
-  mixHex(out.ambientGround, 0x2b3147, 0x8a7a5a, day);
-  out.ambientIntensity = 0.62 + 0.48 * day;
+  // Sky light: cool blue from above by day so that shade reads cool against the warm sun, deep blue at night.
+  mixHex(out.ambientSky, 0x4a66c8, 0xb2d2ff, day);
+  mixRgb(out.ambientSky, out.ambientSky, out.horizon, 0.14);
+  setHex(tA, 0x8f84d8);
+  mixRgb(out.ambientSky, out.ambientSky, tA, dusk * 0.4);
+  mixHex(out.ambientGround, 0x222a4c, 0x9a8c6a, day);
+  out.ambientIntensity = NIGHT_AMBIENT + (DAY_AMBIENT - NIGHT_AMBIENT) * day;
 
-  mixHex(out.cloudTop, 0x2a3350, 0xffffff, day);
-  mixHex(out.cloudBottom, 0x141a2c, 0xc2cede, day);
-  setHex(tA, 0xffb48a);
-  mixRgb(out.cloudTop, out.cloudTop, tA, dusk * 0.6);
-  setHex(tA, 0xd9727a);
-  mixRgb(out.cloudBottom, out.cloudBottom, tA, dusk * 0.5 * (0.3 + 0.7 * day));
+  // Clouds: white tops and cool grey-blue undersides by day; peach tops over mauve at dusk; slate at night.
+  mixHex(out.cloudTop, 0x38446c, 0xffffff, day);
+  mixHex(out.cloudBottom, 0x161d38, 0xaebfda, day);
+  setHex(tA, 0xffbe8c);
+  mixRgb(out.cloudTop, out.cloudTop, tA, dusk * 0.7);
+  setHex(tA, 0xb86a86);
+  mixRgb(out.cloudBottom, out.cloudBottom, tA, dusk * 0.55 * (0.3 + 0.7 * day));
 
   out.daylight = day;
   out.stars = 1 - smooth(-0.22, -0.02, elevation);
@@ -188,9 +206,15 @@ export function applyWeatherToSky(sky: SkyColors, dim: number, tint: Rgb, tintAm
   dimColor(sky.horizon, dim * 0.75, 1 - dim * 0.5);
   tintColor(sky.zenith, tint, level, tintAmount * 0.7);
   tintColor(sky.horizon, tint, level, tintAmount);
-  sky.lightIntensity *= 1 - dim * 0.78;
-  sky.ambientIntensity *= 1 - dim * 0.3;
+  sky.lightIntensity *= 1 - dim * 0.8;
+  sky.ambientIntensity *= 1 - dim * 0.28;
   sky.glowAmount *= 1 - dim;
+  dimColor(sky.anti, dim * 0.75, 1 - dim * 0.5);
+  tintColor(sky.anti, tint, level, tintAmount);
+  sky.antiAmount *= 1 - dim;
+  sky.mist = Math.min(1, sky.mist + 0.35 * dim + 0.5 * tintAmount);
+  // Under an overcast sky the light from above is grey, not blue.
+  dimColor(sky.ambientSky, dim * 0.7, 1);
   dimColor(sky.cloudTop, dim, 1 - dim * 0.55);
   dimColor(sky.cloudBottom, dim, 1 - dim * 0.55);
   tintColor(sky.cloudTop, tint, level, tintAmount * 0.45);
