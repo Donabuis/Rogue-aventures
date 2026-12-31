@@ -151,11 +151,12 @@ export function createDirector(game: Game, onReset: (fight: Fight, reason: 'died
     return n;
   }
 
-  /** Wildlife has no business in the ring while a Warden is up. */
+  /** Wildlife has no business in the ring while a Warden is up. Creatures that belong to a place carry its spawn id and are left alone. */
   function clearWildlife(f: Fight): void {
     for (const e of game.entities.queryRadius(f.altar, FIGHT.leash)) {
       const c = e.creature;
       if (!c || e === f.warden || c.ownerId !== null || e.persistent || c.rank === 'boss' || f.helpers.includes(e.id)) continue;
+      if (c.spawnId !== null && !c.spawnId.startsWith('cell:')) continue;
       vfx('death_poof', e.pos, 0.8);
       game.entities.remove(e);
     }
