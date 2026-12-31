@@ -71,6 +71,15 @@ const ACTION_CLASS = [
   C_LUNGE, C_HEAVY, C_CHANNEL, C_SWING,
 ];
 
+const BIPED_JOINTS = ['foreL', 'foreR', 'shinL', 'shinR', 'skirtF', 'skirtB'];
+const QUAD_JOINTS = ['shinFL', 'shinFR', 'shinBL', 'shinBR'];
+
+/**
+ * Parts any model may have, animated the same way on all of them: lids that blink, ears, and hanging
+ * cloth and hair that lag behind the body on springs.
+ */
+export const SHARED_ROLES = ['eyes', 'earL', 'earR', 'cape', 'cape2', 'scarf', 'hair', 'hair2'] as const;
+
 /**
  * Part names each archetype's animator drives, in the order its code indexes them. Missing parts
  * are skipped. Names starting with '@' are virtual slots appended after the real parts: '@handR'
@@ -78,10 +87,10 @@ const ACTION_CLASS = [
  * (1 while idle or travelling, 0 while an attack needs the weapon in line with the swing).
  */
 export const ARCHETYPE_ROLES: Record<Archetype, readonly string[]> = {
-  humanoid: ['torso', 'head', 'armL', 'armR', 'legL', 'legR', 'tail', 'wingL', 'wingR', 'jaw', '@handR', '@handL'],
-  brute: ['torso', 'head', 'armL', 'armR', 'legL', 'legR', 'tail', 'wingL', 'wingR', 'jaw', '@handR', '@handL'],
-  quadruped: ['body', 'head', 'legFL', 'legFR', 'legBL', 'legBR', 'tail', 'jaw', 'neck', 'wingL', 'wingR', 'tail2'],
-  drake: ['body', 'head', 'legFL', 'legFR', 'legBL', 'legBR', 'tail', 'jaw', 'neck', 'wingL', 'wingR', 'tail2'],
+  humanoid: ['torso', 'head', 'armL', 'armR', 'legL', 'legR', 'tail', 'wingL', 'wingR', 'jaw', '@handR', '@handL', ...BIPED_JOINTS],
+  brute: ['torso', 'head', 'armL', 'armR', 'legL', 'legR', 'tail', 'wingL', 'wingR', 'jaw', '@handR', '@handL', ...BIPED_JOINTS],
+  quadruped: ['body', 'head', 'legFL', 'legFR', 'legBL', 'legBR', 'tail', 'jaw', 'neck', 'wingL', 'wingR', 'tail2', ...QUAD_JOINTS],
+  drake: ['body', 'head', 'legFL', 'legFR', 'legBL', 'legBR', 'tail', 'jaw', 'neck', 'wingL', 'wingR', 'tail2', ...QUAD_JOINTS],
   bird: ['body', 'head', 'wingL', 'wingR', 'tail', 'legL', 'legR'],
   blob: ['body', 'core'],
   arachnid: ['body', 'head', 'legL1', 'legL2', 'legL3', 'legL4', 'legR1', 'legR2', 'legR3', 'legR4', 'tail', 'clawL', 'clawR', 'tail2'],
@@ -115,9 +124,9 @@ export function virtualSlot(archetype: Archetype, role: string, partCount: numbe
   return -1;
 }
 
-/** Pose slot of every role of an archetype in a rig (-1 when the model has no such part). */
+/** Pose slot of every role of an archetype in a rig, then of the shared roles (-1 when the model has no such part). */
 export function resolveRoles(archetype: Archetype, rig: Rig): Int16Array {
-  const roles = ARCHETYPE_ROLES[archetype];
+  const roles = [...ARCHETYPE_ROLES[archetype], ...SHARED_ROLES];
   const out = new Int16Array(roles.length);
   for (let i = 0; i < roles.length; i++) {
     const role = roles[i] as string;
@@ -154,6 +163,10 @@ export interface AnimInput {
   seed: number;
   /** Off the ground under its own power (flyers). */
   airborne: boolean;
+  /** 1 right after touching the ground .. 0 once the landing is absorbed. */
+  land: number;
+  /** 1 while fighting, fading to 0 a few seconds after the last blow. */
+  alert: number;
   params: AnimParams;
 }
 
@@ -237,32 +250,101 @@ export function resetPose(p: Float32Array): void {
 }
 
 // ------------------------------------------------------------------------------------------ bipeds
+// Offsets are written for a leg of 5 voxels and scaled by `unit` to the model's own proportions.
+
+const unit = (a: AnimInput): number => a.params.legH / 5;
+
+/** Blend one arm (shoulder rotation and elbow bend) towards a pose. `side` is -1 for the left arm, and mirrors y and z. */
+function arm(p: Float32Array, r: Int16Array, side: number, x: number, y: number, z: number, elbow: number, w: number): void {
+  mix(p, r[side < 0 ? 2 : 3] as number, x, y * side, z * side, w);
+  mix(p, r[side < 0 ? 12 : 13] as number, elbow, 0, 0, w);
+}
+/** Same for a leg: hip rotation, outward splay and knee bend (0 straight, positive folds the shin back). */
+function leg(p: Float32Array, r: Int16Array, side: number, x: number, splay: number, knee: number, w: number): void {
+  mix(p, r[side < 0 ? 4 : 5] as number, x, 0, splay * side, w);
+  mix(p, r[side < 0 ? 14 : 15] as number, -knee, 0, 0, w);
+}
+
+/** Skirts, tabards and aprons are pushed by the thighs so legs never cut through them. */
+function drapeSkirts(p: Float32Array, r: Int16Array): void {
+  const SF = r[16] as number;
+  const SB = r[17] as number;
+  if (SF < 0 && SB < 0) return;
+  const l = p[(r[4] as number) * POSE_STRIDE + RX] as number;
+  const rr = p[(r[5] as number) * POSE_STRIDE + RX] as number;
+  const torso = p[(r[0] as number) * POSE_STRIDE + RX] as number;
+  rot(p, SF, Math.max(0, Math.max(l, rr)) * 0.92 - torso, 0, 0);
+  rot(p, SB, Math.min(0, Math.min(l, rr)) * 0.92 - torso, 0, 0);
+}
 
 function bipedWalk(p: Float32Array, r: Int16Array, a: AnimInput, sway: number, lean: number): void {
   const s = Math.sin(a.phase);
-  const c = Math.cos(a.phase);
   const pace = clamp01(a.speedN * 5 + 0.25);
-  const amp = a.params.swing * (0.8 + 0.55 * a.run) * pace;
-  rot(p, r[4] as number, s * amp, 0, 0);
-  rot(p, r[5] as number, -s * amp, 0, 0);
-  move(p, r[4] as number, 0, Math.max(0, c) * 0.9 * pace, 0);
-  move(p, r[5] as number, 0, Math.max(0, -c) * 0.9 * pace, 0);
-  rot(p, r[2] as number, -s * amp * 0.85, 0, -0.08 - 0.1 * a.run);
-  rot(p, r[3] as number, s * amp * 0.85, 0, 0.08 + 0.1 * a.run);
-  rot(p, r[0] as number, -(0.04 + 0.2 * a.run) * pace * lean, s * 0.09 * (1 + a.run), Math.sin(a.phase) * sway);
-  rot(p, r[1] as number, (0.02 + 0.13 * a.run) * pace * lean, -s * 0.06, -Math.sin(a.phase) * sway * 0.6);
-  p[PY] += (0.5 - 0.5 * Math.cos(a.phase * 2)) * a.params.bob * (1 + a.run) * pace;
+  const run = a.run;
+  const amp = a.params.swing * (0.8 + 0.6 * run) * pace;
+  const q = unit(a);
+  // Thighs swing; each knee folds as its leg travels forward, higher and earlier when running.
+  const flex = (0.75 + 0.8 * run) * pace;
+  leg(p, r, -1, s * amp + 0.12 * run * pace, 0.02, 0.1 * pace + flex * Math.max(0, Math.cos(a.phase + 0.45)), 1);
+  leg(p, r, 1, -s * amp + 0.12 * run * pace, 0.02, 0.1 * pace + flex * Math.max(0, -Math.cos(a.phase + 0.45)), 1);
+  const elbow = 0.22 + 1.15 * run;
+  const swing = amp * (0.8 - 0.1 * run);
+  arm(p, r, -1, -s * swing - 0.1 * run, 0, 0.09 + 0.06 * run, elbow - s * 0.22 * pace, 1);
+  arm(p, r, 1, s * swing - 0.1 * run, 0, 0.09 + 0.06 * run, elbow + s * 0.22 * pace, 1);
+  // The chest turns against the hips and the weight rolls over the planted foot.
+  const twist = s * (0.13 + 0.1 * run) * pace;
+  rot(p, r[0] as number, -(0.05 + 0.2 * run) * pace * lean + Math.cos(a.phase * 2) * 0.02 * pace, twist, -s * sway);
+  rot(p, r[1] as number, (0.03 + 0.14 * run) * pace * lean, -twist * 0.85, s * sway * 0.7);
+  p[RZ] += Math.cos(a.phase) * 0.025 * pace;
+  p[PX] += Math.cos(a.phase) * 0.22 * pace * q * (1 - 0.6 * run);
+  const reach = a.params.legH * (1 - Math.cos(s * amp));
+  const flight = Math.abs(s) * a.params.bob * 1.9 * q;
+  p[PY] += lerp(-reach * 0.85, flight - reach * 0.3, run) * pace;
   rot(p, r[6] as number, -0.15, -s * 0.3, 0);
+}
+
+/** Small things a waiting character does, one every dozen seconds. Returns nothing: it blends over the idle pose. */
+function idleVariety(p: Float32Array, r: Int16Array, a: AnimInput, t: number): void {
+  const slot = Math.floor(t / 11);
+  const e = envelope(seg(t / 11 - slot, 0.1, 0.42), 0.25, 0.7) * (1 - a.alert);
+  if (e <= 0) return;
+  const T = r[0] as number;
+  const H = r[1] as number;
+  switch ((slot * 7919 + Math.floor(a.seed * 97)) % 4) {
+    case 0:
+      // A stretch: arms up and back, chest open, on tiptoe.
+      arm(p, r, -1, 2.75, 0, 0.5, 0.75, e);
+      arm(p, r, 1, 2.75, 0, 0.5, 0.75, e);
+      mix(p, T, 0.16, 0, 0, e);
+      mix(p, H, 0.26, 0, 0, e);
+      p[PY] += 0.25 * unit(a) * e;
+      break;
+    case 1:
+      // Shades the eyes and scans the horizon.
+      arm(p, r, 1, 2.1, 0, -0.35, 1.35, e);
+      mix(p, T, -0.05, Math.sin(t * 0.9) * 0.22, 0, e);
+      mix(p, H, 0.02, Math.sin(t * 0.9) * 0.5, 0, e);
+      break;
+    case 2:
+      // Weight on one hip, a hand resting on it.
+      arm(p, r, -1, -0.35, 0, 0.75, 1.25, e);
+      mix(p, T, 0, 0.12, 0.05, e);
+      p[RZ] -= 0.035 * e;
+      break;
+    default:
+      // Looks down and rolls the shoulders.
+      mix(p, H, -0.3, 0.12, 0, e);
+      arm(p, r, -1, -0.12, 0, 0.16, 0.5 + 0.12 * Math.sin(t * 3), e);
+      arm(p, r, 1, -0.12, 0, 0.16, 0.5 - 0.12 * Math.sin(t * 3), e);
+      break;
+  }
 }
 
 function humanoidLoco(p: Float32Array, r: Int16Array, a: AnimInput): void {
   const T = r[0] as number;
   const H = r[1] as number;
-  const AL = r[2] as number;
-  const AR = r[3] as number;
-  const LL = r[4] as number;
-  const LR = r[5] as number;
   const k = a.params;
+  const q = unit(a);
   const t = a.time + a.seed * 20;
   const breath = Math.sin(t * 1.7);
   const busyHands = a.loco === 'climb' || a.loco === 'swim' || a.loco === 'glide' || a.loco === 'roll' || a.loco === 'fly';
@@ -271,147 +353,190 @@ function humanoidLoco(p: Float32Array, r: Int16Array, a: AnimInput): void {
   switch (a.loco) {
     case 'walk':
     case 'run':
-      bipedWalk(p, r, a, 0, 1);
+      bipedWalk(p, r, a, 0.035, 1);
       break;
-    case 'jump':
-      rot(p, T, -0.08, 0, 0);
-      rot(p, H, 0.12, 0, 0);
-      rot(p, AL, -0.55, 0, -0.55);
-      rot(p, AR, -0.55, 0, 0.55);
-      rot(p, LL, 0.6, 0, 0);
-      rot(p, LR, -0.25, 0, 0);
+    case 'jump': {
+      // Springs off one leg, the other knee drives up.
+      const up = clamp01(a.vy / 9);
+      rot(p, T, -0.1, 0.1, 0);
+      rot(p, H, 0.16, -0.06, 0);
+      arm(p, r, -1, lerp(0.5, 1.5, up), 0, 0.5, 0.7, 1);
+      arm(p, r, 1, lerp(0.2, -0.7, up), 0, 0.45, 0.6, 1);
+      leg(p, r, -1, lerp(0.6, 1.25, up), 0.05, lerp(0.7, 1.5, up), 1);
+      leg(p, r, 1, -0.28, 0.05, 0.45, 1);
       break;
+    }
     case 'fall': {
       const f = Math.sin(t * 9) * 0.12;
-      rot(p, T, 0.06, 0, 0);
-      rot(p, AL, 0.3 + f, 0, -1.3);
-      rot(p, AR, 0.3 - f, 0, 1.3);
-      rot(p, LL, 0.25 - f, 0, -0.12);
-      rot(p, LR, -0.15 + f, 0, 0.12);
+      rot(p, T, 0.05, 0, f * 0.2);
+      rot(p, H, -0.12, 0, 0);
+      arm(p, r, -1, 0.35 + f, 0, 1.45, 0.45 - f, 1);
+      arm(p, r, 1, 0.35 - f, 0, 1.45, 0.45 + f, 1);
+      leg(p, r, -1, 0.5 - f, 0.14, 0.75 + f, 1);
+      leg(p, r, 1, 0.05 + f, 0.14, 0.55 - f, 1);
       break;
     }
     case 'swim': {
+      // A breaststroke when travelling, treading water when not.
       const m = clamp01(a.speedN * 6);
-      const s = Math.sin(a.phase);
+      const c = Math.cos(a.phase);
+      const reach = ss(0.5 + 0.5 * c);
+      const kick = ss(0.5 + 0.5 * Math.cos(a.phase + 1.1));
       const tread = Math.sin(t * 3.2);
       pitchAboutCenter(p, -1.25 * m, k.centerY);
-      rot(p, AL, lerp(0.3 + 0.3 * tread, 2.75 + 0.45 * s, m), 0, lerp(-0.9, -0.15, m));
-      rot(p, AR, lerp(0.3 - 0.3 * tread, 2.75 - 0.45 * s, m), 0, lerp(0.9, 0.15, m));
-      const kick = Math.sin(m > 0.5 ? a.phase * 2 : t * 4) * 0.4;
-      rot(p, LL, kick, 0, 0);
-      rot(p, LR, -kick, 0, 0);
-      rot(p, H, 0.9 * m, 0, 0);
-      p[PY] += Math.sin(t * 2) * 0.3;
+      arm(p, r, -1, lerp(0.75 + 0.2 * tread, lerp(1.35, 2.98, reach), m), 0, lerp(0.75 + 0.3 * tread, lerp(1.1, 0.06, reach), m), lerp(0.7, lerp(1.1, 0, reach), m), 1);
+      arm(p, r, 1, lerp(0.75 - 0.2 * tread, lerp(1.35, 2.98, reach), m), 0, lerp(0.75 + 0.3 * tread, lerp(1.1, 0.06, reach), m), lerp(0.7, lerp(1.1, 0, reach), m), 1);
+      leg(p, r, -1, lerp(0.35 + 0.35 * tread, 0.75 * kick, m), lerp(0.12, 0.5 * kick, m), lerp(0.6 + 0.4 * tread, 1.6 * kick, m), 1);
+      leg(p, r, 1, lerp(0.35 - 0.35 * tread, 0.75 * kick, m), lerp(0.12, 0.5 * kick, m), lerp(0.6 - 0.4 * tread, 1.6 * kick, m), 1);
+      rot(p, H, 0.85 * m, 0, 0);
+      p[PZ] += c * 0.5 * q * m;
+      p[PY] += Math.sin(t * 2) * 0.3 * q;
       break;
     }
     case 'climb': {
       const s = Math.sin(a.phase);
-      rot(p, T, 0.05, 0, s * 0.05);
-      rot(p, H, 0.35, 0, 0);
-      rot(p, AL, 2.55 + s * 0.45, 0, -0.15);
-      rot(p, AR, 2.55 - s * 0.45, 0, 0.15);
-      rot(p, LL, 0.55 - s * 0.45, 0, -0.1);
-      rot(p, LR, 0.55 + s * 0.45, 0, 0.1);
+      const L = 0.5 + 0.5 * s;
+      const R = 0.5 - 0.5 * s;
+      rot(p, T, 0.04, s * 0.12, s * 0.07);
+      rot(p, H, 0.4, -s * 0.15, 0);
+      arm(p, r, -1, lerp(1.7, 2.9, L), 0, 0.2, lerp(1.25, 0.15, L), 1);
+      arm(p, r, 1, lerp(1.7, 2.9, R), 0, 0.2, lerp(1.25, 0.15, R), 1);
+      leg(p, r, -1, lerp(0.25, 1.35, R), 0.25, lerp(0.35, 1.7, R), 1);
+      leg(p, r, 1, lerp(0.25, 1.35, L), 0.25, lerp(0.35, 1.7, L), 1);
       break;
     }
     case 'glide': {
+      // Hangs from the bar with the legs trailing, banking with the wind.
       const sway = Math.sin(t * 1.3);
-      p[RX] += -0.4 + sway * 0.04;
+      p[RX] += -0.42 + sway * 0.04;
       p[RZ] += Math.sin(t * 0.9) * 0.05;
-      rot(p, H, 0.32, 0, 0);
-      rot(p, AL, PI + 0.35, 0, -0.22);
-      rot(p, AR, PI + 0.35, 0, 0.22);
-      rot(p, LL, -0.12 + sway * 0.08, 0, -0.05);
-      rot(p, LR, -0.25 - sway * 0.08, 0, 0.05);
+      rot(p, T, -0.08, 0, sway * 0.04);
+      rot(p, H, 0.42, 0, 0);
+      arm(p, r, -1, PI + 0.38, 0, 0.16, 0.06, 1);
+      arm(p, r, 1, PI + 0.38, 0, 0.16, 0.06, 1);
+      leg(p, r, -1, -0.2 + sway * 0.1, 0.05, 0.35 - sway * 0.12, 1);
+      leg(p, r, 1, -0.05 - sway * 0.1, 0.05, 0.75 + sway * 0.12, 1);
       break;
     }
     case 'roll':
-      pitchAboutCenter(p, wrapPi(-a.stateTime * 14), k.centerY * 0.7);
-      p[PY] -= k.centerY * 0.25;
-      rot(p, T, -0.5, 0, 0);
-      rot(p, H, -0.5, 0, 0);
-      rot(p, AL, 1.2, 0, -0.2);
-      rot(p, AR, 1.2, 0, 0.2);
-      rot(p, LL, 1.5, 0, 0);
-      rot(p, LR, 1.5, 0, 0);
+      // Tucked into a ball: knees to the chest, hands around the shins.
+      pitchAboutCenter(p, wrapPi(-a.stateTime * 14), k.centerY * 0.62);
+      p[PY] -= k.centerY * 0.3;
+      rot(p, T, -0.65, 0, 0);
+      rot(p, H, -0.6, 0, 0);
+      arm(p, r, -1, 1.25, 0, 0.05, 1.1, 1);
+      arm(p, r, 1, 1.25, 0, 0.05, 1.1, 1);
+      leg(p, r, -1, 1.9, 0.05, 2.1, 1);
+      leg(p, r, 1, 1.75, 0.05, 2.1, 1);
       break;
     case 'mounted': {
       const bounce = Math.sin(a.phase * 2) * a.speedN;
-      p[PY] += bounce * 0.5;
-      rot(p, T, -0.06 - 0.1 * a.speedN, 0, 0);
-      rot(p, H, 0.05, 0, 0);
-      rot(p, AL, 0.75 + bounce * 0.1, 0, 0.15);
-      rot(p, AR, 0.75 + bounce * 0.1, 0, -0.15);
-      rot(p, LL, 1.0, 0, -0.5);
-      rot(p, LR, 1.0, 0, 0.5);
+      p[PY] += bounce * 0.4 * q;
+      rot(p, T, -0.06 - 0.16 * a.speedN - bounce * 0.05, 0, 0);
+      rot(p, H, 0.06 + 0.12 * a.speedN, 0, 0);
+      arm(p, r, -1, 0.55 + bounce * 0.1, 0, 0.02, 0.85, 1);
+      arm(p, r, 1, 0.55 + bounce * 0.1, 0, 0.02, 0.85, 1);
+      leg(p, r, -1, 1.25, 0.5, 1.15, 1);
+      leg(p, r, 1, 1.25, 0.5, 1.15, 1);
       break;
     }
     case 'sail':
       p[PY] -= k.legH * 0.85;
       rot(p, T, 0.08, 0, Math.sin(t * 0.8) * 0.04);
       rot(p, H, 0, Math.sin(t * 0.4) * 0.2, 0);
-      rot(p, AL, 0.5, 0, 0);
-      rot(p, AR, -0.45, 0, 0.4);
-      rot(p, LL, 1.45, 0, -0.1);
-      rot(p, LR, 1.45, 0, 0.1);
+      arm(p, r, -1, 0.5, 0, 0.05, 0.5, 1);
+      arm(p, r, 1, -0.45, 0, 0.4, 0.3, 1);
+      leg(p, r, -1, 1.75, 0.12, 0.5, 1);
+      leg(p, r, 1, 1.6, 0.12, 0.25, 1);
       break;
     case 'fly':
       pitchAboutCenter(p, -1.2, k.centerY);
       rot(p, H, 0.95, 0, 0);
-      rot(p, AL, 2.9, 0, -0.2);
-      rot(p, AR, 2.9, 0, 0.2);
-      rot(p, LL, -0.1 + Math.sin(t * 3) * 0.06, 0, 0);
-      rot(p, LR, -0.1 - Math.sin(t * 3) * 0.06, 0, 0);
-      p[PY] += Math.sin(t * 2.2) * 0.4;
+      arm(p, r, -1, 0.1, 0, 0.35, 0.2, 1);
+      arm(p, r, 1, 2.95, 0, 0.12, 0.05, 1);
+      leg(p, r, -1, -0.05 + Math.sin(t * 3) * 0.06, 0.04, 0.5, 1);
+      leg(p, r, 1, -0.05 - Math.sin(t * 3) * 0.06, 0.04, 0.12, 1);
+      p[PY] += Math.sin(t * 2.2) * 0.4 * q;
       break;
     case 'sit':
-      p[PY] -= k.legH * 0.85;
-      rot(p, T, 0.14 + breath * 0.01, 0, 0);
-      rot(p, H, -0.05, Math.sin(t * 0.45) * 0.22, 0);
-      rot(p, AL, -0.45, 0, -0.25);
-      rot(p, AR, -0.45, 0, 0.25);
-      rot(p, LL, 1.5, 0, -0.12);
-      rot(p, LR, 1.5, 0, 0.12);
+      p[PY] -= k.legH * 0.84;
+      rot(p, T, 0.14 + breath * 0.012, 0, 0);
+      rot(p, H, -0.06, Math.sin(t * 0.45) * 0.22, 0);
+      arm(p, r, -1, -0.5, 0, 0.3, 0.05, 1);
+      arm(p, r, 1, 0.8, 0, 0.1, 0.7, 1);
+      leg(p, r, -1, 1.55, 0.14, 0.08, 1);
+      leg(p, r, 1, 2.15, 0.1, 1.55, 1);
       break;
     case 'sleep': {
       const d = ss(clamp01(a.stateTime / 0.6));
       pitchAboutCenter(p, d * PI * 0.5, k.centerY);
-      p[PY] -= d * (k.centerY - 1.8);
+      p[PY] -= d * (k.centerY - 1.35 * q);
       scale(p, T, 1, 1 + breath * 0.02, 1 + breath * 0.03);
-      rot(p, H, 0, 0.25 * d, 0);
-      rot(p, AL, 0, 0, -0.3 * d);
-      rot(p, AR, 0, 0, 0.3 * d);
-      rot(p, LL, 0, 0, -0.08 * d);
-      rot(p, LR, 0, 0, 0.08 * d);
+      rot(p, H, 0, 0.35 * d, 0);
+      arm(p, r, -1, 0.35, 0, 0.3, 1.9, d);
+      arm(p, r, 1, 0, 0, 0.35, 0.2, d);
+      leg(p, r, -1, 0.35, 0.1, 0.7, d);
+      leg(p, r, 1, 0, 0.08, 0.05, d);
       break;
     }
     case 'dead': {
-      const d = ss(clamp01(a.stateTime / 0.55));
-      p[RX] += d * PI * 0.5;
-      p[PY] += d * 1.8;
-      rot(p, H, 0, 0.5 * d, 0);
-      rot(p, AL, 0.2 * d, 0, -0.75 * d);
-      rot(p, AR, -0.1 * d, 0, 0.6 * d);
-      rot(p, LL, 0.1 * d, 0, -0.2 * d);
-      rot(p, LR, 0, 0, 0.14 * d);
+      // Buckles at the knees, falls back, bounces once and lies still.
+      const buckle = Math.sin(PI * seg(a.stateTime, 0, 0.3));
+      const d = seg(a.stateTime, 0.08, 0.55);
+      const fall = d * d * (1 + 0.25 * (1 - d));
+      const bounce = Math.sin(PI * seg(a.stateTime, 0.55, 0.85)) * 0.07;
+      p[RX] += PI * 0.5 * fall - bounce;
+      p[PY] += fall * 1.35 * q - buckle * 0.9 * q + bounce * 3 * q;
+      const rest = ss(d);
+      rot(p, H, 0.1 * rest + bounce * 2, 0.55 * rest, 0);
+      rot(p, T, -0.2 * buckle, 0, 0);
+      arm(p, r, -1, 0.15, 0, 0.95, 0.35, rest);
+      arm(p, r, 1, -0.1, 0, 0.6, 0.6 + bounce * 4, rest);
+      leg(p, r, -1, 0.65, 0.22, 1.1, rest);
+      leg(p, r, 1, 0.02, 0.18, 0.06, rest);
+      if (buckle > 0) {
+        leg(p, r, -1, 0.7, 0.1, 1.2, buckle);
+        leg(p, r, 1, 0.5, 0.1, 1.1, buckle * 0.8);
+      }
       break;
     }
-    default:
-      scale(p, T, 1, 1 + 0.014 * breath, 1);
-      rot(p, H, 0.03 * breath, 0.16 * Math.sin(t * 0.43) + 0.07 * Math.sin(t * 1.13), 0);
-      rot(p, AL, 0.04 * Math.sin(t * 0.9), 0, -0.07 - 0.02 * breath);
-      rot(p, AR, -0.04 * Math.sin(t * 0.9), 0, 0.07 + 0.02 * breath);
+    default: {
+      const shift = Math.sin(t * 0.37);
+      const g = a.alert;
+      scale(p, T, 1 + 0.008 * breath, 1 + 0.014 * breath, 1 + 0.02 * breath);
+      rot(p, T, -0.1 * g, shift * 0.03 - 0.28 * g, shift * 0.02);
+      rot(p, H, 0.03 * breath + 0.06 * g, 0.16 * Math.sin(t * 0.43) * (1 - g) + 0.07 * Math.sin(t * 1.13) + 0.26 * g, -shift * 0.02);
+      arm(p, r, -1, lerp(0.05 * Math.sin(t * 0.9), 0.55, g), 0, lerp(0.09 + 0.025 * breath, 0.05, g), lerp(0.16 + 0.04 * breath, 1.1, g), 1);
+      arm(p, r, 1, lerp(-0.05 * Math.sin(t * 0.9), 0.3 + 0.04 * breath, g), 0, lerp(0.09 + 0.025 * breath, 0.16, g), lerp(0.18 + 0.04 * breath, 0.75, g), 1);
+      // Weight drifts from one leg to the other; ready for a fight the stance widens and sinks.
+      leg(p, r, -1, 0.03 + 0.3 * g, 0.05 + 0.05 * g + shift * 0.02, 0.06 + 0.06 * shift + 0.35 * g, 1);
+      leg(p, r, 1, -0.03 - 0.3 * g, 0.05 + 0.05 * g - shift * 0.02, 0.06 - 0.06 * shift + 0.25 * g, 1);
+      p[PX] += shift * 0.12 * q;
+      p[PY] -= (0.04 + 0.3 * g) * q;
       rot(p, r[6] as number, 0, Math.sin(t * 1.4) * 0.25, 0);
+      if (g < 1) idleVariety(p, r, a, t);
       break;
+    }
+  }
+  if (a.land > 0 && (a.loco === 'idle' || a.loco === 'walk' || a.loco === 'run')) {
+    // Knees take the landing.
+    const e = a.land * a.land * (a.loco === 'idle' ? 1 : 0.55);
+    leg(p, r, -1, 0.85, 0.08, 1.45, e);
+    leg(p, r, 1, 0.7, 0.08, 1.35, e);
+    arm(p, r, -1, -0.35, 0, 0.55, 0.5, e * 0.8);
+    arm(p, r, 1, -0.35, 0, 0.55, 0.5, e * 0.8);
+    mix(p, T, -0.3, 0, 0, e);
+    p[PY] -= 1.5 * q * e;
   }
 }
 
 function humanoidAction(p: Float32Array, r: Int16Array, a: AnimInput): void {
   const T = r[0] as number;
   const H = r[1] as number;
-  const AL = r[2] as number;
-  const AR = r[3] as number;
   const u = a.u;
+  const q = unit(a);
+  // Legs only take part in a clip when they are not busy walking.
+  const planted = a.loco === 'idle' ? 1 : 0;
   if (a.action !== A_HURT && a.action !== A_EAT && a.action !== A_INTERACT && a.action !== A_ROAR) {
     // Attacks, casts and guards bring the weapon down from its carry angle into line with the arm.
     const lower = envelope(u, 0.1, 0.85);
@@ -420,148 +545,199 @@ function humanoidAction(p: Float32Array, r: Int16Array, a: AnimInput): void {
   }
   switch (a.action) {
     case A_SLASH2: {
+      // Backhand: coils across the body and rips out to the right.
       const e = envelope(u);
-      const s = ss(seg(u, 0.2, 0.5));
-      mix(p, AR, lerp(1.35, 1.15, s), 0, lerp(-0.95, 1.05, s), e);
-      mix(p, T, -0.06, lerp(0.42, -0.5, s), 0, e);
-      mix(p, H, 0, lerp(-0.2, 0.25, s), 0, e);
-      mix(p, AL, -0.3, 0, -0.3, e);
+      const w = easeOut(seg(u, 0, 0.22));
+      const s = ss(seg(u, 0.2, 0.46));
+      const f = easeOut(seg(u, 0.46, 0.75));
+      arm(p, r, 1, lerp(1.35, 1.2, s) - 0.35 * f, 0, lerp(-1.0 * w, 0.95, s) + 0.25 * f, lerp(1.05 * w, 0.1, s) + 0.25 * f, e);
+      arm(p, r, -1, lerp(0.5, -0.45, s), 0, 0.35, 0.7, e);
+      mix(p, T, -0.1, lerp(0.55 * w, -0.62, s) - 0.1 * f, 0.06 * s, e);
+      mix(p, H, 0.04, lerp(-0.35 * w, 0.42, s), 0, e);
+      leg(p, r, -1, lerp(0.45, -0.3, s), 0.08, 0.3, e * planted);
+      leg(p, r, 1, lerp(-0.25, 0.5, s), 0.08, 0.4, e * planted);
+      p[PZ] -= 0.9 * q * s * e;
       break;
     }
     case A_SLASH3: {
-      const e = envelope(u);
+      // Finisher: a hop with both hands overhead, driven into the ground.
+      const e = envelope(u, 0.12, 0.84);
       const w = easeOut(seg(u, 0, 0.28));
-      const s = ss(seg(u, 0.28, 0.5));
-      const arm = lerp(2.95 * w, 0.7, s);
-      mix(p, AR, arm, 0, -0.25, e);
-      mix(p, AL, arm, 0, 0.25, e);
-      mix(p, T, lerp(0.25 * w, -0.38, s), 0, 0, e);
-      mix(p, H, lerp(0.15 * w, 0.2, s), 0, 0, e);
-      p[PY] += Math.sin(PI * seg(u, 0.08, 0.5)) * 1.6;
+      const s = ss(seg(u, 0.28, 0.47));
+      const f = easeOut(seg(u, 0.47, 0.7));
+      const x = lerp(2.65 * w, 0.75, s) - 0.35 * f;
+      const bend = lerp(0.95 * w, 0.05, s);
+      arm(p, r, 1, x, 0, -0.24, bend, e);
+      arm(p, r, -1, x, 0, -0.24, bend, e);
+      mix(p, T, lerp(0.32 * w, -0.5, s) - 0.08 * f, 0, 0, e);
+      mix(p, H, lerp(0.1 * w, 0.32, s), 0, 0, e);
+      const hop = Math.sin(PI * seg(u, 0.06, 0.46));
+      leg(p, r, -1, lerp(0.8, 0.55, s), 0.1, lerp(1.1, 0.85, s), e * Math.max(planted, hop));
+      leg(p, r, 1, lerp(0.2, -0.35, s), 0.1, lerp(0.9, 0.35, s), e * Math.max(planted, hop));
+      p[PY] += (hop * 1.7 - 0.9 * s * planted) * q * e;
+      p[PZ] -= 1.1 * q * s * e;
       break;
     }
     case A_HEAVY:
     case A_SLAM: {
-      const e = envelope(u, 0.1, 0.8);
-      const w = easeOut(seg(u, 0, 0.42));
-      const s = ss(seg(u, 0.42, 0.6));
-      const arm = lerp(3.05 * w, 0.5, s);
-      mix(p, AR, arm, 0, 0.1, e);
-      mix(p, AL, arm * 0.92, 0, 0.35, e);
-      mix(p, T, lerp(0.22 * w, -0.48, s), lerp(-0.55 * w, 0.4, s), 0, e);
-      mix(p, H, lerp(0.1 * w, 0.3, s), lerp(0.3 * w, -0.2, s), 0, e);
-      p[PY] -= 1.3 * s * e;
+      const e = envelope(u, 0.1, 0.84);
+      const w = easeOut(seg(u, 0, 0.4));
+      const s = ss(seg(u, 0.42, 0.58));
+      const f = easeOut(seg(u, 0.58, 0.8));
+      const x = lerp(2.75 * w, 0.55, s) - 0.25 * f;
+      const tremble = Math.sin(a.actionT * 40) * 0.02 * w * (1 - s);
+      arm(p, r, 1, x + tremble, 0, -0.1, lerp(1.0 * w, 0.02, s), e);
+      arm(p, r, -1, x * 0.95 + tremble, 0, -0.35, lerp(1.1 * w, 0.1, s), e);
+      mix(p, T, lerp(0.3 * w, -0.62, s), lerp(-0.6 * w, 0.42, s), 0, e);
+      mix(p, H, lerp(0.08 * w, 0.4, s), lerp(0.4 * w, -0.25, s), 0, e);
+      leg(p, r, -1, lerp(0.35 * w, 0.85, s), 0.12, lerp(0.5 * w, 1.15, s), e * planted);
+      leg(p, r, 1, lerp(-0.35 * w, -0.45, s), 0.12, lerp(0.3 * w, 0.35, s), e * planted);
+      p[PY] -= (0.5 * w * (1 - s) + 1.35 * s) * q * e;
+      p[PZ] += lerp(0.8 * w, -1.5, s) * q * e;
       break;
     }
     case A_THRUST: {
-      const e = envelope(u, 0.1, 0.72);
-      const w = easeOut(seg(u, 0, 0.3));
-      const s = easeOut(seg(u, 0.3, 0.48));
-      // The weapon points along the forearm's forward axis, so a stab drives the whole arm forward.
-      mix(p, AR, lerp(0.1, 0.42, s), 0, lerp(0.3 * w, -0.12, s), e);
-      move(p, AR, 0, 1.4 * s * e, lerp(1.6 * w, -2.2, s) * e);
-      mix(p, T, -0.26 * s, lerp(-0.42 * w, 0.36, s), 0, e);
-      mix(p, H, 0.2 * s, lerp(0.3 * w, -0.25, s), 0, e);
-      mix(p, AL, -0.5 * s, 0, -0.3, e);
-      p[PZ] -= 1.6 * s * e;
+      const e = envelope(u, 0.1, 0.75);
+      const w = easeOut(seg(u, 0, 0.28));
+      const s = easeOut(seg(u, 0.3, 0.44));
+      // The weapon points along the forearm's forward axis: the elbow opens while the shoulder closes, so the tip runs straight.
+      arm(p, r, 1, lerp(-0.85 * w, 0.95, s), 0, lerp(0.25 * w, -0.08, s), lerp(0.95 * w, -0.72, s), e);
+      move(p, r[3] as number, 0, 0.5 * q * s * e, lerp(0.9 * w, -1.5, s) * q * e);
+      arm(p, r, -1, lerp(0.7 * w, -0.65, s), 0, 0.3, 0.6, e);
+      mix(p, T, lerp(-0.05, -0.32, s), lerp(-0.6 * w, 0.5, s), 0, e);
+      mix(p, H, 0.24 * s, lerp(0.42 * w, -0.35, s), 0, e);
+      leg(p, r, -1, lerp(0.1, 0.95, s), 0.05, lerp(0.4, 1.0, s), e * planted);
+      leg(p, r, 1, lerp(-0.15, -0.6, s), 0.05, lerp(0.45, 0.12, s), e * planted);
+      p[PY] -= 0.75 * q * s * e * planted;
+      p[PZ] += lerp(0.6 * w, -1.9, s) * q * e;
       break;
     }
     case A_SPIN: {
       const e = envelope(u, 0.15, 0.85);
       p[RY] += TAU * ss(seg(u, 0.08, 0.88));
-      mix(p, AR, 0.25, 0, 1.4, e);
-      mix(p, AL, 0.25, 0, -1.4, e);
-      mix(p, T, -0.1, 0, 0, e);
+      arm(p, r, 1, 0.35, 0, 1.4, 0.05, e);
+      arm(p, r, -1, 0.3, 0, 1.1, 0.7, e);
+      mix(p, T, -0.18, 0.25, 0, e);
+      mix(p, H, 0.05, 0.3, 0, e);
+      leg(p, r, -1, 0.35, 0.2, 0.6, e * planted);
+      leg(p, r, 1, -0.2, 0.25, 0.4, e * planted);
+      p[PY] += (Math.sin(PI * u) * 0.8 - 0.4) * q * e;
       break;
     }
     case A_SHOOT: {
+      // Sideways stance, string hand to the cheek, loose, and the hand flicks back.
       const e = envelope(u, 0.15, 0.85);
-      const draw = easeOut(seg(u, 0.1, 0.6));
-      const loose = seg(u, 0.6, 0.66);
-      mix(p, T, 0, -0.7, 0, e);
-      mix(p, H, 0, 0.62, 0, e);
-      mix(p, AL, 1.52, 0, -0.7, e);
-      mix(p, AR, 1.45, 0, lerp(lerp(-0.55, 0.35, draw), 0.95, loose), e);
+      const draw = easeOut(seg(u, 0.12, 0.56));
+      const loose = easeOut(seg(u, 0.6, 0.66));
+      mix(p, T, 0.02, -0.75 - 0.08 * draw, 0, e);
+      mix(p, H, 0, 0.7 + 0.05 * draw, 0.05 * draw, e);
+      arm(p, r, -1, 1.52, 0, 0.75, 0.03, e);
+      arm(p, r, 1, lerp(1.35, 1.2, draw), 0, lerp(lerp(-0.75, 0.15, draw), 0.55, loose), lerp(lerp(0.35, 1.75, draw), 1.5, loose), e);
+      move(p, r[2] as number, 0, 0, 0.35 * q * loose * (1 - seg(u, 0.66, 0.8)) * e);
+      leg(p, r, -1, 0.3, 0.1, 0.2, e * planted);
+      leg(p, r, 1, -0.3, 0.12, 0.15, e * planted);
       break;
     }
     case A_CAST: {
-      const e = envelope(u, 0.12, 0.75);
-      const w = easeOut(seg(u, 0, 0.25));
-      const s = easeOut(seg(u, 0.25, 0.42));
-      mix(p, AR, lerp(-0.5 * w, 1.62, s), 0, 0.05, e);
-      mix(p, AL, 0.95 * s, 0, 0.25, e);
-      mix(p, T, -0.14 * s, lerp(-0.2 * w, 0.18, s), 0, e);
-      mix(p, H, 0.1 * s, 0, 0, e);
+      const e = envelope(u, 0.12, 0.78);
+      const w = easeOut(seg(u, 0, 0.24));
+      const s = easeOut(seg(u, 0.25, 0.4));
+      const f = easeOut(seg(u, 0.4, 0.7));
+      arm(p, r, 1, lerp(-0.6 * w, 1.5, s) - 0.15 * f, 0, 0.04, lerp(1.5 * w, 0.05, s), e);
+      arm(p, r, -1, lerp(0.6 * w, 1.2, s), 0, 0.05, lerp(1.3 * w, 0.4, s), e);
+      mix(p, T, lerp(0.12 * w, -0.24, s), lerp(-0.38 * w, 0.28, s), 0, e);
+      mix(p, H, 0.12 * s, lerp(0.3 * w, -0.2, s), 0, e);
+      leg(p, r, -1, lerp(0.05, 0.55, s), 0.06, lerp(0.2, 0.6, s), e * planted);
+      leg(p, r, 1, lerp(-0.15, -0.35, s), 0.06, 0.2, e * planted);
+      p[PZ] += lerp(0.5 * w, -0.9, s) * q * e;
       break;
     }
     case A_CAST_UP: {
       const e = envelope(u, 0.25, 0.75);
-      mix(p, AR, 2.1, 0, 0.3, e);
-      mix(p, AL, 2.9, 0, -0.38, e);
-      mix(p, T, 0.1, 0, 0, e);
-      mix(p, H, 0.32, 0, 0, e);
-      p[PY] += 0.6 * e + Math.sin(a.actionT * 9) * 0.08 * e;
+      const pulse = Math.sin(a.actionT * 7) * 0.06;
+      arm(p, r, 1, 2.05 + pulse, 0, 0.35, 0.45, e);
+      arm(p, r, -1, 2.55 + pulse, 0, 0.45, 0.35, e);
+      mix(p, T, 0.16, 0, 0, e);
+      mix(p, H, 0.38, 0, 0, e);
+      leg(p, r, -1, -0.1, 0.06, 0.25, e * planted);
+      leg(p, r, 1, 0.1, 0.06, 0.35, e * planted);
+      p[PY] += (0.8 * e + Math.sin(a.actionT * 9) * 0.12 * e) * q;
       break;
     }
     case A_BLOCK: {
       const e = envelope(u, 0.1, 0.9);
       // The forearm turns so a strapped shield faces the threat.
-      mix(p, AL, 0.75, -1.3, -0.15, e);
-      mix(p, AR, -0.3, 0, 0.2, e);
-      mix(p, T, -0.18, 0.18, 0, e);
-      mix(p, H, 0.1, -0.1, 0, e);
-      p[PY] -= 1.0 * e;
+      arm(p, r, -1, 0.75, 1.3, 0.15, 0, e);
+      arm(p, r, 1, -0.35, 0, 0.25, 0.9, e);
+      mix(p, T, -0.2, 0.22, 0, e);
+      mix(p, H, 0.12, -0.14, 0, e);
+      leg(p, r, -1, 0.55, 0.12, 0.75, e * planted);
+      leg(p, r, 1, -0.3, 0.14, 0.55, e * planted);
+      p[PY] -= 0.75 * q * e * planted;
       break;
     }
     case A_HURT: {
-      const e = easeOut(seg(u, 0, 0.15)) * (1 - ss(seg(u, 0.15, 1)));
-      mix(p, T, 0.36, 0.15, 0, e);
-      mix(p, H, 0.32, -0.2, 0, e);
-      mix(p, AL, 0.2, 0, -0.6, e);
-      mix(p, AR, 0.2, 0, 0.6, e);
-      p[PZ] += 0.9 * e;
+      // The head snaps first, the body follows and rights itself.
+      const e = easeOut(seg(u, 0, 0.14)) * (1 - ss(seg(u, 0.16, 1)));
+      const late = easeOut(seg(u, 0.05, 0.25)) * (1 - ss(seg(u, 0.25, 1)));
+      mix(p, T, 0.4, 0.2, 0.08, late);
+      mix(p, H, 0.4, -0.3, -0.1, e);
+      arm(p, r, -1, 0.5, 0, 0.75, 0.9, late);
+      arm(p, r, 1, 0.3, 0, 0.6, 0.7, late);
+      leg(p, r, 1, -0.4, 0.08, 0.5, late * planted);
+      leg(p, r, -1, 0.25, 0.08, 0.3, late * planted);
+      p[PZ] += 1.0 * q * late;
       break;
     }
     case A_EAT: {
       const e = envelope(u, 0.15, 0.85);
       const nod = Math.sin(u * PI * 8);
-      mix(p, AR, 2.05 + nod * 0.1, 0, -0.5, e);
-      mix(p, H, -0.14 + nod * 0.06, 0, 0, e);
+      arm(p, r, 1, 0.95, 0, -0.35, 1.5 + nod * 0.12, e);
+      mix(p, H, -0.14 + nod * 0.07, 0, 0, e);
       break;
     }
     case A_INTERACT: {
       const e = envelope(u, 0.2, 0.75);
-      mix(p, AR, 1.3 + Math.sin(u * TAU) * 0.15, 0, -0.1, e);
-      mix(p, T, -0.15, 0.1, 0, e);
+      arm(p, r, 1, 1.05 + Math.sin(u * TAU) * 0.15, 0, -0.08, 0.35, e);
+      mix(p, T, -0.24, 0.16, 0, e);
+      mix(p, H, -0.08, -0.05, 0, e);
       break;
     }
     case A_BITE: {
       const e = easeOut(seg(u, 0.15, 0.4)) * (1 - ss(seg(u, 0.5, 1)));
-      mix(p, T, -0.42, 0, 0, e);
-      mix(p, H, 0.25, 0, 0, e);
-      mix(p, AL, -0.5, 0, -0.3, e);
-      mix(p, AR, -0.5, 0, 0.3, e);
-      p[PZ] -= 1.2 * e;
+      mix(p, T, -0.48, 0, 0, e);
+      mix(p, H, 0.3, 0, 0, e);
+      arm(p, r, -1, -0.6, 0, 0.35, 0.8, e);
+      arm(p, r, 1, -0.6, 0, 0.35, 0.8, e);
+      p[PZ] -= 1.2 * q * e;
       break;
     }
     case A_ROAR: {
       const e = envelope(u, 0.2, 0.8);
       const shake = Math.sin(a.actionT * 38) * 0.04;
-      mix(p, T, 0.26, 0, shake, e);
+      mix(p, T, 0.28, 0, shake, e);
       mix(p, H, 0.45, 0, shake * 2, e);
-      mix(p, AL, -0.4, 0, -0.95, e);
-      mix(p, AR, -0.4, 0, 0.95, e);
+      arm(p, r, -1, -0.3, 0, 0.95, 1.1 + shake, e);
+      arm(p, r, 1, -0.3, 0, 0.95, 1.1 - shake, e);
+      leg(p, r, -1, 0.2, 0.2, 0.45, e * planted);
+      leg(p, r, 1, -0.1, 0.2, 0.4, e * planted);
+      p[PY] -= 0.4 * q * e * planted;
       break;
     }
     default: {
       // slash1 and the generic swing: a diagonal cut from the upper right to the lower left.
-      const e = envelope(u);
+      const e = envelope(u, 0.1, 0.8);
       const w = easeOut(seg(u, 0, 0.22));
-      const s = ss(seg(u, 0.22, 0.5));
-      mix(p, AR, lerp(2.5 * w, 0.4, s), 0, lerp(0.5 * w, -0.6, s), e);
-      mix(p, T, -0.16 * s, lerp(-0.36 * w, 0.5, s), 0, e);
-      mix(p, H, 0.08 * s, lerp(0.2 * w, -0.28, s), 0, e);
-      mix(p, AL, -0.32 * s, 0, -0.22, e);
+      const s = ss(seg(u, 0.22, 0.44));
+      const f = easeOut(seg(u, 0.44, 0.72));
+      arm(p, r, 1, lerp(2.25 * w, 0.75, s) - 0.4 * f, 0, lerp(0.6 * w, -0.62, s) - 0.2 * f, lerp(1.0 * w, 0.05, s) + 0.2 * f, e);
+      arm(p, r, -1, lerp(0.55 * w, -0.55, s), 0, 0.3, 0.75, e);
+      mix(p, T, lerp(0.1 * w, -0.24, s), lerp(-0.52 * w, 0.58, s) + 0.12 * f, -0.06 * s, e);
+      mix(p, H, 0.1 * s, lerp(0.32 * w, -0.4, s), 0, e);
+      leg(p, r, -1, lerp(-0.2 * w, -0.4, s), 0.08, lerp(0.35 * w, 0.3, s), e * planted);
+      leg(p, r, 1, lerp(0.1 * w, 0.65, s), 0.08, lerp(0.2 * w, 0.7, s), e * planted);
+      p[PY] -= 0.4 * q * s * e * planted;
+      p[PZ] += lerp(0.35 * w, -1.0, s) * q * e;
       break;
     }
   }
@@ -570,6 +746,7 @@ function humanoidAction(p: Float32Array, r: Int16Array, a: AnimInput): void {
 const humanoid: Animator = (p, r, a) => {
   humanoidLoco(p, r, a);
   if (a.action !== A_NONE) humanoidAction(p, r, a);
+  drapeSkirts(p, r);
 };
 
 /** Wings use the 'YXZ' order: rx rolls the wing about its own span, then ry sweeps it back along the body. */
@@ -600,8 +777,12 @@ const brute: Animator = (p, r, a) => {
     const breath = Math.sin(t * 1.3);
     scale(p, T, 1 + 0.02 * breath, 1 + 0.025 * breath, 1 + 0.03 * breath);
     rot(p, H, 0.03 * breath, 0.2 * Math.sin(t * 0.37), 0);
-    rot(p, AL, 0.05 * Math.sin(t * 0.8), 0, -0.1);
-    rot(p, AR, -0.05 * Math.sin(t * 0.8), 0, 0.1);
+    arm(p, r, -1, 0.05 * Math.sin(t * 0.8), 0, 0.12 + 0.03 * breath, 0.35 + 0.06 * breath, 1);
+    arm(p, r, 1, -0.05 * Math.sin(t * 0.8), 0, 0.12 + 0.03 * breath, 0.35 - 0.06 * breath, 1);
+    const shift = Math.sin(t * 0.5);
+    leg(p, r, -1, 0.06, 0.05, 0.12 + 0.06 * shift, 1);
+    leg(p, r, 1, -0.02, 0.05, 0.12 - 0.06 * shift, 1);
+    p[RZ] += shift * 0.018;
     rot(p, r[6] as number, 0, Math.sin(t * 1.2) * 0.3, 0);
   } else if (a.loco === 'walk' || a.loco === 'run') {
     bipedWalk(p, r, a, 0.09, 0.35);
@@ -615,6 +796,7 @@ const brute: Animator = (p, r, a) => {
   const flying = a.airborne || a.loco === 'fly' || a.loco === 'jump' || a.loco === 'fall' || a.loco === 'glide';
   if (flying) wingsFlap(p, r[7] as number, r[8] as number, Math.sin(t * k.flap), 0.7, 0.1);
   else wingsFolded(p, r[7] as number, r[8] as number, Math.sin(t * 2.3) * 0.04);
+  drapeSkirts(p, r);
   if (a.action === A_NONE) return;
   const u = a.u;
   const JAW = r[9] as number;
@@ -626,9 +808,12 @@ const brute: Animator = (p, r, a) => {
       const e = envelope(u, 0.1, 0.82);
       const w = easeOut(seg(u, 0, 0.45));
       const s = ss(seg(u, 0.45, 0.6));
-      const arm = lerp(3.0 * w, 0.55, s);
-      mix(p, AR, arm, 0, -0.2, e);
-      mix(p, AL, arm, 0, 0.2, e);
+      const x = lerp(2.7 * w, 0.75, s);
+      const bend = lerp(0.8 * w, 0.05, s);
+      arm(p, r, 1, x, 0, -0.18, bend, e);
+      arm(p, r, -1, x, 0, -0.18, bend, e);
+      leg(p, r, -1, lerp(0.2 * w, 0.6, s), 0.14, lerp(0.2, 0.8, s), e);
+      leg(p, r, 1, lerp(-0.2 * w, -0.3, s), 0.14, 0.4, e);
       mix(p, T, lerp(0.3 * w - k.hunch, -0.55 - k.hunch, s), 0, 0, e);
       mix(p, H, lerp(0.2 * w, 0.4, s), 0, 0, e);
       p[PY] += (Math.sin(PI * seg(u, 0.25, 0.6)) * 1.5 - 1.2 * s) * e;
@@ -638,8 +823,8 @@ const brute: Animator = (p, r, a) => {
       const e = easeOut(seg(u, 0.2, 0.42)) * (1 - ss(seg(u, 0.55, 1)));
       mix(p, T, -0.5 - k.hunch, 0, 0, e);
       mix(p, H, 0.3, 0, 0, e);
-      mix(p, AL, -0.6, 0, -0.35, e);
-      mix(p, AR, -0.6, 0, 0.35, e);
+      arm(p, r, -1, -0.7, 0, 0.4, 0.9, e);
+      arm(p, r, 1, -0.7, 0, 0.4, 0.9, e);
       mix(p, JAW, -0.6 * (1 - seg(u, 0.38, 0.45)), 0, 0, e);
       p[PZ] -= 2.2 * e;
       break;
@@ -647,15 +832,16 @@ const brute: Animator = (p, r, a) => {
     case C_SPIN: {
       const e = envelope(u, 0.15, 0.85);
       p[RY] += TAU * ss(seg(u, 0.08, 0.88));
-      mix(p, AR, 0.4, 0, 1.35, e);
-      mix(p, AL, 0.4, 0, -1.35, e);
+      arm(p, r, 1, 0.4, 0, 1.35, 0.15, e);
+      arm(p, r, -1, 0.4, 0, 1.35, 0.15, e);
       break;
     }
     case C_RANGED: {
       const e = envelope(u, 0.12, 0.78);
       const w = easeOut(seg(u, 0, 0.4));
       const s = easeOut(seg(u, 0.4, 0.55));
-      mix(p, AR, lerp(3.3 * w, 1.0, s), 0, 0.2, e);
+      arm(p, r, 1, lerp(2.6 * w, 1.0, s), 0, 0.2, lerp(1.2 * w, 0.05, s), e);
+      arm(p, r, -1, 0.7 * w, 0, 0.2, 0.7, e);
       mix(p, T, lerp(0.2 * w, -0.35, s) - k.hunch, lerp(-0.4 * w, 0.35, s), 0, e);
       break;
     }
@@ -664,15 +850,15 @@ const brute: Animator = (p, r, a) => {
       const shake = Math.sin(a.actionT * 36) * 0.05;
       mix(p, T, 0.3 - k.hunch * 0.3, 0, shake, e);
       mix(p, H, 0.55, 0, shake * 2, e);
-      mix(p, AL, 0.2, 0, -1.15, e);
-      mix(p, AR, 0.2, 0, 1.15, e);
+      arm(p, r, -1, 0.2, 0, 1.05, 1.2 + shake * 2, e);
+      arm(p, r, 1, 0.2, 0, 1.05, 1.2 - shake * 2, e);
       mix(p, JAW, -0.7, 0, 0, e);
       break;
     }
     case C_GUARD: {
       const e = envelope(u, 0.1, 0.9);
-      mix(p, AL, 1.45, 0, 0.7, e);
-      mix(p, AR, 1.45, 0, -0.7, e);
+      arm(p, r, -1, 1.1, 0, -0.45, 1.0, e);
+      arm(p, r, 1, 1.1, 0, -0.45, 1.0, e);
       mix(p, T, -0.25 - k.hunch, 0, 0, e);
       p[PY] -= 1.2 * e;
       break;
@@ -681,14 +867,14 @@ const brute: Animator = (p, r, a) => {
       const e = easeOut(seg(u, 0, 0.15)) * (1 - ss(seg(u, 0.15, 1)));
       mix(p, T, 0.3 - k.hunch, 0.2, 0, e);
       mix(p, H, 0.35, -0.25, 0, e);
-      mix(p, AL, 0.3, 0, -0.7, e);
-      mix(p, AR, 0.3, 0, 0.7, e);
+      arm(p, r, -1, 0.3, 0, 0.7, 0.8, e);
+      arm(p, r, 1, 0.3, 0, 0.7, 0.8, e);
       p[PZ] += 1.2 * e;
       break;
     }
     case C_EAT: {
       const e = envelope(u, 0.15, 0.85);
-      mix(p, AR, 2.0 + Math.sin(u * PI * 8) * 0.1, 0, -0.5, e);
+      arm(p, r, 1, 1.0 + Math.sin(u * PI * 8) * 0.1, 0, -0.4, 1.4, e);
       mix(p, JAW, -0.3 - Math.sin(u * PI * 8) * 0.25, 0, 0, e);
       break;
     }
@@ -697,16 +883,25 @@ const brute: Animator = (p, r, a) => {
       const e = envelope(u);
       const w = easeOut(seg(u, 0, 0.3));
       const s = ss(seg(u, 0.3, 0.52));
-      mix(p, AR, lerp(1.2 * w, 1.3, s), 0, lerp(1.3 * w, -0.9, s), e);
-      mix(p, T, -k.hunch - 0.1 * s, lerp(-0.5 * w, 0.55, s), 0, e);
+      const f = easeOut(seg(u, 0.52, 0.78));
+      arm(p, r, 1, lerp(1.2 * w, 1.3, s) - 0.5 * f, 0, lerp(1.35 * w, -0.85, s), lerp(0.9 * w, 0.1, s) + 0.4 * f, e);
+      mix(p, T, -k.hunch - 0.12 * s, lerp(-0.6 * w, 0.65, s) + 0.1 * f, 0, e);
       mix(p, H, k.hunch * 0.6, lerp(0.3 * w, -0.3, s), 0, e);
-      mix(p, AL, -0.3, 0, -0.4, e);
+      arm(p, r, -1, -0.35, 0, 0.45, 0.8, e);
       break;
     }
   }
 };
 
 // -------------------------------------------------------------------------------------- quadrupeds
+
+/** Fold the lower legs: front ones bend back at the wrist, hind ones forward below the hock. */
+function quadKnees(p: Float32Array, r: Int16Array, fl: number, fr: number, bl: number, br: number): void {
+  rot(p, r[12] as number, -fl, 0, 0);
+  rot(p, r[13] as number, -fr, 0, 0);
+  rot(p, r[14] as number, bl, 0, 0);
+  rot(p, r[15] as number, br, 0, 0);
+}
 
 function quadLegs(p: Float32Array, r: Int16Array, a: AnimInput): void {
   const FL = r[2] as number;
@@ -727,6 +922,7 @@ function quadLegs(p: Float32Array, r: Int16Array, a: AnimInput): void {
     rot(p, FR, c * amp * 0.6, 0, 0);
     rot(p, BL, -c * amp * 1.2, 0, 0);
     rot(p, BR, -c * amp * 1.2, 0, 0);
+    quadKnees(p, r, 0.7 * air * pace, 0.7 * air * pace, lerp(0.7, 0, clamp01(c + 0.5)) * pace, lerp(0.7, 0, clamp01(c + 0.5)) * pace);
     rotAdd(p, B, c * 0.22 * pace, 0, 0);
     p[PY] += air * k.bob * 4 * pace;
     squash(p, B, 1 - Math.max(0, -s) * 0.12 * pace);
@@ -753,12 +949,16 @@ function quadLegs(p: Float32Array, r: Int16Array, a: AnimInput): void {
   rot(p, FR, lerp(-s, Math.sin(ph - 0.45) * 1.3, g) * amp, 0, 0);
   rot(p, BL, lerp(-s, hind, g) * amp, 0, 0);
   rot(p, BR, lerp(s, Math.sin(ph + PI * 0.7 - 0.45) * 1.3, g) * amp, 0, 0);
-  const lift = 0.7 * pace;
-  move(p, FL, 0, Math.max(0, c) * lift, 0);
-  move(p, FR, 0, Math.max(0, -c) * lift, 0);
-  move(p, BL, 0, Math.max(0, -c) * lift, 0);
-  move(p, BR, 0, Math.max(0, c) * lift, 0);
-  rotAdd(p, B, lerp(Math.sin(ph * 2) * 0.02, Math.sin(ph + 0.9) * 0.12, g) * pace, 0, k.gait === 3 ? s * 0.05 : 0);
+  // Each lower leg folds while its leg swings forward, clearing the ground; in the gallop the pairs fold together.
+  const fold = (0.75 + 0.5 * g) * pace * (k.gait === 3 ? 0.55 : 1);
+  quadKnees(
+    p, r,
+    fold * Math.max(0, Math.cos(ph + 0.4)), fold * Math.max(0, lerp(-Math.cos(ph + 0.4), Math.cos(ph - 0.05), g)),
+    fold * 0.85 * Math.max(0, lerp(-Math.cos(ph + 0.4), Math.cos(ph + PI * 0.7 + 0.4), g)), fold * 0.85 * Math.max(0, lerp(Math.cos(ph + 0.4), Math.cos(ph + PI * 0.7 - 0.05), g)),
+  );
+  // The trunk rolls over the planted legs, the spine flexes in the gallop and the head counters it.
+  rotAdd(p, B, lerp(Math.sin(ph * 2) * 0.02, Math.sin(ph + 0.9) * 0.13, g) * pace, s * 0.035 * pace * (1 - g), (k.gait === 3 ? 0.055 : 0.028) * s * pace);
+  rotAdd(p, r[1] as number, -Math.sin(ph + 0.9) * 0.1 * g * pace, -s * 0.03 * pace, 0);
   p[PY] += lerp(0.5 - 0.5 * Math.cos(ph * 2), Math.max(0, Math.sin(ph + 0.3)) * 2, g) * k.bob * pace;
 }
 
@@ -791,6 +991,7 @@ function quadLoco(p: Float32Array, r: Int16Array, a: AnimInput): void {
       rot(p, FR, 0.75, 0, 0);
       rot(p, BL, -0.75, 0, 0);
       rot(p, BR, -0.75, 0, 0);
+      quadKnees(p, r, 0.9, 0.9, 0.1, 0.1);
       rot(p, TAIL, 0.3, 0, 0);
       break;
     case 'fall':
@@ -802,6 +1003,7 @@ function quadLoco(p: Float32Array, r: Int16Array, a: AnimInput): void {
       rot(p, FR, 0.4 - f, 0, 0);
       rot(p, BL, -0.3 - f, 0, 0);
       rot(p, BR, -0.3 + f, 0, 0);
+      quadKnees(p, r, 0.5, 0.5, 0.6, 0.6);
       rot(p, TAIL, -0.3, 0, 0);
       break;
     }
@@ -811,6 +1013,7 @@ function quadLoco(p: Float32Array, r: Int16Array, a: AnimInput): void {
       rot(p, FR, -s, 0, 0);
       rot(p, BL, -s, 0, 0);
       rot(p, BR, s, 0, 0);
+      quadKnees(p, r, 0.5 + s * 0.6, 0.5 - s * 0.6, 0.4 - s * 0.5, 0.4 + s * 0.5);
       rot(p, H, 0.28, 0, 0);
       rot(p, TAIL, 0, Math.sin(t * 5) * 0.4, 0);
       break;
@@ -822,6 +1025,7 @@ function quadLoco(p: Float32Array, r: Int16Array, a: AnimInput): void {
       rot(p, FR, 1.0, 0, 0);
       rot(p, BL, -1.0, 0, 0);
       rot(p, BR, -1.0, 0, 0);
+      quadKnees(p, r, 1.6, 1.6, 1.5, 1.5);
       break;
     case 'sit':
     case 'sail':
@@ -830,8 +1034,9 @@ function quadLoco(p: Float32Array, r: Int16Array, a: AnimInput): void {
       rot(p, H, -0.32 + breath * 0.02, Math.sin(t * 0.5) * 0.25, 0);
       rot(p, FL, -0.45, 0, 0);
       rot(p, FR, -0.45, 0, 0);
-      rot(p, BL, 0.8, 0, 0);
-      rot(p, BR, 0.8, 0, 0);
+      rot(p, BL, 0.95, 0, 0);
+      rot(p, BR, 0.95, 0, 0);
+      quadKnees(p, r, 0, 0, 0.2, 0.2);
       rot(p, TAIL, 0.3, wag * 0.35, 0);
       break;
     case 'sleep': {
@@ -843,14 +1048,19 @@ function quadLoco(p: Float32Array, r: Int16Array, a: AnimInput): void {
       rot(p, FR, 1.35 * d, 0, 0);
       rot(p, BL, 1.35 * d, 0, 0);
       rot(p, BR, 1.35 * d, 0, 0);
+      quadKnees(p, r, -0.1 * d, 1.9 * d, 0.1 * d, 0.1 * d);
       rot(p, TAIL, 0.2 * d, 0.9 * d, 0);
       break;
     }
     case 'dead': {
-      const d = ss(clamp01(a.stateTime / 0.5));
-      p[RZ] += d * PI * 0.5;
+      // Tips over onto its side, rocks back once and settles.
+      const f = seg(a.stateTime, 0, 0.42);
+      const d = f * f;
+      const rock = Math.sin(PI * seg(a.stateTime, 0.42, 0.72)) * 0.08;
+      p[RZ] += d * PI * 0.5 - rock;
       p[PY] += d * k.halfW * 0.9;
-      rot(p, H, -0.3 * d, 0, 0.2 * d);
+      rot(p, H, -0.3 * d, 0, 0.2 * d + rock * 2);
+      quadKnees(p, r, 0.55 * d, 0.2 * d, 0.5 * d, 0.15 * d);
       rot(p, FL, 0.25 * d, 0, 0);
       rot(p, FR, -0.1 * d, 0, 0);
       rot(p, BL, -0.25 * d, 0, 0);
@@ -858,12 +1068,16 @@ function quadLoco(p: Float32Array, r: Int16Array, a: AnimInput): void {
       rot(p, TAIL, 0.4 * d, 0, 0);
       break;
     }
-    default:
-      scale(p, B, 1, 1 + breath * 0.02, 1);
-      rot(p, H, breath * 0.02, 0.22 * Math.sin(t * 0.41) + 0.08 * Math.sin(t * 1.3), 0);
+    default: {
+      scale(p, B, 1 + breath * 0.012, 1 + breath * 0.02, 1);
+      // Mostly looks about; now and then lowers its head to sniff at the ground.
+      const sniff = a.alert > 0 ? 0 : envelope(seg((t / 9) % 1, 0.55, 0.9), 0.25, 0.7);
+      rot(p, H, breath * 0.02 - 0.5 * sniff + Math.sin(t * 9) * 0.03 * sniff, (0.22 * Math.sin(t * 0.41) + 0.08 * Math.sin(t * 1.3)) * (1 - 0.6 * sniff), 0);
+      rotAdd(p, r[8] as number, -0.25 * sniff, 0, 0);
       rot(p, TAIL, 0, wag * 0.28, 0);
       rot(p, TAIL2, 0, Math.sin(t * 2.4 - 0.8) * 0.28, 0);
       break;
+    }
   }
 }
 
@@ -884,6 +1098,9 @@ function quadAction(p: Float32Array, r: Int16Array, a: AnimInput): void {
       mix(p, B, lerp(0.6 * w, -0.12, s), 0, 0, e);
       mix(p, FL, lerp(0.9 * w, 0.2, s), 0, 0, e);
       mix(p, FR, lerp(0.7 * w, 0.2, s), 0, 0, e);
+      mix(p, r[12] as number, lerp(-1.1 * w, 0, s), 0, 0, e);
+      mix(p, r[13] as number, lerp(-0.8 * w, 0, s), 0, 0, e);
+      mix(p, JAW, lerp(-0.5 * w, 0, s), 0, 0, e);
       mix(p, H, lerp(-0.2 * w, 0.2, s), 0, 0, e);
       p[PY] += (k.legH * 0.25 * w * (1 - s) - 0.8 * s) * e;
       break;
@@ -892,8 +1109,11 @@ function quadAction(p: Float32Array, r: Int16Array, a: AnimInput): void {
       const e = envelope(u, 0.08, 0.7);
       const w = seg(u, 0, 0.3);
       const s = easeOut(seg(u, 0.3, 0.45));
-      move(p, B, 0, 0, lerp(1.3 * w, -2.6, s) * e);
-      mix(p, H, lerp(0.22 * w, -0.12, s), 0, 0, e);
+      move(p, B, 0, -0.5 * w * (1 - s) * e, lerp(1.3 * w, -2.6, s) * e);
+      mix(p, B, lerp(-0.1 * w, 0.08, s), 0, 0, e);
+      mix(p, FL, lerp(0.25 * w, 0.5, s), 0, 0, e);
+      mix(p, FR, lerp(0.25 * w, 0.35, s), 0, 0, e);
+      mix(p, H, lerp(0.3 * w, -0.16, s), 0, Math.sin(a.actionT * 34) * 0.08 * s, e);
       mix(p, NECK, lerp(0.2 * w, -0.25, s), 0, 0, e);
       mix(p, JAW, -0.65 * w * (1 - seg(u, 0.4, 0.47)), 0, 0, e);
       break;
@@ -952,6 +1172,7 @@ function quadAction(p: Float32Array, r: Int16Array, a: AnimInput): void {
       const s = ss(seg(u, 0.28, 0.5));
       mix(p, B, 0.2 * w * (1 - s), lerp(-0.2 * w, 0.26, s), 0, e);
       mix(p, FR, lerp(-0.4 * w, 1.5, s) * (1 - seg(u, 0.55, 0.8)), 0, 0, e);
+      mix(p, r[13] as number, lerp(-1.2 * w, 0.1, s), 0, 0, e);
       mix(p, H, -0.1 * s, lerp(0.15 * w, -0.2, s), 0, e);
       break;
     }
@@ -1016,7 +1237,7 @@ const bird: Animator = (p, r, a) => {
     const gliding = a.loco === 'glide' ? 0.15 : 1;
     const beat = Math.sin(t * k.flap * (a.vy > 0.5 ? 1.25 : 1));
     wingsFlap(p, WL, WR, beat, 0.8 * gliding, 0.08 + 0.18 * a.speedN);
-    rot(p, B, -0.08 - 0.22 * a.speedN, 0, 0);
+    rot(p, B, -0.08 - 0.22 * a.speedN + Math.cos(t * k.flap) * 0.05 * gliding, 0, 0);
     rot(p, H, 0.08 + 0.2 * a.speedN, Math.sin(t * 0.7) * 0.15, 0);
     rot(p, TAIL, -0.1 + beat * 0.08, 0, 0);
     rot(p, LL, -1.2, 0, 0);
@@ -1835,7 +2056,7 @@ export const ANIMATORS: Record<Archetype, Animator> = {
 export function createAnimInput(params: AnimParams): AnimInput {
   return {
     loco: 'idle', time: 0, phase: 0, speedN: 0, run: 0, vy: 0, stateTime: 0, action: A_NONE, u: 0, actionT: 0, seed: 0,
-    airborne: false, params,
+    airborne: false, land: 0, alert: 0, params,
   };
 }
 
@@ -1845,22 +2066,57 @@ export function samplePose(archetype: Archetype, p: Float32Array, roles: Int16Ar
   ANIMATORS[archetype](p, roles, a);
 }
 
-const BLEND_TIME = 0.12;
-const ACTION_BLEND_TIME = 0.06;
-const LAND_TIME = 0.3;
+const BLEND_TIME = 0.16;
+const ACTION_BLEND_TIME = 0.07;
+const LAND_TIME = 0.34;
+/** Seconds a fighter stays on guard after its last blow. */
+const ALERT_TIME = 4;
 const WRAP_JUMP = PI * 1.5;
 const AIR_STATES = new Set<LocomotionAnim>(['jump', 'fall', 'glide']);
 const FREE_MOVE_STATES = new Set<LocomotionAnim>(['swim', 'climb', 'fly']);
+const NO_LOOK_STATES = new Set<LocomotionAnim>(['dead', 'sleep', 'roll', 'swim', 'fly', 'climb']);
+const MAX_LOOK_YAW = 1.15;
+const MAX_LOOK_PITCH = 0.75;
+/** Creatures without a turning torso move their heads less. */
+const BEAST_LOOK = 0.62;
+
+const clampAbs = (v: number, m: number): number => (v > m ? m : v < -m ? -m : v);
+
+/** A damped spring on one angle. */
+class Spring {
+  x = 0;
+  private v = 0;
+  constructor(private readonly stiffness: number, private readonly damping: number) {}
+  step(target: number, dt: number): number {
+    this.v += ((target - this.x) * this.stiffness - this.v * this.damping) * dt;
+    this.x += this.v * dt;
+    return this.x;
+  }
+}
+
+/** Motion the simulation state does not carry directly, measured by the caller. */
+export interface MotionHints {
+  /** Speed along the facing direction and to the right of it, blocks per second. */
+  forward: number;
+  side: number;
+  /** Where to look, relative to the body: yaw positive to the left, pitch positive up. */
+  lookYaw: number;
+  lookPitch: number;
+}
+const STILL: MotionHints = { forward: 0, side: 0, lookYaw: 0, lookPitch: 0 };
 
 /**
  * Per-entity animation state: advances the locomotion cycle by distance travelled, cross-fades
- * between states, and adds the secondary motion every archetype shares (leaning into turns,
- * squash and stretch around jumps and landings).
+ * between states, and adds the motion every archetype shares: leaning into turns and acceleration,
+ * squash and stretch around jumps and landings, looking at things, blinking, and cloth, hair, ears
+ * and tails that lag behind on springs.
  */
 export class PoseController {
   /** The pose to display, valid after `update`. */
   readonly pose: Float32Array;
   private readonly from: Float32Array;
+  /** The pose before springs, looks and lids were added: what cross-fades start from. */
+  private readonly base: Float32Array;
   private readonly input: AnimInput;
   private blend = 1;
   private blendTime = BLEND_TIME;
@@ -1872,18 +2128,45 @@ export class PoseController {
   private run = 0;
   private land = 0;
   private lean = 0;
+  private pitch = 0;
+  private lastForward = 0;
+  private alert = 0;
+  private lookYaw = 0;
+  private lookPitch = 0;
+  private readonly cloth = new Spring(70, 9);
+  private readonly clothTail = new Spring(38, 6.5);
+  private readonly swing = new Spring(60, 7);
+  private readonly ear = new Spring(120, 10);
+  private readonly head: number;
+  private readonly torso: number;
+  private readonly tail: number;
+  private readonly tail2: number;
+  /** First of the shared roles in `roles`. */
+  private readonly shared: number;
 
   constructor(readonly archetype: Archetype, private readonly roles: Int16Array, partCount: number, params: AnimParams, seed: number) {
     this.pose = new Float32Array(poseSize(archetype, partCount));
     this.from = new Float32Array(this.pose.length);
+    this.base = new Float32Array(this.pose.length);
     resetPose(this.pose);
+    resetPose(this.base);
     this.input = createAnimInput(params);
     this.input.seed = seed;
     this.phase = seed * TAU;
+    const names = ARCHETYPE_ROLES[archetype];
+    const slot = (name: string): number => {
+      const i = names.indexOf(name);
+      return i < 0 ? -1 : (roles[i] as number);
+    };
+    this.head = slot('head');
+    this.torso = slot('torso');
+    this.tail = slot('tail');
+    this.tail2 = slot('tail2');
+    this.shared = names.length;
   }
 
   private startBlend(time: number): void {
-    this.from.set(this.pose);
+    this.from.set(this.base);
     this.blend = 0;
     this.blendTime = time;
   }
@@ -1896,7 +2179,7 @@ export class PoseController {
    */
   update(
     dt: number, time: number, loco: LocomotionAnim, actionName: string | null, actionT: number, actionDuration: number,
-    speed: number, vy: number, yawRate: number, airborne: boolean,
+    speed: number, vy: number, yawRate: number, airborne: boolean, hints: MotionHints = STILL,
   ): Float32Array {
     const a = this.input;
     const k = a.params;
@@ -1920,7 +2203,7 @@ export class PoseController {
     this.run += ((loco === 'run' ? 1 : 0) - this.run) * (1 - Math.exp(-10 * dt));
     this.phase = (this.phase + (travel / (k.stride * (1 + 0.35 * this.run))) * TAU * dt) % TAU;
     this.land = Math.max(0, this.land - dt / LAND_TIME);
-    const leanTarget = Math.max(-0.3, Math.min(0.3, yawRate * 0.035)) * clamp01(speed / k.runSpeed + 0.15);
+    const leanTarget = clampAbs(yawRate * 0.035, 0.3) * clamp01(speed / k.runSpeed + 0.15);
     this.lean += (leanTarget - this.lean) * (1 - Math.exp(-8 * dt));
 
     a.loco = loco;
@@ -1934,16 +2217,21 @@ export class PoseController {
     a.actionT = actionT;
     a.u = actionDuration > 0 ? clamp01(actionT / actionDuration) : 1;
     a.airborne = airborne;
+    a.land = this.land;
+    this.alert = a.action !== A_NONE && a.action !== A_EAT && a.action !== A_INTERACT ? 1 + 1 / ALERT_TIME : Math.max(0, this.alert - dt / ALERT_TIME);
+    a.alert = ss(clamp01(this.alert * 2.5));
 
-    const p = this.pose;
+    const p = this.base;
     samplePose(this.archetype, p, this.roles, a);
 
-    if (this.archetype !== 'static' && loco !== 'dead' && loco !== 'sleep') {
+    const grounded = this.archetype !== 'static' && loco !== 'dead' && loco !== 'sleep';
+    if (grounded) {
       p[RZ] += this.lean;
       let stretch = 1;
-      if (loco === 'jump') stretch += Math.max(0, Math.min(0.12, vy * 0.012));
-      else if (loco === 'fall') stretch += Math.max(0, Math.min(0.1, -vy * 0.006));
-      stretch -= 0.24 * this.land * this.land;
+      if (loco === 'jump') stretch += Math.max(0, Math.min(0.1, vy * 0.01));
+      else if (loco === 'fall') stretch += Math.max(0, Math.min(0.08, -vy * 0.005));
+      // Bipeds absorb a landing with their knees, everything else squashes.
+      stretch -= (this.archetype === 'humanoid' ? 0.08 : 0.24) * this.land * this.land;
       const side = 1 / Math.sqrt(stretch);
       p[SX] *= side;
       p[SY] *= stretch;
@@ -1964,6 +2252,79 @@ export class PoseController {
         p[i] = (f[i] as number) + d * w;
       }
     }
-    return p;
+    this.pose.set(p);
+    if (this.archetype !== 'static') this.follow(dt, time, loco, vy, yawRate, hints, grounded);
+    return this.pose;
   }
+
+  /** Everything layered on top of the sampled pose: weight in acceleration, looks, lids and springs. */
+  private follow(dt: number, time: number, loco: LocomotionAnim, vy: number, yawRate: number, hints: MotionHints, grounded: boolean): void {
+    const p = this.pose;
+    const r = this.roles;
+    const a = this.input;
+    const k = a.params;
+    const step = Math.min(dt, 1 / 30);
+    const forward = clampAbs(hints.forward / k.runSpeed, 1.5);
+
+    // Leans into a start and back into a stop.
+    const accel = dt > 0 ? clampAbs((forward - this.lastForward) / dt, 6) : 0;
+    this.lastForward = forward;
+    this.pitch += (accel - this.pitch) * (1 - Math.exp(-7 * dt));
+    if (grounded && (loco === 'idle' || loco === 'walk' || loco === 'run')) p[RX] -= clampAbs(this.pitch * 0.045, 0.16);
+
+    // The head leads, the chest follows part of the way.
+    const looks = NO_LOOK_STATES.has(loco) ? 0 : 1;
+    const ease = 1 - Math.exp(-9 * dt);
+    const range = this.torso >= 0 ? 1 : BEAST_LOOK;
+    this.lookYaw += (clampAbs(hints.lookYaw, MAX_LOOK_YAW * range) * looks - this.lookYaw) * ease;
+    this.lookPitch += (clampAbs(hints.lookPitch, MAX_LOOK_PITCH * range) * looks - this.lookPitch) * ease;
+    const acting = a.action === A_NONE ? 1 : 0.45;
+    if (this.torso >= 0) {
+      rotAdd(p, this.torso, this.lookPitch * (a.action === A_SHOOT || a.action === A_CAST ? 0.6 : 0.18), this.lookYaw * 0.34 * acting, 0);
+      rotAdd(p, this.head, this.lookPitch * 0.6 * acting, this.lookYaw * 0.6 * acting, 0);
+    } else {
+      rotAdd(p, this.head, this.lookPitch * 0.6 * acting, this.lookYaw * 0.75 * acting, 0);
+    }
+
+    const lids = r[this.shared] as number;
+    if (lids >= 0) scale(p, lids, 1, lidOpening(loco, time, a.seed), 1);
+
+    // Cloth and hair stream back with speed, lift in a fall and swing out in turns.
+    const falling = loco === 'fall' || loco === 'glide' ? clamp01(-vy / 14) + 0.35 : loco === 'jump' ? -0.1 : 0;
+    const stream = Math.min(0.95, 0.85 * clamp01(forward) + falling);
+    const gust = Math.sin(time * 2.1 + a.seed * 9) * 0.035 + Math.sin(time * 11 + a.seed * 5) * 0.06 * clamp01(forward + falling);
+    const cloth = this.cloth.step(Math.max(-0.1, stream) + gust, step);
+    const tail = this.clothTail.step(cloth, step);
+    const swing = this.swing.step(clampAbs(yawRate * 0.09 + hints.side * 0.03, 0.55), step);
+    const ear = this.ear.step(clampAbs(forward * 0.35 + clampAbs(vy, 8) * 0.05, 0.7), step);
+    // Hanging parts stay upright while the body under them pitches.
+    const hang = loco === 'dead' || loco === 'sleep' ? 0 : 1;
+    const torsoRx = this.torso >= 0 ? (p[this.torso * POSE_STRIDE] as number) : 0;
+    const upright = clampAbs((p[RX] as number) + torsoRx, 1.2) * hang;
+    rotAdd(p, r[this.shared + 3] as number, (-0.06 - Math.max(-0.05, cloth) + Math.min(0, upright) * 0.3) * hang, 0, swing * 0.5 * hang);
+    rotAdd(p, r[this.shared + 4] as number, -(tail - cloth * 0.45) * 0.55 * hang, 0, swing * 0.3 * hang);
+    rotAdd(p, r[this.shared + 5] as number, (-0.08 - Math.max(-0.05, tail) * 1.15) * hang, 0, swing * hang);
+    const hairDrop = this.head >= 0 ? (p[this.head * POSE_STRIDE] as number) : 0;
+    rotAdd(p, r[this.shared + 6] as number, (-Math.max(-0.04, tail) * 0.8 - Math.max(-0.5, hairDrop + torsoRx) * 0.5) * hang, 0, swing * 0.9 * hang);
+    rotAdd(p, r[this.shared + 7] as number, -Math.max(-0.04, tail) * 0.9 * hang, 0, swing * hang);
+    // Ears fold back at speed and flick when at rest.
+    const flick = Math.max(0, Math.sin(time * 0.9 + a.seed * 40) - 0.93) * 6 * Math.sin(time * 34) * hang;
+    rotAdd(p, r[this.shared + 1] as number, -ear, 0, flick);
+    rotAdd(p, r[this.shared + 2] as number, -ear, 0, -flick * 0.4);
+    if (this.archetype !== 'arachnid' && this.archetype !== 'crab') {
+      rotAdd(p, this.tail, 0, swing * 0.9 * hang, 0);
+      rotAdd(p, this.tail2, 0, this.swing.x * 0.7 * hang, 0);
+    }
+  }
+}
+
+/** How far the eyes are open: closed in sleep and death, with a quick blink every few seconds, sometimes a double one. */
+export function lidOpening(loco: LocomotionAnim, time: number, seed: number): number {
+  if (loco === 'dead' || loco === 'sleep') return 0.14;
+  const t = time / 3.7 + seed * 53;
+  const n = Math.floor(t);
+  const f = (t - n) * 3.7;
+  const at = 0.4 + ((n * 0.618034 + seed) % 1) * 2.4;
+  const shut = Math.max(1 - Math.abs(f - at) / 0.08, n % 4 === 0 ? 1 - Math.abs(f - at - 0.28) / 0.08 : 0, 0);
+  return 1 - 0.88 * shut;
 }

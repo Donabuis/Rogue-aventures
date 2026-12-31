@@ -21,6 +21,8 @@ export interface BoxDef {
   slot: string;
   /** Brightness multiplier on the slot colour, for detail without extra slots. */
   shade: number;
+  /** Self-illumination as a multiple of the box's own colour: 0 is an ordinary lit surface, 1 and above glows in the dark. */
+  glow: number;
 }
 
 export interface PartDef {
@@ -96,7 +98,7 @@ export interface ModelDef {
   anchors: Record<string, AnchorDef>;
   size: ModelSize;
   anim: AnimParams;
-  /** Drawn without lighting (glowing things). */
+  /** Everything on it glows (spirits, magic projectiles). */
   unlit: boolean;
 }
 
@@ -143,18 +145,29 @@ export class ModelBuilder {
     return this;
   }
 
-  /** Add a box centred on (cx, cz) with its base at y. */
-  box(slot: string, cx: number, y: number, cz: number, w: number, h: number, d: number, shade = 1): this {
+  /** Add a box centred on (cx, cz) with its base at y. `glow` makes it self-lit (see BoxDef.glow). */
+  box(slot: string, cx: number, y: number, cz: number, w: number, h: number, d: number, shade = 1, glow = 0): this {
     if (!this.current) throw new Error(`[${this.key}] box before part`);
     if (!(slot in this.slots)) throw new Error(`[${this.key}] unknown colour slot "${slot}"`);
     if (!(w > 0 && h > 0 && d > 0)) throw new Error(`[${this.key}] empty box in part "${this.current.name}"`);
-    this.current.boxes.push({ x: cx - w / 2, y, z: cz - d / 2, w, h, d, slot, shade });
+    this.current.boxes.push({ x: cx - w / 2, y, z: cz - d / 2, w, h, d, slot, shade, glow });
     return this;
   }
 
   /** Add a box and its mirror image across the YZ plane. */
-  pair(slot: string, cx: number, y: number, cz: number, w: number, h: number, d: number, shade = 1): this {
-    return this.box(slot, cx, y, cz, w, h, d, shade).box(slot, -cx, y, cz, w, h, d, shade);
+  pair(slot: string, cx: number, y: number, cz: number, w: number, h: number, d: number, shade = 1, glow = 0): this {
+    return this.box(slot, cx, y, cz, w, h, d, shade, glow).box(slot, -cx, y, cz, w, h, d, shade, glow);
+  }
+
+  /** True when a part with this name has been started. */
+  has(name: string): boolean {
+    return this.byName.has(name);
+  }
+
+  /** Declare colour slots that are not there yet, keeping the ones that are. */
+  addColors(slots: Record<string, number>): this {
+    for (const k in slots) if (!(k in this.slots)) this.slots[k] = slots[k] as number;
+    return this;
   }
 
   anchor(name: string, part: string | null, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0): this {
@@ -208,13 +221,34 @@ export class ModelBuilder {
   }
 }
 
-export interface PartGeometryData {
-  /** Vertex positions relative to the part pivot, in blocks. */
+/** A whole model merged into one buffer set: every vertex names the part (bone) it moves with. */
+export interface ModelGeometryData {
+  /** Vertex positions in model space, in blocks. */
   positions: Float32Array;
   normals: Float32Array;
   /** Linear RGB vertex colours with face shading baked in. */
   colors: Float32Array;
-  indices: Uint16Array;
+  /** Self-illumination per vertex, a multiple of the vertex colour. */
+  glow: Float32Array;
+  /**
+   * Pixel-grid coordinates per vertex: (u, v) in cells across the face with v counted down from its top edge, a random
+   * number for the box, and how strongly the box's surface varies from cell to cell (see SLOT_GRAIN). The entity shader
+   * turns them into crisp blocky surface detail that follows the model without extra geometry.
+   */
+  cells: Float32Array;
+  /** Index of the part each vertex belongs to. */
+  parts: Uint8Array;
+  indices: Uint16Array | Uint32Array;
+  /** Faces kept after hidden ones were dropped, and how many the boxes had in total. */
+  faces: number;
+  totalFaces: number;
+}
+
+export interface ModelGeometryOptions {
+  /** Colour slot name -> glow added to every box of that slot (glowing eyes of ranked creatures). */
+  glowSlots?: Record<string, number>;
+  /** Positions relative to each part's pivot instead of model space (single-part models drawn without a skeleton). */
+  pivotRelative?: boolean;
 }
 
 // Face order: +X, -X, +Y, -Y, +Z (back), -Z (front). Four corners each as (x, y, z) selectors of min (0) / max (1),
@@ -229,9 +263,19 @@ const FACE_CORNERS: ReadonlyArray<ReadonlyArray<number>> = [
 ];
 const FACE_NORMALS: ReadonlyArray<ReadonlyArray<number>> = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 /** Baked directional shading so forms read even in flat ambient light. */
-const FACE_SHADE = [0.82, 0.82, 1, 0.55, 0.72, 0.92];
+const FACE_SHADE = [0.88, 0.88, 1, 0.66, 0.84, 0.96];
 /** Lower edge of side faces is darkened slightly, a cheap ambient-occlusion gradient. */
-const BOTTOM_SHADE = 0.86;
+const BOTTOM_SHADE = 0.84;
+/** Edge length in blocks of the cells the surface detail is quantized to. */
+const DETAIL_CELL = 0.0625;
+
+/** Brightness variation between neighbouring cells, by colour slot: coats and foliage are coarse, metal and skin are clean. */
+const SLOT_GRAIN: Record<string, number> = {
+  skin: 0.018, lip: 0, eyes: 0, white: 0, hair: 0.09, metal: 0.035, leather: 0.07, cloth: 0.045, primary: 0.05, secondary: 0.055, accent: 0.04,
+  body: 0.075, belly: 0.05, wool: 0.1, leaf: 0.14, shell: 0.11, crystal: 0.09, core: 0.05, horn: 0.06, tusk: 0.04, antler: 0.07, beak: 0.03,
+  wing: 0.07, legs: 0.07, cap: 0.05, main: 0.045, hilt: 0.08, light: 0.03, dark: 0.05, trim: 0.03, spark: 0.02,
+};
+const DEFAULT_GRAIN = 0.05;
 
 const srgbToLinear = (c: number): number => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 
@@ -258,51 +302,128 @@ export function paletteKey(def: ModelDef, overrides?: Record<string, number> | n
   return key;
 }
 
-/** Build the merged geometry of one part: every box becomes six shaded quads. */
-export function buildPartGeometry(part: PartDef, voxel: number, palette: Record<string, number>): PartGeometryData {
-  const n = part.boxes.length;
-  if (n * 24 > 65535) throw new Error(`part "${part.name}" has too many boxes`);
-  const positions = new Float32Array(n * 72);
-  const normals = new Float32Array(n * 72);
-  const colors = new Float32Array(n * 72);
-  const indices = new Uint16Array(n * 36);
-  const [px, py, pz] = part.pivot;
-  let v = 0;
-  let ii = 0;
-  for (let b = 0; b < n; b++) {
-    const box = part.boxes[b] as BoxDef;
-    const hex = palette[box.slot] ?? 0xff00ff;
-    const r = srgbToLinear(((hex >> 16) & 255) / 255) * box.shade;
-    const g = srgbToLinear(((hex >> 8) & 255) / 255) * box.shade;
-    const bl = srgbToLinear((hex & 255) / 255) * box.shade;
-    for (let f = 0; f < 6; f++) {
-      const corners = FACE_CORNERS[f] as ReadonlyArray<number>;
-      const normal = FACE_NORMALS[f] as ReadonlyArray<number>;
-      const shade = FACE_SHADE[f] as number;
-      const side = f !== 2 && f !== 3;
-      const base = v / 3;
-      for (let c = 0; c < 4; c++) {
-        const s = side && c < 2 ? shade * BOTTOM_SHADE : shade;
-        positions[v] = (box.x + (corners[c * 3] as number) * box.w - px) * voxel;
-        positions[v + 1] = (box.y + (corners[c * 3 + 1] as number) * box.h - py) * voxel;
-        positions[v + 2] = (box.z + (corners[c * 3 + 2] as number) * box.d - pz) * voxel;
-        normals[v] = normal[0] as number;
-        normals[v + 1] = normal[1] as number;
-        normals[v + 2] = normal[2] as number;
-        colors[v] = Math.min(1, r * s);
-        colors[v + 1] = Math.min(1, g * s);
-        colors[v + 2] = Math.min(1, bl * s);
-        v += 3;
+/** Self-illumination of models flagged `unlit`. */
+const UNLIT_GLOW = 1.1;
+const CELL_INSET = 0.002;
+const cellCount = (blocks: number): number => Math.max(1, Math.round(blocks / DETAIL_CELL));
+
+const COVER_EPS = 1e-4;
+
+/**
+ * True when face `f` of box `b` cannot be seen because another box of the same part covers all of it.
+ * Parts move as one piece, so what is buried inside a part stays buried in every pose.
+ */
+function faceHidden(boxes: readonly BoxDef[], b: BoxDef, f: number): boolean {
+  const axis = f >> 1;
+  const positive = (f & 1) === 0;
+  const lo = [b.x, b.y, b.z];
+  const hi = [b.x + b.w, b.y + b.h, b.z + b.d];
+  const plane = positive ? (hi[axis] as number) : (lo[axis] as number);
+  const u = (axis + 1) % 3;
+  const v = (axis + 2) % 3;
+  for (const o of boxes) {
+    if (o === b) continue;
+    const olo = [o.x, o.y, o.z];
+    const ohi = [o.x + o.w, o.y + o.h, o.z + o.d];
+    // The other box must reach across the face's plane to its outer side...
+    if (positive ? !((olo[axis] as number) <= plane + COVER_EPS && (ohi[axis] as number) > plane + COVER_EPS) : !((ohi[axis] as number) >= plane - COVER_EPS && (olo[axis] as number) < plane - COVER_EPS)) continue;
+    // ...and span the whole face.
+    if ((olo[u] as number) <= (lo[u] as number) + COVER_EPS && (ohi[u] as number) >= (hi[u] as number) - COVER_EPS
+      && (olo[v] as number) <= (lo[v] as number) + COVER_EPS && (ohi[v] as number) >= (hi[v] as number) - COVER_EPS) return true;
+  }
+  return false;
+}
+
+/**
+ * Build one geometry for a whole model. Faces buried inside their own part are dropped, vertex
+ * colours carry the baked shading, and each vertex is tagged with its part so a skeleton can pose it.
+ */
+export function buildModelGeometry(def: ModelDef, palette: Record<string, number>, opts: ModelGeometryOptions = {}): ModelGeometryData {
+  if (def.parts.length > 255) throw new Error(`[${def.key}] too many parts`);
+  const voxel = def.voxel;
+  let totalFaces = 0;
+  const keep: boolean[] = [];
+  for (const part of def.parts) {
+    for (const box of part.boxes) {
+      for (let f = 0; f < 6; f++) {
+        keep.push(!faceHidden(part.boxes, box, f));
+        totalFaces++;
       }
-      indices[ii++] = base;
-      indices[ii++] = base + 1;
-      indices[ii++] = base + 2;
-      indices[ii++] = base;
-      indices[ii++] = base + 2;
-      indices[ii++] = base + 3;
     }
   }
-  return { positions, normals, colors, indices };
+  let faces = 0;
+  for (const k of keep) if (k) faces++;
+  const positions = new Float32Array(faces * 12);
+  const normals = new Float32Array(faces * 12);
+  const colors = new Float32Array(faces * 12);
+  const cells = new Float32Array(faces * 16);
+  const glow = new Float32Array(faces * 4);
+  const parts = new Uint8Array(faces * 4);
+  const indices = faces * 4 > 65535 ? new Uint32Array(faces * 6) : new Uint16Array(faces * 6);
+  let v = 0;
+  let ii = 0;
+  let k = 0;
+  let boxIndex = 0;
+  for (let pi = 0; pi < def.parts.length; pi++) {
+    const part = def.parts[pi] as PartDef;
+    const ox = opts.pivotRelative ? part.pivot[0] : 0;
+    const oy = opts.pivotRelative ? part.pivot[1] : 0;
+    const oz = opts.pivotRelative ? part.pivot[2] : 0;
+    for (const box of part.boxes) {
+      const hex = palette[box.slot] ?? 0xff00ff;
+      const r = srgbToLinear(((hex >> 16) & 255) / 255) * box.shade;
+      const g = srgbToLinear(((hex >> 8) & 255) / 255) * box.shade;
+      const bl = srgbToLinear((hex & 255) / 255) * box.shade;
+      const lit = Math.max(def.unlit ? UNLIT_GLOW : 0, box.glow + (opts.glowSlots?.[box.slot] ?? 0));
+      const grain = lit > 0 ? 0 : (SLOT_GRAIN[box.slot] ?? DEFAULT_GRAIN);
+      const seed = ((boxIndex++ * 0.618034) % 1) * 61;
+      const nx = cellCount(box.w * voxel);
+      const ny = cellCount(box.h * voxel);
+      const nz = cellCount(box.d * voxel);
+      for (let f = 0; f < 6; f++) {
+        if (!keep[k++]) continue;
+        const corners = FACE_CORNERS[f] as ReadonlyArray<number>;
+        const normal = FACE_NORMALS[f] as ReadonlyArray<number>;
+        // Glowing surfaces are their own light: they skip the baked shading.
+        const shade = lit > 0 ? 1 : (FACE_SHADE[f] as number);
+        const side = f !== 2 && f !== 3 && lit <= 0;
+        const base = v / 3;
+        const nu = f < 2 ? nz : nx;
+        const nv = f === 2 || f === 3 ? nz : ny;
+        for (let c = 0; c < 4; c++) {
+          const s = side && c < 2 ? shade * BOTTOM_SHADE : shade;
+          const cx = corners[c * 3] as number;
+          const cy = corners[c * 3 + 1] as number;
+          const cz = corners[c * 3 + 2] as number;
+          positions[v] = (box.x + cx * box.w - ox) * voxel;
+          positions[v + 1] = (box.y + cy * box.h - oy) * voxel;
+          positions[v + 2] = (box.z + cz * box.d - oz) * voxel;
+          // Kept a hair inside the outer cells so interpolation never rounds into a cell beyond the edge.
+          const co = (base + c) * 4;
+          cells[co] = CELL_INSET + (f < 2 ? cz : cx) * (nu - 2 * CELL_INSET);
+          cells[co + 1] = CELL_INSET + (f === 2 || f === 3 ? cz : 1 - cy) * (nv - 2 * CELL_INSET);
+          cells[co + 2] = seed + f * 7;
+          cells[co + 3] = f === 3 ? grain * 0.5 : grain;
+          normals[v] = normal[0] as number;
+          normals[v + 1] = normal[1] as number;
+          normals[v + 2] = normal[2] as number;
+          colors[v] = Math.min(1, r * s);
+          colors[v + 1] = Math.min(1, g * s);
+          colors[v + 2] = Math.min(1, bl * s);
+          glow[base + c] = lit;
+          parts[base + c] = pi;
+          v += 3;
+        }
+        indices[ii++] = base;
+        indices[ii++] = base + 1;
+        indices[ii++] = base + 2;
+        indices[ii++] = base;
+        indices[ii++] = base + 2;
+        indices[ii++] = base + 3;
+      }
+    }
+  }
+  return { positions, normals, colors, cells, glow, parts, indices, faces, totalFaces };
 }
 
 /** Part hierarchy of a model in a form the renderer and the animators index by number. */

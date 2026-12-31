@@ -130,7 +130,7 @@ export class Nameplate {
       c.fillStyle = '#ff7a3a';
       crown(c, x + 14, y - 1, 13);
     } else {
-      c.fillStyle = this.rank === 'champion' ? '#ffb03a' : '#ffd84a';
+      c.fillStyle = this.rank === 'champion' ? '#c98aff' : '#ffd84a';
       for (let i = 0; i < marks; i++) diamond(c, x + 9 + i * 20, y - 1, 10);
     }
     x += markW;

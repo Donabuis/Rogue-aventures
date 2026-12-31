@@ -5,7 +5,8 @@
  * Key conventions
  *   <creature>            creature models, e.g. 'hound' (the prefixed form 'creature:hound' also resolves)
  *   humanoid              the character rig; 'humanoid:<outfit>' picks an outfit (class key or NPC role)
- *   item:<name>           held weapons, tools and item drops, e.g. 'item:sword'
+ *   item:<name>           held weapons, tools and item drops, e.g. 'item:sword' (tiered gear is built on demand as
+ *                         'item:<type>/<look>', see forgedItemModel in models-items.ts)
  *   proj:<name>           projectiles: 'proj:arrow', 'proj:bolt', 'proj:fire', 'proj:frost', ...
  *   attach:<name>         back attachments, e.g. 'attach:glider'
  */

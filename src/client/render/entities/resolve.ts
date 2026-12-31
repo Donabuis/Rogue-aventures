@@ -5,9 +5,11 @@
 import type { Entity } from '../../../core/entity';
 import { hashString } from '../../../core/rng';
 import { classes, items } from '../../../content';
-import type { ItemDef } from '../../../sim/items/types';
+import type { GearInstance, ItemDef, ItemStack } from '../../../sim/items/types';
 import { findModel } from './catalog';
+import { ARMOR_SLOTS, type ArmorSlot, NO_GEAR, type WornLook, gearPalette, heldLook, heldSignature, mixColor, wornLook, wornPiece } from './equipment';
 import { BUILD_COUNT, HAIR_STYLE_COUNT, HUMANOID_OUTFITS, humanoidModel } from './models-humanoid';
+import { armorDropModel, forgedItemModel } from './models-items';
 import type { ModelDef } from './voxel';
 
 export interface ResolvedModel {
@@ -55,27 +57,39 @@ function humanoidOutfit(key: string, e: Entity): string | null {
   return null;
 }
 
+/** Lips and cheeks follow the skin. */
+const lipTone = (skin: number): number => mixColor(skin, 0x9a2f34, 0.42);
+
+/** The irises a character is born with, from its identity. */
+const EYE_TONES = [0x2a1c14, 0x1d2f45, 0x1f3a2a, 0x3a2814, 0x2b2436];
+
 function resolveHumanoid(e: Entity, outfit: string): ResolvedModel {
   const over = e.visual?.colors;
+  const worn: WornLook = e.inventory ? wornLook(e.inventory.equipment) : NO_GEAR;
   if (e.player) {
     const a = e.player.appearance;
     const cls = classes.find(e.player.classKey);
-    const colors: Record<string, number> = { skin: a.skin, hair: a.hair, primary: a.primary, secondary: a.secondary };
+    const colors: Record<string, number> = {
+      skin: a.skin, hair: a.hair, primary: a.primary, secondary: a.secondary, lip: lipTone(a.skin), eyes: pick(EYE_TONES, (a.hair ^ (a.hair >>> 9)) >>> 0),
+    };
     if (cls) colors.accent = cls.color;
-    return { def: humanoidModel({ outfit, hairStyle: a.hairStyle, build: a.build }), colors: over ? Object.assign(colors, over) : colors };
+    return { def: humanoidModel({ outfit, hairStyle: a.hairStyle, build: a.build, worn }), colors: over ? Object.assign(colors, over) : colors };
   }
   // Everyone else gets a stable look derived from their identity.
   const h = hashString(e.npc?.npcId || e.name || e.def);
   const role = ROLE_COLORS[outfit];
+  const skin = pick(SKIN_TONES, h);
   const colors: Record<string, number> = {
-    skin: pick(SKIN_TONES, h),
+    skin,
+    lip: lipTone(skin),
+    eyes: pick(EYE_TONES, h >>> 6),
     hair: pick(HAIR_TONES, h >>> 4),
     primary: role ? role.primary : pick(TUNIC_TONES, h >>> 8),
     secondary: role ? role.secondary : pick(TROUSER_TONES, h >>> 12),
   };
   if (role) colors.accent = role.accent;
   const build = outfit === 'smith' ? 1 : (h >>> 16) % BUILD_COUNT;
-  return { def: humanoidModel({ outfit, hairStyle: (h >>> 20) % HAIR_STYLE_COUNT, build }), colors: over ? Object.assign(colors, over) : colors };
+  return { def: humanoidModel({ outfit, hairStyle: (h >>> 20) % HAIR_STYLE_COUNT, build, worn }), colors: over ? Object.assign(colors, over) : colors };
 }
 
 const TOOL_MODELS: Record<string, string> = { pick: 'item:pickaxe', axe: 'item:hatchet', shovel: 'item:shovel', sickle: 'item:sickle' };
@@ -101,18 +115,51 @@ function modelKeyForItem(def: ItemDef): string | undefined {
 
 const itemCache = new Map<string, ResolvedModel>();
 
+/** Tiered look of a stack's model: weapons and tools as held, armour pieces and trinkets as they lie on the ground. */
+function gearModel(itemKey: string, itemDef: ItemDef, gear: GearInstance | undefined): ResolvedModel | null {
+  const held = heldLook(itemKey, gear);
+  if (held) {
+    const key = heldSignature(held);
+    let known = gearCache.get(key);
+    if (!known) {
+      const def = forgedItemModel(held);
+      if (!def) return null;
+      gearCache.set(key, (known = { def, colors: null }));
+    }
+    return known;
+  }
+  const slot = itemDef.slot;
+  if (!slot) return null;
+  const piece = wornPiece({ key: itemKey, count: 1, gear });
+  if (!piece) return null;
+  if ((ARMOR_SLOTS as readonly string[]).includes(slot)) return { def: armorDropModel(slot as ArmorSlot, piece), colors: null };
+  if (slot === 'ring' || slot === 'amulet') {
+    const p = gearPalette('plate', piece.tier, piece.tint);
+    return { def: findModel(`item:${slot}`) as ModelDef, colors: { main: p.main, accent: p.light, gem: p.spark } };
+  }
+  return null;
+}
+const gearCache = new Map<string, ResolvedModel>();
+
+/** Model of a stack, with the tier and rarity of its gear showing. */
+export const resolveStackModel = (stack: ItemStack): ResolvedModel => resolveItemModel(stack.key, stack.gear);
+
 /**
  * Model for an item key (as stored in `visual.heldMain`, `visual.heldOff` and drop stacks).
- * Order: an explicit 'item:<name>' key, the item definition's `model`, its weapon type / tool
+ * Known weapons, tools, armour and trinkets are drawn by tier (with `gear`, also by rarity).
+ * Otherwise, in order: an explicit 'item:<name>' key, the item definition's `model`, its weapon type / tool
  * kind / item kind, a guess from the key's name, and finally 'item:generic'.
  */
-export function resolveItemModel(itemKey: string): ResolvedModel {
+export function resolveItemModel(itemKey: string, gear?: GearInstance): ResolvedModel {
+  const itemDefinition = itemKey.startsWith('item:') ? undefined : items.find(itemKey);
+  const tiered = itemDefinition ? gearModel(itemKey, itemDefinition, gear) : null;
+  if (tiered) return tiered;
   const cached = itemCache.get(itemKey);
   if (cached) return cached;
   let def = itemKey.startsWith('item:') ? findModel(itemKey) : undefined;
   let colors: Record<string, number> | null = null;
   if (!def) {
-    const itemDef = items.find(itemKey);
+    const itemDef = itemDefinition;
     if (itemDef) {
       if (itemDef.model) def = findModel(itemDef.model) ?? findModel(`item:${itemDef.model}`);
       def ??= findModel(modelKeyForItem(itemDef));
@@ -141,7 +188,7 @@ export function resolveEntityModel(e: Entity): ResolvedModel {
   const direct = findModel(key);
   if (direct) return { def: direct, colors: over };
   if (e.kind === 'drop') {
-    const item = resolveItemModel(e.drop?.stack.key ?? (key || e.def));
+    const item = e.drop ? resolveStackModel(e.drop.stack) : resolveItemModel(key || e.def);
     return over ? { def: item.def, colors: item.colors ? { ...item.colors, ...over } : over } : item;
   }
   if (e.kind === 'projectile') {
