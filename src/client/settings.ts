@@ -10,6 +10,12 @@ export interface Settings {
   sfxVolume: number;
   quality: 'low' | 'medium' | 'high';
   showFps: boolean;
+  /** Real-time sun and moon shadows. */
+  shadows: boolean;
+  /** Glow around bright light sources. */
+  bloom: boolean;
+  /** Simplified terrain drawn out to the horizon beyond the detailed chunks. */
+  farTerrain: boolean;
   cameraShake: boolean;
   /** Upper bound on devicePixelRatio, to keep high-DPI screens fast. */
   pixelRatioCap: number;
@@ -20,7 +26,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   viewDistance: 7, fov: 70, mouseSensitivity: 1, invertY: false, masterVolume: 0.8, musicVolume: 0.5, sfxVolume: 0.8,
-  quality: 'high', showFps: false, cameraShake: true, pixelRatioCap: 2, autosaveMinutes: 3, keybinds: {},
+  quality: 'high', showFps: false, shadows: true, bloom: true, farTerrain: true, cameraShake: true, pixelRatioCap: 2, autosaveMinutes: 3, keybinds: {},
 };
 
 const KEY = 'rogue-aventures:settings';

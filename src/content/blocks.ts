@@ -90,6 +90,10 @@ export const B = {
   TREASURE_CHEST: 142, TREASURE_CHEST_OPEN: 143, DOOR_CLOSED: 144, DOOR_OPEN: 145, SPIKES: 146,
   CRYSTAL_LAMP: 147, BRAZIER: 148, RUNE_STONE: 149, RIFT_PORTAL: 150, LOOM: 151, ANVIL: 152, STABLE: 153,
   SIGN: 154, BOSS_ALTAR: 155, BEACON: 156, BEACON_UNLIT: 157,
+  // decoration (small non-solid shapes)
+  PEBBLES: 158, CLOVER: 159, CATTAIL: 160, LAVENDER: 161, DAWNCUP: 162, HEATHER: 163, HANGING_MOSS: 164, ICICLE: 165,
+  LILY_PAD: 166, FALLEN_LEAVES: 167, TWIGS: 168, SMALL_ROCK: 169, SHELL: 170, BONES: 171, CORAL_FAN: 172, SUNSPIRE: 173,
+  STALAGMITE: 174, EMBER_VENT: 175, CRYSTAL_CLUSTER: 176, GLOW_MOSS: 177,
   /** Returned by World.getBlock for chunks that are not loaded. Solid and invisible. */
   BARRIER: 255,
 } as const;
@@ -278,7 +282,28 @@ export const BLOCK_DEFS: BlockDef[] = [
 
   def(B.BEACON_UNLIT, 'beacon_unlit', 'Cold Beacon', 0x5a5248, { hardness: Infinity, interact: 'beacon', drop: null, colorTop: 0x3a3630 }),
 
-  // Reserved id ranges for later additions: 158-199 world and structure blocks, 200-254 player building blocks.
+  def(B.PEBBLES, 'pebbles', 'Pebbles', 0x8f8a84, plant({ drop: null, sound: 'gravel', tags: ['decor'] })),
+  def(B.CLOVER, 'clover', 'Clover', 0x4fa84a, plant({ drop: null })),
+  def(B.CATTAIL, 'cattail', 'Cattail', 0x7a9a4a, plant({ drop: null })),
+  def(B.LAVENDER, 'lavender', 'Duskspike', 0x8a6fd0, plant({ drop: null })),
+  def(B.DAWNCUP, 'dawncup', 'Dawncup', 0xf08a6a, plant({ drop: null })),
+  def(B.HEATHER, 'heather', 'Heather', 0xc07aa8, plant({ drop: null })),
+  def(B.HANGING_MOSS, 'hanging_moss', 'Hanging Moss', 0x5f8a4a, plant({ drop: null })),
+  def(B.ICICLE, 'icicle', 'Icicle', 0xcfeaf8, plant({ drop: null, sound: 'glass', tags: ['decor'] })),
+  def(B.LILY_PAD, 'lily_pad', 'Lily Pad', 0x4f9f4a, plant({ drop: null })),
+  def(B.FALLEN_LEAVES, 'fallen_leaves', 'Fallen Leaves', 0xc9792b, plant({ drop: null, sound: 'leaves', tags: ['decor'] })),
+  def(B.TWIGS, 'twigs', 'Twigs', 0x6e4a2b, plant({ drop: 'stick', sound: 'wood', tags: ['decor'] })),
+  def(B.SMALL_ROCK, 'small_rock', 'Loose Rock', 0x8a8f98, plant({ drop: 'stone', sound: 'stone', tags: ['decor'] })),
+  def(B.SHELL, 'shell', 'Shell', 0xf2dcc8, plant({ drop: null, sound: 'stone', tags: ['decor'] })),
+  def(B.BONES, 'bones', 'Old Bones', 0xe0dccb, plant({ drop: 'bone', sound: 'stone', tags: ['decor'] })),
+  def(B.CORAL_FAN, 'coral_fan', 'Coral Fan', 0xf07a9a, plant({ drop: null })),
+  def(B.SUNSPIRE, 'sunspire', 'Sunspire', 0xf0c83a, plant({ drop: null })),
+  def(B.STALAGMITE, 'stalagmite', 'Stalagmite', 0x7c7f86, plant({ drop: null, sound: 'stone', replaceable: false, hardness: 0.6, tool: 'pick', tags: ['decor'] })),
+  def(B.EMBER_VENT, 'ember_vent', 'Ember Vent', 0xff7a2a, plant({ drop: null, sound: 'lava', emissive: 7, contactDamage: 4, replaceable: false, hardness: Infinity, tool: 'none', tags: ['decor', 'light'] })),
+  def(B.CRYSTAL_CLUSTER, 'crystal_cluster', 'Crystal Cluster', 0x9fd6ff, plant({ drop: 'crystal_shard', sound: 'crystal', emissive: 6, replaceable: false, hardness: 0.8, tool: 'pick', tags: ['decor', 'light'] })),
+  def(B.GLOW_MOSS, 'glow_moss', 'Glow Moss', 0x6fe0b0, plant({ drop: null, emissive: 4 })),
+
+  // Reserved id ranges for later additions: 178-199 world and structure blocks, 200-254 player building blocks.
 
   def(B.BARRIER, 'barrier', 'Barrier', 0xff00ff, { shape: 'none', opaque: false, hardness: Infinity, drop: null, sound: 'none' }),
 ];

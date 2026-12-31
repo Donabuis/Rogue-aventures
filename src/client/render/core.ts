@@ -24,8 +24,13 @@ export interface RenderEnv {
   daylight: number;
   /** The camera is under water. */
   underwater: boolean;
-  /** Visible range in blocks, derived from the view distance setting. */
+  /** Visible range of fully detailed terrain in blocks, derived from the view distance setting. */
   viewRange: number;
+  /**
+   * Range of the simplified distant terrain in blocks, or 0 when it is off. Written by the far-terrain
+   * layer only; the atmosphere layer reads it to push the fog out to the horizon.
+   */
+  farRange: number;
   /** Wind direction scaled by strength, for foliage, clouds and particles. */
   wind: THREE.Vector2;
   /** 0..1 rain or snow intensity. */
@@ -47,6 +52,11 @@ export interface RenderContext {
   /** Interpolated feet position of the local player this frame (valid when `hasPlayer`). */
   playerPos: THREE.Vector3;
   hasPlayer: boolean;
+  /**
+   * When set (by the post-processing layer), called instead of the plain renderer.render(scene, camera)
+   * to draw the frame through an effect pipeline. Set it to null to fall back to direct rendering.
+   */
+  present: ((dt: number) => void) | null;
 }
 
 /**
@@ -87,11 +97,11 @@ export class RenderCore {
     const camera = new THREE.PerspectiveCamera(client.settings.fov, 16 / 9, 0.1, 2000);
     scene.add(camera);
     this.ctx = {
-      client, renderer, scene, camera, game: null, time: 0, alpha: 0, playerPos: new THREE.Vector3(), hasPlayer: false,
+      client, renderer, scene, camera, game: null, time: 0, alpha: 0, playerPos: new THREE.Vector3(), hasPlayer: false, present: null,
       env: {
         sunDir: new THREE.Vector3(0.4, 0.8, 0.3).normalize(), sunColor: new THREE.Color(0xfff2d9), sunIntensity: 1.6,
         skyColor: new THREE.Color(0xbfd8ff), groundColor: new THREE.Color(0x8a7a5a), ambientIntensity: 1.1,
-        fogColor: new THREE.Color(0xbfd8ee), fogNear: 80, fogFar: 220, daylight: 1, underwater: false, viewRange: 220,
+        fogColor: new THREE.Color(0xbfd8ee), fogNear: 80, fogFar: 220, daylight: 1, underwater: false, viewRange: 220, farRange: 0,
         wind: new THREE.Vector2(0.6, 0.2), precipitation: 0,
       },
     };
@@ -145,7 +155,8 @@ export class RenderCore {
       ctx.camera.updateProjectionMatrix();
     }
     for (const l of this.layers) l.update(dt, ctx);
-    ctx.renderer.render(ctx.scene, ctx.camera);
+    if (ctx.present) ctx.present(dt);
+    else ctx.renderer.render(ctx.scene, ctx.camera);
   }
 
   dispose(): void {
