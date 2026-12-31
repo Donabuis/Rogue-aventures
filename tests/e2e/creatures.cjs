@@ -70,6 +70,8 @@ const SECOND_BIOME = { x: 318, z: 61 };
     const ranked = [];
     for (const e of g.entities.ofKind('creature')) {
       if (!e.body || e.body.gravityScale === 0 || e.body.inWater || (want === 'hostile') !== (e.combat.team === 'hostile')) continue;
+      // An ambusher lies still until somebody steps on it: no hunter to wait for.
+      if (want === 'hostile' && e.ai.state === 'dormant') continue;
       const d = Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z);
       // Prefer company: a creature with others of its kind around it.
       const friends = g.entities.queryRadius(e.pos, 6, (o) => o.kind === 'creature' && o.def === e.def).length;
