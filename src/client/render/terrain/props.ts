@@ -442,12 +442,10 @@ function forge(): void {
   settle();
   const wall = 0x6e6872;
   paint(wall, SC.BRICK_SMALL, 0x3c3840);
-  box(0, 0, 0, 16, 5, 16, NO_TOP);
-  box(0, 5, 0, 3, 11, 16, NO_ENDS_Y);
-  box(13, 5, 0, 16, 11, 16, NO_ENDS_Y);
+  box(0, 0, 0, 16, 5, 15, NO_TOP);
+  box(0, 5, 0, 3, 11, 15, NO_ENDS_Y);
+  box(13, 5, 0, 16, 11, 15, NO_ENDS_Y);
   box(3, 5, 0, 13, 11, 3, NO_ENDS_Y | NO_ENDS_X);
-  paint(STONE);
-  box(0, 5, 14, 3, 6, 16.0, NO_ENDS_Y);
   paint(0x8c8f96, SC.BRICK_SMALL, 0x4a4650);
   if (open()) {
     taper(0, 11, 0, 16, 15, 16, 3);
@@ -458,7 +456,7 @@ function forge(): void {
     box(0, 11, 0, 16, 16, 16);
   }
   light(0xff7a22, 235);
-  box(3, 5.02, 3, 13, 5.1, 16, NO_BOTTOM | NO_ENDS_X | NO_NZ | NO_PZ);
+  box(3, 5, 3, 13, 5.1, 15, NO_BOTTOM | NO_ENDS_X | NO_NZ | NO_PZ);
   paint(0x2a1512, SC.EMBER, 0xffa03a);
   for (let i = 0; i < 4; i++) {
     const x = 4.4 + i * 2.4;
@@ -467,10 +465,10 @@ function forge(): void {
   }
   flame(8, 6.4, 1.7, 6, 4.6);
   paint(IRON_LIGHT);
-  box(2, 4, 16, 14, 5, 16, NO_ENDS_X);
+  box(2, 4, 14.6, 14, 5.6, 16);
   // Tongs leaning on the front.
   paint(IRON);
-  box(14, 0, 14.8, 15, 9, 15.8);
+  box(14.2, 0, 15, 15, 9, 15.9, NO_NZ);
 }
 
 function anvil(): void {

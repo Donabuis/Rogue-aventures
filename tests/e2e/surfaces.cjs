@@ -2,8 +2,8 @@
  * Block surfaces, props and water: screenshots of fixed views at 1280x720, plus triangle and draw-call totals.
  * Run after `npm run build`.
  * Usage: node tests/e2e/surfaces.cjs [tag] [view ...]     tag defaults to "after"; with no views it takes them all.
- * Game views: plaza, smithy, cliff, forest, shore-low, shore-high, night. Views of built stages through a free
- * camera, without the interface: stations, landmarks, scatter, lights-night, masonry, timber, ground, ores.
+ * Game views: plaza, smithy, shore-low, shore-high, night. Views through a free camera, without the interface:
+ * cliff, forest, and the built stages stations, landmarks, scatter, lights-night, masonry, timber, ground, ores.
  * Screenshots go to tests/e2e/out/surfaces-<tag>-<view>.png.
  */
 const fs = require('fs');
@@ -37,12 +37,16 @@ const IDS = {
   stalagmite: 174, ember_vent: 175, crystal_cluster: 176, glow_moss: 177,
 };
 
-/** x, y (feet; null = on the generated surface), z of the player, time of day, camera yaw, pitch and distance. */
+/**
+ * Views with `eye` are drawn through a free camera: in world blocks when `free` is set (the eye's y counts from the
+ * ground below it), otherwise relative to their stage. The others are what the player sees:
+ * x, y (feet; null = on the generated surface), z of the player, time of day, camera yaw, pitch and distance.
+ */
 const VIEWS = {
   plaza: { x: 3.5, y: null, z: 7.5, time: 0.4, yaw: 0.35, pitch: -0.22, zoom: 7 },
   smithy: { x: 19.5, y: 71, z: 0.5, time: 0.45, yaw: HALF_PI, pitch: -0.3, zoom: 2.2 },
-  cliff: { x: 263.5, y: null, z: 4.5, time: 0.55, yaw: -HALF_PI, pitch: 0.25, zoom: 5 },
-  forest: { x: 196.5, y: null, z: 40.5, time: 0.4, yaw: 0.9, pitch: -0.3, zoom: 5 },
+  cliff: { free: true, time: 0.42, eye: [440, 3, -120], look: [424, 98, -138] },
+  forest: { free: true, time: 0.4, eye: [180, 6, 60], look: [198, 78, 42] },
   'shore-low': { x: 8.5, y: null, z: -57.5, time: 0.45, yaw: 0.25, pitch: -0.08, zoom: 4 },
   'shore-high': { x: 8.5, y: null, z: -57.5, time: 0.45, yaw: 0.25, pitch: -0.75, zoom: 16 },
   night: { x: 3.5, y: null, z: 7.5, time: 0.97, yaw: 0.35, pitch: -0.22, zoom: 7 },
@@ -161,7 +165,12 @@ function shootFree({ at, eye, look }) {
         await settle();
         stages[view.stage] = await t.eval(buildStage, { kind: view.stage, ids: IDS });
       }
-      const at = stages[view.stage];
+      let at = stages[view.stage];
+      if (view.free) {
+        const ground = await t.eval(([x, , z]) => window.__client.game.world.generator.surfaceHeight(Math.floor(x), Math.floor(z)) + 1, view.eye);
+        at = { x: 0, y: 0, z: 0 };
+        view.eye[1] += ground;
+      }
       await t.eval(({ v, p }) => {
         const c = window.__client;
         const g = c.game;
@@ -174,7 +183,7 @@ function shootFree({ at, eye, look }) {
         c.input.pitch = v.pitch || 0;
         c.input.zoom = v.zoom || 5;
         g.player.yaw = v.yaw || 0;
-      }, { v: view, p: at ? { x: at.x + 0.5, y: at.y + 6, z: at.z + 9.5 } : view });
+      }, { v: view, p: view.free ? { x: view.eye[0], y: view.eye[1] + 12, z: view.eye[2] } : at ? { x: at.x + 0.5, y: at.y + 6, z: at.z + 9.5 } : view });
       await t.step(3);
       await settle();
       if (!at) await t.step(40);
