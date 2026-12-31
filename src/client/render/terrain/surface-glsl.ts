@@ -118,42 +118,60 @@ void turf(vec2 t, vec2 q, vec2 uv) {
   bold(n > 0.86 ? 1.13 : n < 0.12 ? 0.86 : 1.0);
   // Single blades: a light tip with its shade below.
   float a = h1(vec2(t.x, floor(t.y * 0.5)));
-  fine(a > 0.84 ? (mod(t.y, 2.0) < 0.5 ? 1.3 : 0.8) : 1.0);
+  fine(a > 0.86 ? (mod(t.y, 2.0) < 0.5 ? 1.22 : 0.84) : 1.0);
 }
 void soil(vec2 t) {
   bold(0.85 + 0.3 * patchy(t, 3.0));
   vec2 g = floor(t * 0.5);
   float p = h1(g + 21.0);
   vec2 l = t - g * 2.0;
-  if (p > 0.95) tint(vec3(0.36, 0.32, 0.29) * (l.y > 0.5 ? 1.15 : 0.75), sFine);
+  if (p > 0.978) tint(vec3(0.30, 0.25, 0.21) * (l.y > 0.5 ? 1.15 : 0.75), sFine);
   fine(h1(t) < 0.1 ? 0.74 : 1.0);
 }
-/** One small leaf per 4 by 4 cell on shifted rows; the gaps between them show the dark inside of the crown. */
-void foliage(vec2 t, float tips, float lean) {
-  float row = floor(t.y * 0.25);
-  float x = t.x + floor(h1(vec2(row, 3.0)) * 4.0) + lean * t.y;
-  vec2 id = vec2(floor(x * 0.25), row);
-  vec2 l = vec2(x, t.y) - id * 4.0;
-  float r = h1(id);
-  bold(0.8 + 0.5 * patchy(t, 7.0));
-  bold(0.86 + 0.28 * r);
-  tint(sSec, step(1.0 - tips, h1(id + 9.0)) * sBold * 0.8);
-  float leaf = step(abs(l.x - 1.5) + abs(l.y - 1.5), 2.2);
-  fine(mix(0.5, 1.0, leaf));
-  fine(1.0 + leaf * (0.26 * step(2.5, l.y) - 0.16 * step(l.y, 0.5)));
+/**
+ * Leaves about four texels wide. Every texel shows the front-most of the leaves scattered around it; where none
+ * reaches it the dark inside of the crown shows.
+ */
+void foliage(vec2 t, float tips) {
+  bold(0.8 + 0.42 * patchy(t, 7.0));
+  vec2 id = floor(t / 4.0);
+  float best = -1.0;
+  float lit = 0.0;
+  float kind = 0.0;
+  for (int y = 0; y <= 1; y++) for (int x = 0; x <= 1; x++) {
+    vec2 n = id - vec2(float(x), float(y));
+    vec2 r = h2(n + 17.0);
+    vec2 l = t - n * 4.0 - floor(r * 4.0) - 1.5;
+    float order = h1(n + 5.0);
+    if (order > best && abs(l.x) * 0.8 + abs(l.y) < 2.6) {
+      best = order;
+      lit = l.y > 0.8 ? 1.24 : l.y < -0.8 ? 0.78 : 1.0;
+      kind = r.x;
+    }
+  }
+  if (best < 0.0) {
+    fine(0.42);
+  } else {
+    fine(lit * (0.86 + 0.24 * best));
+    tint(sSec, step(1.0 - tips, fract(kind * 7.0)) * 0.75 * max(sFine, 0.4 * sBold));
+  }
 }
-void nuggets(vec2 t, float share, float glow) {
-  vec2 id = floor(t * 0.25);
-  vec2 l = t - id * 4.0;
+/** Lumps of ore gathered in the middle of the block, with a dark socket around each. */
+void nuggets(vec2 t, vec2 f, vec2 b, float glow) {
+  vec2 id = floor(t / 5.0);
   vec2 r = h2(id + 31.0);
-  if (r.x > share) return;
-  float n = step(abs(l.x - 1.5) + abs(l.y - 1.5) * (0.7 + r.y * 0.6), 1.9 + r.y * 0.4);
+  vec2 l = t - id * 5.0 - 1.0 - floor(r * 2.99);
+  vec2 away = abs(f - 7.5);
+  float share = 0.78 - 0.05 * max(away.x, away.y);
+  float size = 1.4 + floor(h1(id + 9.0) * 3.0) * 0.55;
+  float d = abs(l.x) + abs(l.y) * (0.75 + 0.5 * r.y);
+  if (h1(id + 60.0) > share || d > size + 1.1) return;
+  float n = step(d, size);
   float keep = max(sFine, sBold * 0.75);
-  tint(sSec * (l.x < 1.5 && l.y > 1.5 ? 1.45 : l.y < 0.5 ? 0.7 : 1.0), n * keep);
-  // A dark socket around each nugget separates it from the rock.
-  fine(1.0 - 0.22 * (1.0 - n));
+  fine(1.0 - 0.3 * (1.0 - n));
+  tint(sSec * (l.y > 0.5 || l.x < -0.5 ? 1.35 : l.y < -0.5 ? 0.66 : 1.0), n * keep);
   sGlow = max(sGlow, n * glow * keep);
-  sHot = mix(1.0, 1.7, n);
+  sHot = mix(1.0, 1.6, n);
 }
 
 /** Fades for a pattern on 'uv' with n texels per block. */
@@ -229,21 +247,23 @@ void terrainSurface(vec3 cell, float time) {
       break;
     }
     ${c(SC.PLANKS)} {
-      float row = floor(t.y * 0.25);
-      float l = t.y - row * 4.0;
-      float shift = floor(h1(vec2(row, 1.0)) * 4.0) * 8.0;
-      float board = floor((t.x + shift) / 32.0);
-      float x = t.x + shift - board * 32.0;
+      // Three broad boards per block, the middle one a texel wider.
+      float in3 = f.y < 5.0 ? 0.0 : f.y < 11.0 ? 1.0 : 2.0;
+      float row = b.y * 3.0 + in3;
+      float l = f.y - (in3 < 0.5 ? 0.0 : in3 < 1.5 ? 5.0 : 11.0);
+      float shift = floor(h1(vec2(row, 1.0)) * 6.0) * 8.0;
+      float board = floor((t.x + shift) / 48.0);
+      float x = t.x + shift - board * 48.0;
       float r = h1(vec2(board, row) + 4.0);
       bold(0.86 + 0.28 * r);
-      tint(sCol * vec3(1.1, 0.98, 0.84), step(0.6, r) * 0.55 * sBold);
-      fine(0.9 + 0.2 * h1(vec2(floor(t.x / (3.0 + 4.0 * h1(vec2(t.y, 2.0)))), t.y)));
-      // A knot here and there.
-      fine(r > 0.7 && abs(x - 9.0 - floor(r * 11.0)) < 1.5 && abs(l - 2.0) < 0.6 ? 0.68 : 1.0);
-      fine(1.0 + 0.1 * step(2.5, l));
-      float seam = max(step(l, 0.5), step(x, 0.5));
-      bold(1.0 - seam * mix(0.12, 0.45, sFine));
-      fine(l > 1.5 && l < 2.5 && (abs(x - 2.0) < 0.5 || abs(x - 30.0) < 0.5) ? 0.55 : 1.0);
+      tint(sCol * vec3(1.12, 0.97, 0.8), step(0.6, r) * 0.6 * sBold);
+      // Long streaks of grain and the odd knot.
+      float g = h1(vec2(floor((t.x + r * 40.0) / (5.0 + 6.0 * h1(vec2(t.y, 2.0)))), t.y));
+      fine(g > 0.8 ? 0.86 : 0.97 + 0.06 * g);
+      vec2 k = vec2(x - 12.0 - floor(r * 24.0), l - 2.0);
+      fine(r > 0.45 && abs(k.x) < 1.6 && abs(k.y) < 0.6 ? 0.72 : 1.0);
+      fine(1.0 + 0.1 * step(l, 4.5) * step(3.5, l));
+      bold(1.0 - max(step(l, 0.5), step(x, 0.5)) * mix(0.1, 0.42, sFine));
       break;
     }
     ${c(SC.LOG)} {
@@ -347,8 +367,8 @@ void terrainSurface(vec3 cell, float time) {
       tint(vec3(0.95, 1.0, 1.05), step(0.93, h1(t)) * 0.3 * sFine);
       break;
     }
-    ${c(SC.LEAVES)} { foliage(t, 0.1, 0.0); break; }
-    ${c(SC.LEAVES_MIXED)} { foliage(t, 0.36, 0.0); break; }
+    ${c(SC.LEAVES)} { foliage(t, 0.1); break; }
+    ${c(SC.LEAVES_MIXED)} { foliage(t, 0.36); break; }
     ${c(SC.LEAVES_NEEDLE)} {
       float col = floor(t.x / 4.0);
       float y = t.y + abs(t.x - col * 4.0 - 1.5) * 1.0 + col * 2.0;
@@ -371,7 +391,7 @@ void terrainSurface(vec3 cell, float time) {
     ${c(SC.LEAVES_SNOWY)} {
       vec3 snow = sSec;
       sSec = sCol * 1.6;
-      foliage(t, 0.1, 0.0);
+      foliage(t, 0.1);
       float cover = 4.0 + floor(h1(vec2(floor(t.x * 0.5), 3.0)) * 5.0);
       float y = 15.0 - f.y;
       float lying = max(step(y, cover - 0.5), step(0.9, h1(floor(t * 0.25) + 2.0)));
@@ -430,9 +450,9 @@ void terrainSurface(vec3 cell, float time) {
       sGlow = emit * (0.82 + 0.3 * h1(b)) * (1.0 - frame);
       tint(sGlow > 0.02 ? mix(sCol, vec3(1.0, 0.52, 0.16), min(1.0, sGlow * 1.4)) : sCol, 1.0);
       sHot = 1.25;
-      tint(vec3(1.05, 1.1, 1.15), min(glint, 1.0) * sFine * 0.9 * (1.0 - sGlow));
+      tint(vec3(1.05, 1.1, 1.15), min(glint, 1.0) * sFine * 0.6 * (1.0 - sGlow));
       tint(sSec * (0.85 + 0.3 * h1(t)), frame);
-      sAlpha = mix(1.0 + 1.4 * min(glint, 1.0) * sFine + 1.5 * sGlow, 10.0, frame);
+      sAlpha = mix(1.0 + 0.5 * min(glint, 1.0) * sFine + 1.5 * sGlow, 10.0, frame);
       break;
     }
     ${c(SC.METAL)} {
@@ -451,7 +471,7 @@ void terrainSurface(vec3 cell, float time) {
       sGlow = 0.0;
       if (an.y < 0.5) shade(0.93 + 0.14 * h1(vec2(5.0, floor(uv.y * 0.6 + drift(uv * 0.1) * 2.0))));
       rock(t, f, b + 90.0);
-      nuggets(t, 0.5, min(1.0, emit * 2.0));
+      nuggets(t, f, b, min(1.0, emit * 2.0));
       break;
     }
     ${c(SC.BASALT)} {

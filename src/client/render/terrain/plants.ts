@@ -499,11 +499,15 @@ function mushroom(hex: number): void {
   const shade = span(0.92, 1.06);
   paint(hex, 0.6 * shade, 1.02 * shade);
   box(0.5 - cw, sh, 0.5 - cw, 0.5 + cw, sh + ch, 0.5 + cw, FACE_ALL);
+  const dome = cw * 0.62;
+  const y = sh + ch + 0.05;
+  paint(hex, 0.86 * shade, 1.14 * shade);
+  box(0.5 - dome, sh + ch, 0.5 - dome, 0.5 + dome, y, 0.5 + dome, FACE_TOP | FACE_SIDES);
   paint(0xf6efe2, 1);
-  const y = sh + ch + 0.006;
-  const sx = 0.5 + span(-0.07, 0.03);
-  const sz = 0.5 + span(-0.07, 0.03);
-  quad(sx, y, sz, sx, y, sz + 0.07, sx + 0.07, y, sz + 0.07, sx + 0.07, y, sz, 1, 1, 1, 1);
+  const dot = (x: number, h: number, z: number, d: number): void => quad(x, h, z, x, h, z + d, x + d, h, z + d, x + d, h, z, 1, 1, 1, 1);
+  dot(0.5 + span(-0.07, 0.0), y + 0.006, 0.5 + span(-0.07, 0.0), 0.06);
+  dot(0.5 + dome + 0.01, sh + ch + 0.006, 0.5 + span(-0.1, 0.05), 0.045);
+  dot(0.5 + span(-0.1, 0.05), sh + ch + 0.006, 0.5 - dome - 0.05, 0.045);
 }
 
 /** A tall glowing mushroom with a small one beside it. Only the caps glow. */
@@ -547,26 +551,35 @@ function frostcap(hex: number, glow: number): void {
   }
 }
 
-/** A compact leafy mound in two tiers, with a couple of berries. */
+/** A rounded leafy mound of three clumps with sprigs and a few berries. */
 function bush(hex: number): void {
   const shade = span(0.9, 1.06);
-  const w = span(0.3, 0.36);
-  const h = span(0.34, 0.44);
-  paint(hex, 0.62 * shade, 1.02 * shade);
+  const w = span(0.27, 0.32);
+  const h = span(0.3, 0.38);
+  paint(hex, 0.56 * shade, 1.02 * shade);
   box(0.5 - w, 0, 0.5 - w, 0.5 + w, h, 0.5 + w, FACE_TOP | FACE_SIDES);
-  const ux = 0.5 + span(-0.08, 0.08);
-  const uz = 0.5 + span(-0.08, 0.08);
-  const uw = w * 0.58;
-  const uh = span(0.16, 0.24);
-  paint(hex, 0.78 * shade, 1.12 * shade);
-  tone(1.08, 1.04, 0.86);
-  box(ux - uw, h, uz - uw, ux + uw, h + uh, uz + uw, FACE_TOP | FACE_SIDES);
-  paint(0xc2304a, 1.05);
-  const by = span(0.14, 0.26);
-  const bz = 0.5 + span(-0.2, 0.12);
-  quad(0.5 + w + 0.006, by, bz, 0.5 + w + 0.006, by + 0.08, bz, 0.5 + w + 0.006, by + 0.08, bz + 0.08, 0.5 + w + 0.006, by, bz + 0.08, 1, 1, 1, 1);
-  const bx = 0.5 + span(-0.2, 0.12);
-  quad(bx, by + 0.04, 0.5 + w + 0.006, bx + 0.08, by + 0.04, 0.5 + w + 0.006, bx + 0.08, by + 0.12, 0.5 + w + 0.006, bx, by + 0.12, 0.5 + w + 0.006, 1, 1, 1, 1);
+  paint(hex, 0.7 * shade, 1.14 * shade);
+  tone(1.1, 1.05, 0.84);
+  const ux = 0.5 + span(-0.07, 0.07);
+  const uz = 0.5 + span(-0.07, 0.07);
+  const uw = w * 0.68;
+  box(ux - uw, h * 0.5, uz - uw, ux + uw, h + span(0.13, 0.2), uz + uw, FACE_TOP | FACE_SIDES);
+  for (let i = 0; i < 6; i++) {
+    const a = i * 1.047 + span(-0.3, 0.3);
+    paint(hex, 0.8 * shade, span(1, 1.3) * shade);
+    blade(0.5 + Math.cos(a) * w * 0.8, h * span(0.3, 0.8), 0.5 + Math.sin(a) * w * 0.8, a + 1.57, 0.08, span(0.12, 0.2), Math.cos(a) * 0.14, Math.sin(a) * 0.14, 0.4);
+  }
+  for (let i = 0; i < 4; i++) {
+    const side = w + 0.012;
+    const at = span(-0.6, 0.6) * w + 0.5;
+    const y = span(0.1, h - 0.1);
+    const d = 0.075;
+    paint(i & 1 ? 0xe0405a : 0xb8283f, 1.05);
+    if (i === 0) quad(0.5 + side, y, at, 0.5 + side, y + d, at, 0.5 + side, y + d, at + d, 0.5 + side, y, at + d, 1, 1, 1, 1);
+    else if (i === 1) quad(0.5 - side, y, at, 0.5 - side, y, at + d, 0.5 - side, y + d, at + d, 0.5 - side, y + d, at, 1, 1, 1, 1);
+    else if (i === 2) quad(at, y, 0.5 + side, at + d, y, 0.5 + side, at + d, y + d, 0.5 + side, at, y + d, 0.5 + side, 1, 1, 1, 1);
+    else quad(at, y, 0.5 - side, at, y + d, 0.5 - side, at + d, y + d, 0.5 - side, at + d, y, 0.5 - side, 1, 1, 1, 1);
+  }
 }
 
 /** A dull tangle in two tiers with pale thorns sticking out of it. */
@@ -680,7 +693,7 @@ function pebbles(hex: number): void {
   for (let i = 0; i < n; i++) {
     const a = turn + i * 2.4;
     const r = 0.1 + i * 0.08;
-    stoneAt(rnd() < 0.3 ? 0xb3a692 : hex, 0.5 + Math.cos(a) * r, 0.5 + Math.sin(a) * r, span(0.035, 0.075), span(0.03, 0.075), span(0.86, 1.14));
+    stoneAt(rnd() < 0.3 ? 0xb3a692 : hex, 0.5 + Math.cos(a) * r, 0.5 + Math.sin(a) * r, span(0.045, 0.095), span(0.035, 0.085), span(0.86, 1.14));
   }
 }
 
@@ -707,10 +720,10 @@ function flat(x: number, z: number, y: number, a: number, l: number, w: number, 
 }
 
 function clover(hex: number): void {
-  for (let i = 0; i < 4; i++) {
-    const x = span(0.2, 0.8);
-    const z = span(0.2, 0.8);
-    const h = span(0.08, 0.18);
+  for (let i = 0; i < 5; i++) {
+    const x = span(0.16, 0.84);
+    const z = span(0.16, 0.84);
+    const h = span(0.08, 0.2);
     const shade = span(0.86, 1.1);
     paint(hex, 0.6 * shade, 1.04 * shade);
     blade(x, 0, z, rnd() * 3, 0.012, h, 0, 0, 1);
@@ -718,7 +731,7 @@ function clover(hex: number): void {
     const lucky = i === 0 && rnd() < 0.08 ? 4 : 3;
     for (let k = 0; k < lucky; k++) {
       const b = a + (k / lucky) * 6.2832;
-      flat(x + Math.cos(b) * 0.055, z + Math.sin(b) * 0.055, h, b, 0.045, 0.045, 0.02, k === 0 ? 1 : 0.86);
+      flat(x + Math.cos(b) * 0.07, z + Math.sin(b) * 0.07, h, b, 0.06, 0.055, 0.02, k === 0 ? 1 : 0.86);
     }
   }
   if (rnd() < 0.5) {
@@ -868,9 +881,9 @@ function lilyPad(hex: number, around: number): void {
 
 function fallenLeaves(hex: number): void {
   const tones = [hex, 0xe0a13a, 0xa8482a, 0xd9792b, 0x8f6a34];
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 11; i++) {
     paint(tones[Math.floor(rnd() * tones.length)] as number, span(0.86, 1.1));
-    flat(span(0.1, 0.9), span(0.1, 0.9), 0.012 + i * 0.004, rnd() * 6.28, span(0.05, 0.085), span(0.035, 0.055), rnd() < 0.3 ? 0.06 : 0.012, 1);
+    flat(span(0.1, 0.9), span(0.1, 0.9), 0.012 + i * 0.004, rnd() * 6.28, span(0.06, 0.1), span(0.045, 0.07), rnd() < 0.3 ? 0.06 : 0.012, 1);
   }
 }
 
@@ -1108,4 +1121,68 @@ export function emitPlant(
     case S_GLOW_MOSS: glowMoss(hex, glow); break;
     default: post(hex); break;
   }
+}
+
+/**
+ * A sprig on the open face `dir` (+X, -X, +Y, -Y, +Z, -Z) of the leaf cube at (x, y, z): two or three leaves that
+ * break up the straight outline of a tree crown. `base` and `tips` hold rgb triples; the sprig uses the one at `at`.
+ */
+export function emitSprig(
+  detail: Builder, dir: number, x: number, y: number, z: number, hash: number, tips: Uint8Array, base: Uint8Array, at: number, sky: number, blk: number,
+): void {
+  out = detail;
+  out.reserve(PLANT_MAX_VERTS, PLANT_MAX_INDICES);
+  rng = hash | 1;
+  const up = dir === 2;
+  const dx = dir === 0 ? 1 : dir === 1 ? -1 : 0;
+  const dz = dir === 4 ? 1 : dir === 5 ? -1 : 0;
+  // Centre of the sprig on the face, sunk a little into the cube.
+  const u = span(0.25, 0.75);
+  const v = span(0.3, 0.8);
+  const px = x + (dx === 0 ? u : dx > 0 ? 0.97 : 0.03);
+  const pz = z + (dz === 0 ? (up ? v : u) : dz > 0 ? 0.97 : 0.03);
+  const py = y + (up ? 0.97 : v);
+  const count = 2 + (hash & 1);
+  const turn = rnd() * 6.28;
+  const pack = (9 << FLEX_SHIFT) | 3;
+  for (let i = 0; i < count; i++) {
+    const a = turn + (i / count) * 6.28 + span(-0.4, 0.4);
+    // Leaves fan out from the face: along it by `side`, away from it by `reach`.
+    const side = Math.cos(a) * span(0.16, 0.3);
+    const rise = Math.sin(a) * span(0.12, 0.26);
+    const reach = span(0.12, 0.26);
+    const tx = up ? side : dx !== 0 ? dx * reach : side;
+    const tz = up ? rise : dz !== 0 ? dz * reach : side;
+    const ty = up ? reach : rise;
+    const l = Math.hypot(tx, tz) || 1;
+    const w = span(0.08, 0.13);
+    const wx = (-tz / l) * w;
+    const wz = (tx / l) * w;
+    const tone = span(0.86, 1.12);
+    const mix = rnd() < 0.3 ? 0.6 : 0.12;
+    const at3 = (k: number, m: number): number => Math.min(255, ((base[at + k] as number) * (1 - mix) + (tips[at + k] as number) * mix) * m * tone);
+    const leaf = (qx: number, qy: number, qz: number, half: number, m: number, h: number): void => {
+      out.vertex(qx - wx * half, qy, qz - wz * half, 0, 127, 0, at3(0, m), at3(1, m), at3(2, m), h, sky, blk, pack, 0);
+      out.vertex(qx + wx * half, qy, qz + wz * half, 0, 127, 0, at3(0, m), at3(1, m), at3(2, m), h, sky, blk, pack, 0);
+    };
+    const v0 = out.nv;
+    leaf(px, py, pz, 0.7, 0.72, 0);
+    leaf(px + tx * 0.6, py + ty * 0.62 + 0.02, pz + tz * 0.6, 1, 0.98, 8);
+    leaf(px + tx, py + ty, pz + tz, 0.35, 1.14, 14);
+    strip(v0);
+    strip(v0 + 2);
+  }
+}
+
+/** Joins two consecutive vertex pairs into a quad. */
+function strip(v: number): void {
+  const idx = out.idx;
+  const i = out.ni;
+  idx[i] = v;
+  idx[i + 1] = v + 1;
+  idx[i + 2] = v + 3;
+  idx[i + 3] = v;
+  idx[i + 4] = v + 3;
+  idx[i + 5] = v + 2;
+  out.ni = i + 6;
 }

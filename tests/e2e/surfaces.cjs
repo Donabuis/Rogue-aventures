@@ -2,10 +2,13 @@
  * Block surfaces, props and water: screenshots of fixed views at 1280x720, plus triangle and draw-call totals.
  * Run after `npm run build`.
  * Usage: node tests/e2e/surfaces.cjs [tag] [view ...]     tag defaults to "after"; with no views it takes them all.
- * Views: plaza, smithy, cliff, forest, shore-low, shore-high, night, props, props-night, materials.
+ * Game views: plaza, smithy, cliff, forest, shore-low, shore-high, night. Views of built stages through a free
+ * camera, without the interface: stations, landmarks, scatter, lights-night, masonry, timber, ground, ores.
  * Screenshots go to tests/e2e/out/surfaces-<tag>-<view>.png.
  */
-const { launch } = require('./harness.cjs');
+const fs = require('fs');
+const path = require('path');
+const { launch, OUT } = require('./harness.cjs');
 
 const HALF_PI = Math.PI / 2;
 
@@ -43,14 +46,20 @@ const VIEWS = {
   'shore-low': { x: 8.5, y: null, z: -57.5, time: 0.45, yaw: 0.25, pitch: -0.08, zoom: 4 },
   'shore-high': { x: 8.5, y: null, z: -57.5, time: 0.45, yaw: 0.25, pitch: -0.75, zoom: 16 },
   night: { x: 3.5, y: null, z: 7.5, time: 0.97, yaw: 0.35, pitch: -0.22, zoom: 7 },
-  props: { stage: 'props', x: 0, y: 0, z: 0, time: 0.42, yaw: 0, pitch: -0.42, zoom: 9 },
-  'props-night': { stage: 'props', x: 0, y: 0, z: 0, time: 0.97, yaw: 0, pitch: -0.42, zoom: 9 },
-  materials: { stage: 'materials', x: 0, y: 0, z: 0, time: 0.42, yaw: 0, pitch: -0.3, zoom: 9 },
+  stations: { stage: 'props', time: 0.42, eye: [-6, 4.6, -1.5], look: [-6, 0.9, -7] },
+  landmarks: { stage: 'props', time: 0.42, eye: [6, 4.6, -1.5], look: [6, 0.9, -7] },
+  storage: { stage: 'props', time: 0.42, eye: [-6, 4.6, 5.5], look: [-6, 0.6, 0] },
+  scatter: { stage: 'props', time: 0.42, eye: [6, 4.2, 5], look: [6, 0.4, 0.4] },
+  'lights-night': { stage: 'props', time: 0.97, eye: [-1, 4.8, 3], look: [0, 0.8, -6] },
+  masonry: { stage: 'materials', time: 0.42, eye: [-6, 4, 7], look: [-6, 1.8, 0] },
+  timber: { stage: 'materials', time: 0.42, eye: [6, 4, 7], look: [6, 1.8, 0] },
+  ground: { stage: 'materials', time: 0.42, eye: [-6, 7.5, -1], look: [-6, 4.4, -8] },
+  ores: { stage: 'materials', time: 0.42, eye: [6, 7.5, -1], look: [6, 4.4, -8] },
 };
 
 /**
  * Stages are built in the sky far from the town so they need no particular terrain: a floor with rows of blocks.
- * Returns where the player should stand.
+ * Returns the origin that the camera positions of the stage's views refer to.
  */
 function buildStage({ kind, ids }) {
   const w = window.__client.game.world;
@@ -63,42 +72,58 @@ function buildStage({ kind, ids }) {
   const oz = kind === 'props' ? 400 : 440;
   const set = (x, y, z, key) => w.setBlock(ox + x, oy + y, oz + z, B(key));
   if (kind === 'props') {
-    for (let x = -12; x <= 12; x++) {
-      for (let z = -12; z <= 4; z++) set(x, 0, z, z < -9 ? 'water' : (x + z) & 1 ? 'grass' : 'path');
-      for (let y = 1; y <= 4; y++) set(x, y, -8, y === 4 ? 'planks_oak' : 'stone_bricks');
-      set(x, 4, -7, 'planks_oak');
-      set(x, -1, -10, 'sand');
-      set(x, -1, -11, 'sand');
-      set(x, -1, -12, 'sand');
+    for (let x = -13; x <= 13; x++) {
+      for (let z = -12; z <= 5; z++) set(x, 0, z, x > 0 && z > -4 ? 'grass' : 'planks_oak');
+      for (let y = 1; y <= 4; y++) set(x, y, -8, y === 4 ? 'planks_dark' : 'stone_bricks');
+      set(x, 4, -7, 'planks_dark');
     }
-    const rows = [
-      ['torch', 'lantern', 'campfire', 'brazier', 'crystal_lamp', 'workbench', 'forge', 'anvil', 'alchemy_table', 'cooking_pot', 'loom', 'chest', 'treasure_chest', 'treasure_chest_open', 'bed', 'waystone', 'hearthstone', 'quest_board', 'shrine', 'sealed_door', 'door_closed', 'door_open', 'ladder'],
-      ['sign', 'spikes', 'rune_stone', 'rift_portal', 'boss_altar', 'beacon_unlit', 'beacon', 'stable', 'crate', 'bookshelf', 'hay_bale', 'pumpkin', 'cactus', 'pebbles', 'clover', 'cattail', 'lavender', 'dawncup', 'heather', 'fallen_leaves', 'twigs', 'small_rock', 'shell'],
-      ['bones', 'coral_fan', 'sunspire', 'stalagmite', 'ember_vent', 'crystal_cluster', 'glow_moss', 'tall_grass', 'flower_red', 'fern', 'mushroom_red', 'berry_bush'],
-    ];
-    rows.forEach((row, r) => row.forEach((key, i) => set(i - 11, 1, -6 + r * 3, key)));
-    // Hanging shapes under the eave, a wall torch and ladder, a lantern under a ceiling, lily pads on the pool.
-    ['hanging_moss', 'icicle', 'hanging_moss', 'icicle', 'lantern', 'vines'].forEach((key, i) => set(i * 2 - 5, 3, -7, key));
-    set(8, 2, -7, 'torch');
-    set(10, 1, -7, 'ladder');
-    set(10, 2, -7, 'ladder');
-    for (const x of [-9, -6, -5, 0, 3, 4, 9]) set(x, 1, -10 - (x & 1), 'lily_pad');
-    set(-2, 0, -10, 'stone');
-    set(-2, 1, -10, 'small_rock');
-    return { x: ox + 0.5, y: oy + 1, z: oz + 3.5 };
+    const rows = {
+      '-7': ['workbench', 'forge', 'anvil', 'alchemy_table', 'cooking_pot', 'loom', null, null, null, null, null, 'sealed_door', 'door_closed', 'ladder'],
+      '-5': ['chest', 'treasure_chest', 'treasure_chest_open', 'bed', 'stable', 'bookshelf', 'waystone', 'hearthstone', 'quest_board', 'shrine', 'boss_altar', 'beacon', 'beacon_unlit'],
+      '-1': ['torch', 'lantern', 'campfire', 'brazier', 'crystal_lamp', 'crate', 'pebbles', 'clover', 'cattail', 'lavender', 'dawncup', 'heather', 'fallen_leaves'],
+      '1': ['hay_bale', 'pumpkin', 'cactus', 'rune_stone', 'rift_portal', 'spikes', 'twigs', 'small_rock', 'shell', 'bones', 'coral_fan', 'sunspire', 'glow_moss'],
+      '3': ['sign', 'door_open', 'stalagmite', 'ember_vent', 'crystal_cluster', null, 'tall_grass', 'flower_red', 'fern', 'mushroom_red', 'berry_bush', 'lily_pad', 'lily_pad'],
+    };
+    for (const z of Object.keys(rows)) rows[z].forEach((key, i) => key && set(-12 + i * 2, 1, Number(z), key));
+    for (const x of [10, 11, 12]) set(x, 0, 3, 'water');
+    set(-8, 2, 1, 'cactus');
+    set(-8, 3, 1, 'cactus');
+    set(-9, 2, 1, 'cactus');
+    // Hanging shapes under the eave, and a torch and a lantern on the wall.
+    ['lantern', 'crystal_lamp', 'hanging_moss', 'icicle', 'vines'].forEach((key, i) => set(1 + i * 2, 3, -7, key));
+    set(-1, 2, -7, 'torch');
+    return { x: ox, y: oy, z: oz };
   }
   const rows = [
-    ['stone', 'cobblestone', 'stone_bricks', 'mossy_bricks', 'cracked_bricks', 'dark_bricks', 'clay_bricks', 'sandstone_bricks', 'basalt_bricks', 'ice_bricks', 'marble', 'limestone', 'slate', 'sandstone', 'basalt', 'obsidian', 'mossy_stone', 'shardstone', 'ember_rock', 'bedrock', 'bone_block', 'coral', 'clay'],
-    ['planks_oak', 'planks_pine', 'planks_dark', 'oak_log', 'pine_log', 'birch_log', 'palm_log', 'jungle_log', 'dead_log', 'ashen_log', 'shroom_stem', 'shroom_cap_red', 'shroom_cap_blue', 'thatch', 'roof_red', 'roof_blue', 'roof_green', 'glass', 'cloth_white', 'cloth_red', 'cloth_blue', 'cloth_yellow', 'hay_bale'],
-    ['grass', 'dry_grass', 'lush_grass', 'frost_grass', 'bog_grass', 'sporeturf', 'dirt', 'mud', 'farmland', 'path', 'sand', 'red_sand', 'gravel', 'ash', 'snow', 'packed_snow', 'ice', 'iron_block', 'gold_block', 'copper_block', 'starmetal_block', 'crystal_blue', 'crystal_violet'],
-    ['coal_ore', 'copper_ore', 'iron_ore', 'silver_ore', 'gold_ore', 'starmetal_ore', 'aether_crystal', 'gem_ore', 'sunstone_ore', 'voidglass_ore', 'oak_leaves', 'pine_leaves', 'birch_leaves', 'palm_leaves', 'jungle_leaves', 'autumn_leaves', 'blossom_leaves', 'snowy_leaves', 'lava', 'lava', 'water', 'water', 'crate'],
+    ['stone', 'cobblestone', 'stone_bricks', 'mossy_bricks', 'cracked_bricks', 'dark_bricks', 'clay_bricks', 'sandstone_bricks', 'basalt_bricks', 'ice_bricks', 'marble', 'limestone',
+      'planks_oak', 'planks_pine', 'planks_dark', 'oak_log', 'pine_log', 'birch_log', 'palm_log', 'jungle_log', 'dead_log', 'ashen_log', 'shroom_stem', 'shroom_cap_red'],
+    ['slate', 'sandstone', 'basalt', 'obsidian', 'mossy_stone', 'shardstone', 'ember_rock', 'bedrock', 'bone_block', 'coral', 'clay', 'iron_block',
+      'gold_block', 'starmetal_block', 'thatch', 'roof_red', 'roof_blue', 'roof_green', 'glass', 'cloth_white', 'cloth_red', 'cloth_blue', 'cloth_yellow', 'shroom_cap_blue'],
+    ['grass', 'dry_grass', 'lush_grass', 'frost_grass', 'bog_grass', 'sporeturf', 'dirt', 'mud', 'farmland', 'path', 'sand', 'red_sand',
+      'coal_ore', 'copper_ore', 'iron_ore', 'silver_ore', 'gold_ore', 'starmetal_ore', 'aether_crystal', 'gem_ore', 'sunstone_ore', 'voidglass_ore', 'crystal_blue', 'crystal_violet'],
+    ['gravel', 'ash', 'snow', 'packed_snow', 'ice', 'oak_leaves', 'pine_leaves', 'birch_leaves', 'palm_leaves', 'jungle_leaves', 'autumn_leaves', 'blossom_leaves',
+      'snowy_leaves', 'bookshelf', 'crate', 'hay_bale', 'copper_block', 'stone', 'lava', 'lava', 'lava', 'water', 'water', 'water'],
   ];
   for (let x = -13; x <= 13; x++) for (let z = -14; z <= 5; z++) set(x, 0, z, 'stone');
-  // Each row is a wall two blocks high and two deep, stepped up towards the back so every top and front shows.
+  // Each row is a wall stepped up towards the back, so its front and top show.
   rows.forEach((row, r) => row.forEach((key, i) => {
-    for (let y = 1; y <= 2 + r; y++) for (let d = 0; d < 2; d++) set(i - 11, y, -2 - r * 3 - d, y >= r + 1 ? key : 'stone');
+    for (let y = 1; y <= 2 + r * 2; y++) for (let d = 0; d < 2; d++) set(i - 12, y, -r * 3 - d, y >= 1 + r * 2 ? key : 'stone');
   }));
-  return { x: ox + 0.5, y: oy + 1, z: oz + 3.5 };
+  return { x: ox, y: oy, z: oz };
+}
+
+/** Draw one frame through a camera at `eye` looking at `look` and return it as a PNG data URL. */
+function shootFree({ at, eye, look }) {
+  const { renderer, scene, camera } = window.__client.render.ctx;
+  const cam = camera.clone(false);
+  cam.fov = 60;
+  cam.updateProjectionMatrix();
+  cam.position.set(at.x + eye[0] + 0.5, at.y + eye[1], at.z + eye[2] + 0.5);
+  cam.lookAt(at.x + look[0] + 0.5, at.y + look[1], at.z + look[2] + 0.5);
+  cam.updateMatrixWorld(true);
+  renderer.setRenderTarget(null);
+  renderer.render(scene, cam);
+  return renderer.domElement.toDataURL('image/png');
 }
 
 (async () => {
@@ -121,7 +146,7 @@ function buildStage({ kind, ids }) {
       return { ...c.terrain.stats(), calls: info.calls, drawn: info.triangles };
     });
     console.log('town', JSON.stringify(town));
-    const built = new Set();
+    const stages = {};
     for (const name of names) {
       const view = VIEWS[name];
       if (!view) {
@@ -129,15 +154,14 @@ function buildStage({ kind, ids }) {
         failed = true;
         continue;
       }
-      if (view.stage && !built.has(view.stage)) {
+      if (view.stage && !stages[view.stage]) {
         // Load the chunks of the stage first, then build it.
         await t.eval(() => window.__dbg.teleport(400.5, 150, 420.5));
         await t.step(2);
         await settle();
-        view.at = await t.eval(buildStage, { kind: view.stage, ids: IDS });
-        built.add(view.stage);
+        stages[view.stage] = await t.eval(buildStage, { kind: view.stage, ids: IDS });
       }
-      const at = view.stage ? (view.at || VIEWS[Object.keys(VIEWS).find((k) => VIEWS[k].stage === view.stage && VIEWS[k].at)].at) : view;
+      const at = stages[view.stage];
       await t.eval(({ v, p }) => {
         const c = window.__client;
         const g = c.game;
@@ -146,15 +170,14 @@ function buildStage({ kind, ids }) {
         window.__dbg.teleport(p.x, y, p.z);
         window.__dbg.setTime(v.time);
         c.render.getLayer('atmosphere').setWeather('clear', true);
-        c.input.yaw = v.yaw;
-        c.input.pitch = v.pitch;
-        c.input.zoom = v.zoom;
-        g.player.yaw = v.yaw;
-      }, { v: view, p: at });
+        c.input.yaw = v.yaw || 0;
+        c.input.pitch = v.pitch || 0;
+        c.input.zoom = v.zoom || 5;
+        g.player.yaw = v.yaw || 0;
+      }, { v: view, p: at ? { x: at.x + 0.5, y: at.y + 6, z: at.z + 9.5 } : view });
       await t.step(3);
       await settle();
-      await t.eval((time) => window.__dbg.setTime(time), view.time);
-      await t.step(40);
+      if (!at) await t.step(40);
       await t.eval((time) => window.__dbg.setTime(time), view.time);
       await t.page.waitForTimeout(2500);
       const stats = await t.eval(() => {
@@ -162,7 +185,15 @@ function buildStage({ kind, ids }) {
         const info = c.render.ctx.renderer.info.render;
         return { tris: c.terrain.stats().triangles, calls: info.calls, drawn: info.triangles, pos: c.game.player.pos };
       });
-      console.log(name, JSON.stringify(stats), await t.shot(`surfaces-${tag}-${name}`));
+      let file;
+      if (at) {
+        const url = await t.eval(shootFree, { at, eye: view.eye, look: view.look });
+        file = path.join(OUT, `surfaces-${tag}-${name}.png`);
+        fs.writeFileSync(file, Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'));
+      } else {
+        file = await t.shot(`surfaces-${tag}-${name}`);
+      }
+      console.log(name, JSON.stringify(stats), file);
     }
     const errors = await t.allErrors();
     if (errors.length) {

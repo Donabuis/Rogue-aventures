@@ -58,9 +58,9 @@ void terrainWater(vec3 cell, float time) {
     shore += clamp(dot(g, centre - uv), -0.12, 0.12);
   }
 
-  vec3 shallow = vec3(0.10, 0.50, 0.47);
-  vec3 middle = sCol * vec3(0.75, 1.2, 0.72);
-  vec3 deep = vec3(0.010, 0.075, 0.24);
+  vec3 shallow = vec3(0.06, 0.56, 0.50);
+  vec3 middle = sCol * vec3(0.6, 1.4, 0.82);
+  vec3 deep = vec3(0.010, 0.10, 0.32);
   float d = floor(wDepth * 4.0 + h1(t) * 0.8 * sFine) * 0.25;
   sCol = mix(shallow, middle, smoothstep(0.5, 2.6, d));
   sCol = mix(sCol, deep, smoothstep(2.6, 7.0, d));
@@ -96,7 +96,7 @@ void terrainWater(vec3 cell, float time) {
     wFoam = max(edge * foamKeep, line * 0.6 * sin(roll * 3.1416) * sFine);
     // Open water: a few short crests.
     float crest = dot(wSlope, vec2(1.0)) + 0.12 * drift(uv * vec2(0.8, 1.6) + time * 0.12);
-    wFoam = max(wFoam, step(0.158, crest) * step(0.45, h1(vec2(floor(t.x / 3.0), t.y))) * 0.4 * sFine * smoothstep(1.5, 3.0, shore));
+    wFoam = max(wFoam, step(0.175, crest) * step(0.6, h1(vec2(floor(t.x / 3.0), t.y))) * 0.3 * sFine * smoothstep(1.5, 3.0, shore));
     wFoam = max(wFoam, step(1.0 - 0.02 * uWaterRain, h1(t + floor(time * 9.0) * 3.1)) * 0.6 * sFine);
     wGrain = h2(t + floor(time * 3.0) * 5.0);
   } else {
@@ -124,7 +124,7 @@ if (vTerrainMisc.y > 0.5) {
   } else {
     float tFresnel = pow(1.0 - tFacing, 4.0) * (1.0 - wFoam);
     vec3 tMirror = mix(uTerrainTint, uWaterSky, smoothstep(0.1, 0.7, tFacing));
-    outgoingLight = mix(outgoingLight, tMirror * tSkyLight, 0.04 + tFresnel * 0.62);
+    outgoingLight = mix(outgoingLight, tMirror * tSkyLight, 0.03 + tFresnel * 0.55);
     diffuseColor.a = mix(diffuseColor.a, 0.97, tFresnel);
     #if NUM_DIR_LIGHTS > 0
       vec3 tHalf = normalize(directionalLights[0].direction + tView);

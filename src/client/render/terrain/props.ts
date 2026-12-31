@@ -101,8 +101,8 @@ function vert(x: number, y: number, z: number, f: number): void {
   const pz = z - 8 + skz * y;
   const wx = (8 + px * rc + pz * rs) / 16;
   const wz = (8 - px * rs + pz * rc) / 16;
-  let m = 1;
-  if (glow === 0) m = f * (y < EDGE ? 0.8 + (0.2 * y) / EDGE : 1);
+  // Self-lit parts get no light from the scene, so their faces are told apart by a stronger step in brightness.
+  const m = glow === 0 ? f * (y < EDGE ? 0.8 + (0.2 * y) / EDGE : 1) : f * f * f;
   if (cls === SC.FLAME) s1 = Math.round(255 * Math.min(1, Math.max(0, (y - flame0) / (flame1 - flame0))));
   out.surface(cls, s1, s2, s3);
   out.vertex(ox + wx, oy + y / 16, oz + wz, nx, ny, nz, Math.min(255, cr * m), Math.min(255, cg * m), Math.min(255, cb * m), 0, lSky, lBlk, 0xf3, glow);
@@ -224,15 +224,18 @@ function flame(x: number, z: number, w: number, y: number, h: number, outer = 0x
   flame0 = y;
   flame1 = y + h;
   const seed = Math.floor(rnd() * 256);
-  const part = (hex: number, hw: number, a: number, b: number, dx: number, dz: number): void => {
+  const lx = x + span(-0.25, 0.25) * w;
+  const lz = z + span(-0.25, 0.25) * w;
+  const part = (hex: number, px: number, pz: number, hw: number, a: number, b: number, inset: number): void => {
     light(hex);
     cls = SC.FLAME;
     s2 = seed;
-    block(x + dx, z + dz, hw, y + h * a, y + h * b, NO_BOTTOM);
+    taper(px - hw, y + h * a, pz - hw, px + hw, y + h * b, pz + hw, inset, NO_BOTTOM);
   };
-  part(outer, w, 0, 0.42, 0, 0);
-  part(inner, w * 0.68, 0.42, 0.74, span(-0.3, 0.3) * w, span(-0.3, 0.3) * w);
-  part(tip, w * 0.36, 0.74, 1, 0, 0);
+  part(outer, x, z, w * 0.8, 0, 0.2, -w * 0.2);
+  part(outer, x, z, w, 0.2, 0.5, w * 0.28);
+  part(inner, lx, lz, w * 0.66, 0.5, 0.76, w * 0.24);
+  part(tip, lx, lz, w * 0.36, 0.76, 1, w * 0.24);
 }
 
 /** Turn the model so that its back (-Z) meets the first solid neighbour. Returns false when there is none. */
@@ -579,40 +582,47 @@ function chest(treasure: boolean, opened: boolean): void {
   const wood = treasure ? 0x7a3a2a : 0x8a5a2b;
   const lid = treasure ? 0x8f4632 : 0xa8723a;
   const trim = treasure ? GOLD : IRON_LIGHT;
-  const front = 14;
+  // Iron or gold straps on the corners leave the planks of the sides free.
+  const straps = (y0: number, y1: number): void => {
+    for (let i = 0; i < 4; i++) {
+      const x = i & 1 ? 12.8 : 1;
+      const z = i & 2 ? 12.2 : 2;
+      box(x, y0, z, x + 2.2, y1, z + 2.2, NO_TOP);
+    }
+  };
   paint(wood, SC.PLANKS);
-  box(1.4, 0, 2.4, 14.6, 8, front, NO_TOP);
+  box(1.4, 0, 2.4, 14.6, 8, 14, NO_TOP);
   paint(trim);
-  box(1, 0, 2, 2.8, 8, front + 0.4, NO_TOP);
-  box(13.2, 0, 2, 15, 8, front + 0.4, NO_TOP);
-  box(2.8, 6.8, 2, 13.2, 8.2, front + 0.4, NO_ENDS_X);
+  straps(0, 8);
+  box(1.1, 6.9, 2.1, 14.9, 8.2, 14.3);
   if (opened) {
     // The lid stands open against the back.
     paint(0x241810);
-    box(2.8, 8.21, 3.6, 13.2, 8.26, 12.8, NO_BOTTOM | NO_ENDS_X | NO_NZ | NO_PZ);
+    box(2.8, 8.21, 4, 13.2, 8.26, 12.8, NO_BOTTOM | NO_ENDS_X | NO_NZ | NO_PZ);
     paint(GOLD);
     block(5, 9, 0.8, 8.2, 9, NO_BOTTOM);
-    block(10.6, 6.4, 0.7, 8.2, 8.8, NO_BOTTOM);
+    block(10.6, 6.6, 0.7, 8.2, 8.8, NO_BOTTOM);
     paint(lid, SC.PLANKS);
-    box(1.4, 8.2, 1, 14.6, 15.4, 3.6);
+    box(1.4, 8.2, 1.2, 14.6, 15.2, 3.6);
     paint(trim);
-    box(1, 8.2, 0.8, 2.8, 15.8, 4);
-    box(13.2, 8.2, 0.8, 15, 15.8, 4);
+    box(1, 8.2, 1, 2.6, 15.6, 3.9);
+    box(13.4, 8.2, 1, 15, 15.6, 3.9);
+    box(6.8, 13.2, 1, 9.2, 15.6, 3.9);
     return;
   }
   paint(lid, SC.PLANKS);
-  box(1.4, 8.2, 2.4, 14.6, 11, front, NO_ENDS_Y);
-  taper(1.4, 11, 2.4, 14.6, 13, front, 1.4, NO_BOTTOM);
+  box(1.4, 8.2, 2.4, 14.6, 10.8, 14, NO_ENDS_Y);
+  taper(1.4, 10.8, 2.4, 14.6, 13, 14, 1.7, NO_BOTTOM);
   paint(trim);
-  box(1, 8.2, 2, 2.8, 11.4, front + 0.4, NO_BOTTOM);
-  box(13.2, 8.2, 2, 15, 11.4, front + 0.4, NO_BOTTOM);
-  box(3, 11, 3.4, 4.6, 13.3, front - 1, NO_BOTTOM);
-  box(11.4, 11, 3.4, 13, 13.3, front - 1, NO_BOTTOM);
+  box(3.2, 8.2, 2.1, 4.8, 11, 14.3, NO_BOTTOM);
+  box(11.2, 8.2, 2.1, 12.8, 11, 14.3, NO_BOTTOM);
+  box(3.2, 11, 3.6, 4.8, 13.3, 12.8, NO_BOTTOM);
+  box(11.2, 11, 3.6, 12.8, 13.3, 12.8, NO_BOTTOM);
   if (treasure) light(0xffd86a, 200);
   else paint(GOLD);
-  box(6.8, 6.2, front, 9.2, 9.6, front + 1, NO_NZ);
+  box(6.8, 6.2, 14.2, 9.2, 9.8, 15.2, NO_NZ);
   paint(0x2a2018);
-  box(7.6, 7.2, front + 1, 8.4, 8.4, front + 1.1, NO_NZ);
+  box(7.6, 7.2, 15.2, 8.4, 8.6, 15.3, NO_NZ);
 }
 
 function bed(hex: number): void {
@@ -1019,25 +1029,30 @@ function icicle(hex: number): void {
 }
 
 function stalagmite(hex: number): void {
-  const pile = (x: number, z: number, w: number, h: number): void => {
+  turn(Math.floor(rnd() * 4));
+  const spire = (x: number, z: number, w: number, h: number): void => {
     let y = 0;
     let r = w;
     let cx = x;
     let cz = z;
-    const tiers = w > 2.6 ? 4 : 2;
-    for (let i = 0; i < tiers; i++) {
-      const t = (h / tiers) * (0.8 + 0.13 * i);
-      paint(shade(hex, 0.9 + 0.08 * i), SC.STONE);
-      block(cx, cz, r, y, y + t, i ? NO_BOTTOM : 0);
-      y += t;
-      r *= 0.66;
-      cx += span(-0.4, 0.4);
-      cz += span(-0.4, 0.4);
+    for (let i = 0; i < 3; i++) {
+      const y1 = h * (0.24 + i * 0.25);
+      const inset = r * 0.2;
+      paint(shade(hex, 0.86 + 0.1 * i), SC.STONE);
+      taper(cx - r, y, cz - r, cx + r, y1, cz + r, inset, i ? NO_BOTTOM : 0);
+      y = y1;
+      r = (r - inset) * 0.86;
+      cx += span(-0.25, 0.25);
+      cz += span(-0.25, 0.25);
     }
+    paint(shade(hex, 1.2), SC.STONE);
+    point(cx, cz, r, y, h);
   };
-  pile(span(6.6, 9.4), span(6.6, 9.4), span(3.2, 4.2), span(11, 15));
-  if (rnd() < 0.7) pile(span(2.6, 4), span(10.6, 13), span(1.4, 2), span(4, 7));
-  if (rnd() < 0.6) pile(span(11.8, 13.2), span(3, 5), span(1.3, 1.9), span(3, 6));
+  spire(8, 8, span(2.6, 3.2), span(11.5, 15.6));
+  if (rnd() < 0.8) spire(4, 11.4, span(1.5, 1.9), span(5, 8));
+  if (rnd() < 0.7) spire(12, 5, span(1.3, 1.7), span(3.5, 6));
+  paint(shade(hex, 0.8), SC.STONE);
+  taper(3.4, 0, 4, 12.4, 1.3, 12.2, 1);
 }
 
 function emberVent(): void {
@@ -1056,24 +1071,25 @@ function emberVent(): void {
 
 function crystalCluster(hex: number): void {
   turn(Math.floor(rnd() * 4));
-  paint(0x5c5a6e);
-  taper(2.4, 0, 3, 13.6, 1.8, 13, 1);
-  const n = 4 + Math.floor(rnd() * 2);
+  paint(0x6a6880, SC.STONE);
+  taper(3, 0, 4, 11, 1.7, 12, 1);
+  taper(7, 0, 3, 13, 1.2, 9, 0.8);
+  const deep = shade(hex, 0.74);
+  const n = 5 + Math.floor(rnd() * 2);
   for (let i = 0; i < n; i++) {
     const a = (i / (n - 1)) * Math.PI * 2 + span(-0.3, 0.3);
-    const r = i === 0 ? 0 : span(2.4, 3.6);
-    const lean = i === 0 ? 0.06 : span(0.2, 0.34);
+    const r = i === 0 ? 0 : span(1.8, 3);
+    const lean = i === 0 ? 0.05 : span(0.24, 0.42);
     const x = 8 + Math.cos(a) * r;
     const z = 8 + Math.sin(a) * r;
-    const w = i === 0 ? span(1.7, 2.2) : span(0.9, 1.5);
-    const h = i === 0 ? span(9, 12) : span(4, 7.5);
+    const w = i === 0 ? span(1.6, 2) : span(0.8, 1.3);
+    const h = i === 0 ? span(11, 14.5) : span(5, 9);
     skx = Math.cos(a) * lean;
     skz = Math.sin(a) * lean;
-    paint(shade(hex, i & 1 ? 0.86 : 1.05), SC.CRYSTAL);
-    glow = 200;
-    block(x, z, w, 0.6, h * 0.72, NO_ENDS_Y);
-    light(shade(hex, 1.25), 235);
-    point(x, z, w, h * 0.72, h);
+    light(i & 1 ? deep : shade(hex, 0.88), 210);
+    taper(x - w * 0.8, 0.6, z - w * 0.8, x + w * 0.8, h * 0.64, z + w * 0.8, -w * 0.2, NO_ENDS_Y);
+    light(i & 1 ? hex : shade(hex, 1.16), 235);
+    point(x, z, w, h * 0.64, h);
   }
   skx = 0;
   skz = 0;

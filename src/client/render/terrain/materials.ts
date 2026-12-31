@@ -42,7 +42,7 @@ attribute vec4 aLight;
 varying vec3 vTerrainColor;
 varying vec4 vTerrainLight;
 varying vec4 vTerrainMisc;
-varying vec3 vTerrainCell;
+centroid varying vec3 vTerrainCell;
 uniform float uTerrainTime;
 #ifdef TERRAIN_DETAIL
   uniform float uDetailRange;
@@ -135,7 +135,7 @@ uniform vec3 uTerrainTint;
 varying vec3 vTerrainColor;
 varying vec4 vTerrainLight;
 varying vec4 vTerrainMisc;
-varying vec3 vTerrainCell;
+centroid varying vec3 vTerrainCell;
 
 float terrainHash(vec3 p) {
   p = fract(p * 0.1031);
@@ -157,7 +157,10 @@ float terrainHash(vec3 p) {
 const FRAGMENT_COLOR = /* glsl */ `
 sGlow = vTerrainLight.w;
 #ifdef TERRAIN_DETAIL
-  diffuseColor.rgb *= vTerrainColor;
+  // Plants are speckled in the same small cells as the ground, which fade with distance.
+  vec3 tVoxel = floor(vTerrainCell * 16.0 + 0.03);
+  float tNear = 1.0 - smoothstep(14.0, 34.0, length(vViewPosition));
+  diffuseColor.rgb *= vTerrainColor * (1.0 + (terrainHash(tVoxel) - 0.5) * 0.34 * tNear);
 #else
   float tJitter = (terrainHash(floor(vTerrainCell)) - 0.5) * 2.6 * vTerrainMisc.x;
   sCol = vTerrainColor * max(0.0, 1.0 + tJitter);

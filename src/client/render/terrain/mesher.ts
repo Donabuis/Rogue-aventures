@@ -20,7 +20,7 @@ import { hash3 } from '../../../core/rng';
 import { B, BLOCK_BY_ID, type BlockDef } from '../../../content/blocks';
 import {
   AROUND_ABOVE, AROUND_BELOW, AROUND_LIQUID_BELOW, AROUND_NX, AROUND_NZ, AROUND_PX, AROUND_PZ, AROUND_SAME_ABOVE,
-  AROUND_SAME_BELOW, AROUND_SAME_NX, AROUND_SAME_NZ, AROUND_SAME_PX, AROUND_SAME_PZ, emitPlant, plantPulses, plantShape,
+  AROUND_SAME_BELOW, AROUND_SAME_NX, AROUND_SAME_NZ, AROUND_SAME_PX, AROUND_SAME_PZ, emitPlant, emitSprig, plantPulses, plantShape,
 } from './plants';
 import { emitProp, isBulky, propShape } from './props';
 import { FACE_BOTTOM, FACE_SIDE, FACE_TOP, surfaceOf } from './surface';
@@ -146,6 +146,10 @@ const T_SHAPE = new Uint8Array(256);
 const T_OPAQUE = new Uint8Array(256);
 /** Occludes the corners of faces next to it: opaque cubes, and models that fill most of their cell. */
 const T_AO = new Uint8Array(256);
+/** Blocks that grow in water: their cells count as water when there is water beside or above them. */
+const T_AQUATIC = new Uint8Array(256);
+/** Leaf cubes, whose open faces grow sprigs. */
+const T_LEAVES = new Uint8Array(256);
 /** Panes that glow at night when there is a room behind them. */
 const T_WINDOW = new Uint8Array(256);
 const T_LIQUID = new Uint8Array(256);
@@ -188,9 +192,11 @@ export function rebuildMeshTables(): void {
     T_SHAPE[id] = shape;
     T_OPAQUE[id] = opaque ? 1 : 0;
     T_AO[id] = opaque || (prop && isBulky(prop)) ? 1 : 0;
+    T_AQUATIC[id] = shape === SHAPE_CROSS && (id === B.SEAWEED || id === B.CORAL_FAN) ? 1 : 0;
+    T_LEAVES[id] = shape === SHAPE_CUBE && leaves ? 1 : 0;
     T_WINDOW[id] = shape === SHAPE_CUBE && d.translucent && d.emissive === 0 ? 1 : 0;
     T_LIQUID[id] = shape === SHAPE_LIQUID ? 1 : 0;
-    T_TRANS[id] = opaque ? (leaves ? TRANS_LEAVES : 0) : shape === SHAPE_LIQUID ? TRANS_LIQUID : TRANS_CLEAR;
+    T_TRANS[id] = opaque ? (leaves ? TRANS_LEAVES : 0) : shape === SHAPE_LIQUID || T_AQUATIC[id] ? TRANS_LIQUID : TRANS_CLEAR;
     const emit = shape === SHAPE_NONE ? 0 : Math.max(0, Math.min(15, d.emissive | 0));
     T_EMIT[id] = emit;
     T_INFO[id] = (emit > 0 ? 1 : 0) | (shape === SHAPE_CROSS || shape === SHAPE_PROP ? 2 : 0);
@@ -289,10 +295,20 @@ function flood(light: Uint8Array): void {
 
 let crossCells = new Int32Array(1024);
 let crossCount = 0;
+/** Small shapes of the neighbour chunks; their cells may hold water too. */
+let outerCells = new Int32Array(1024);
+let outerCount = 0;
+
+function grown(list: Int32Array<ArrayBuffer>): Int32Array<ArrayBuffer> {
+  const bigger = new Int32Array(list.length * 2);
+  bigger.set(list);
+  return bigger;
+}
 
 /** Copy the 3x3 chunk neighbourhood into the padded volume and queue block light sources. */
 function loadVolume(chunks: ArrayLike<Uint8Array | null | undefined>, yTop: number): void {
   crossCount = 0;
+  outerCount = 0;
   for (let n = 0; n < 9; n++) {
     const dx = (n % 3) - 1;
     const dz = Math.floor(n / 3) - 1;
@@ -329,13 +345,14 @@ function loadVolume(chunks: ArrayLike<Uint8Array | null | undefined>, yTop: numb
             BLK[d + lx] = T_EMIT[id] as number;
             pushBucket(T_EMIT[id] as number, d + lx);
           }
-          if (centre && info & 2) {
-            if (crossCount === crossCells.length) {
-              const bigger = new Int32Array(crossCount * 2);
-              bigger.set(crossCells);
-              crossCells = bigger;
+          if (info & 2) {
+            if (centre) {
+              if (crossCount === crossCells.length) crossCells = grown(crossCells);
+              crossCells[crossCount++] = d + lx;
+            } else {
+              if (outerCount === outerCells.length) outerCells = grown(outerCells);
+              outerCells[outerCount++] = d + lx;
             }
-            crossCells[crossCount++] = d + lx;
           }
         }
       }
@@ -584,6 +601,22 @@ const DIR_NY = 3;
 const DIR_NZ = 5;
 /** Signed-byte normals per face direction: +X, -X, +Y, -Y, +Z, -Z. */
 const NORMALS = new Int8Array([127, 0, 0, -127, 0, 0, 0, 127, 0, 0, -127, 0, 0, 0, 127, 0, 0, -127]);
+
+const SPRIG_SEED = 0x71c3e5;
+let chunkX = 0;
+let chunkZ = 0;
+
+/** Some of the open faces of a leaf cube grow a sprig into the free cell `f` in front of them. */
+function growSprig(id: number, dir: number, s: number, a: number, b: number, y0: number, f: number): void {
+  if (T_SHAPE[P[f] as number] !== SHAPE_NONE) return;
+  const axis = dir >> 1;
+  const x = axis === 0 ? s : a;
+  const y = y0 + (axis === 1 ? s : b);
+  const z = axis === 0 ? a : axis === 1 ? b : s;
+  const hash = hash3(SPRIG_SEED + dir, chunkX + x, y, chunkZ + z);
+  if ((hash & 7) > (dir === DIR_PY ? 3 : 2)) return;
+  emitSprig(detailOut, dir, x, y, z, hash, S_SIDE, C_SIDE, id * 3, (SKY[f] as number) * 4, (BLK[f] as number) * 4);
+}
 
 const qx = new Float32Array(4);
 const qy = new Float32Array(4);
@@ -863,6 +896,7 @@ function sweep(dir: number, y0: number, y1: number): void {
 
         // Occlusion and light come from the 3x3 cells in the layer in front of the face.
         const f = c + N;
+        if (T_LEAVES[id] && dir !== DIR_NY) growSprig(id, dir, s, a, b, y0, f);
         // A model standing right on the face shades all of it.
         const under = T_AO[nb] as number;
         const oa0 = T_AO[P[f - SA] as number] as number;
@@ -997,6 +1031,24 @@ const COLUMN_SEED = 0x2c9d11;
 
 const isCube = (cell: number): boolean => T_SHAPE[P[cell] as number] === SHAPE_CUBE;
 
+/**
+ * Turn the cells of submerged plants into water once the plants themselves are drawn, so that the water
+ * around them has no holes and no inner walls.
+ */
+function floodCells(cells: Int32Array, count: number): void {
+  // Lists run from the bottom layer up; going down lets a whole stack of plants see the water above it.
+  for (let n = count - 1; n >= 0; n--) {
+    const cell = cells[n] as number;
+    const above = T_LIQUID[P[cell + SY] as number] as number;
+    const id = P[cell] as number;
+    if (T_SHAPE[id] !== SHAPE_CROSS) continue;
+    if (
+      above || (T_AQUATIC[id] && (T_LIQUID[P[cell - 1] as number] || T_LIQUID[P[cell + 1] as number] ||
+        T_LIQUID[P[cell - SZ] as number] || T_LIQUID[P[cell + SZ] as number]))
+    ) P[cell] = above ? (P[cell + SY] as number) : B.WATER;
+  }
+}
+
 /** Small shapes: vegetation goes to the detail mesh (see plants.ts), fixtures and models to the opaque mesh (props.ts). */
 function emitPlants(cx: number, cz: number): void {
   for (let n = 0; n < crossCount; n++) {
@@ -1069,7 +1121,11 @@ export function meshChunk(cx: number, cz: number, chunks: ArrayLike<Uint8Array |
   blendedOut.reset();
   detailOut.reset();
   quadCount = 0;
-  if (y0 < cTop) for (let dir = 0; dir < 6; dir++) sweep(dir, y0, cTop);
   emitPlants(cx, cz);
+  floodCells(outerCells, outerCount);
+  floodCells(crossCells, crossCount);
+  chunkX = cx * CS;
+  chunkZ = cz * CS;
+  if (y0 < cTop) for (let dir = 0; dir < 6; dir++) sweep(dir, y0, cTop);
   return { opaque: opaqueOut.finish(true), blended: blendedOut.finish(true), detail: detailOut.finish(false), quads: quadCount };
 }
