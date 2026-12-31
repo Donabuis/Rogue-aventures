@@ -27,7 +27,9 @@ export const FIGHT = {
   leashHeight: 18,
   leaveGrace: 3,
   /** The Warden turns back when it strays this far from the altar, and is brought back after `strayTime` seconds. */
-  roam: 17,
+  roam: 14,
+  /** Charges that would end farther from the altar than this are not started: the fight stays in the ring. */
+  chargeReach: 18,
   strayTime: 5,
   /** Seconds a stagger lasts when its poise breaks, and when its raised guard does. */
   stagger: 2.2,
@@ -181,6 +183,8 @@ export function createDirector(game: Game, onReset: (fight: Fight, reason: 'died
     }
     w.combat.targetId = player.id;
     w.combat.iframes = FIGHT.arrive;
+    // Rank already divides the poise damage a boss takes; it starts from the same pool it refills to.
+    w.combat.poise = 100;
     w.visual.hidden = true;
     fight = {
       info, zoneId, altar: { ...altar }, warden: w, echo: echoMods !== null, ai: createAIComponent(info.creature, altar, 0.3), state: 'arriving', timer: FIGHT.arrive,
@@ -323,6 +327,17 @@ export function createDirector(game: Game, onReset: (fight: Fight, reason: 'died
     return game.combat.useAbility(w, key, aim, player.id);
   }
 
+  /** True when an attack is a charge that would carry the Warden out of the ring. */
+  function leavesRing(f: Fight, key: string, player: Entity): boolean {
+    for (const fx of abilities.find(key)?.effects ?? []) {
+      if (fx.type !== 'dash') continue;
+      const w = f.warden.pos;
+      const k = fx.distance / Math.max(0.1, distXZ(w, player.pos));
+      return Math.hypot(w.x + (player.pos.x - w.x) * k - f.altar.x, w.z + (player.pos.z - w.z) * k - f.altar.z) > FIGHT.chargeReach;
+    }
+    return false;
+  }
+
   function startAttack(f: Fight, entry: KitEntry, player: Entity): void {
     if (!use(f, entry.ability, player)) {
       f.rest = 0.2;
@@ -339,7 +354,7 @@ export function createDirector(game: Game, onReset: (fight: Fight, reason: 'died
    * Weighted choice among the attacks that are ready and fit the distance. Attacks used lately are
    * unlikely, ones not shown yet are favoured, and two heavy attacks in a row call for a light one.
    */
-  function choose(f: Fight, gap: number): KitEntry | null {
+  function choose(f: Fight, player: Entity, gap: number): KitEntry | null {
     const cooldowns = f.warden.combat?.cooldowns ?? {};
     const heavies = isHeavy(abilities.find(f.recent[0])) && isHeavy(abilities.find(f.recent[1]));
     let total = 0;
@@ -350,6 +365,7 @@ export function createDirector(game: Game, onReset: (fight: Fight, reason: 'died
       // Behind its guard it only fends the player off.
       if (f.release && (heavy || entry.guard || entry.summon)) continue;
       if (entry.summon && livingHelpers(f) >= FIGHT.helperCap) continue;
+      if (leavesRing(f, entry.ability, player)) continue;
       let w = entry.weight;
       if (entry.ability === f.recent[0]) w *= heavy ? 0.1 : 0.5;
       else if (entry.ability === f.recent[1]) w *= 0.5;
@@ -365,7 +381,7 @@ export function createDirector(game: Game, onReset: (fight: Fight, reason: 'died
   function afterAttack(f: Fight, entry: KitEntry, player: Entity): void {
     const w = f.warden;
     if (entry.guard && !f.release && game.combat.hasStatus(w, 'shielded')) raiseGuard(f, entry.guard.release);
-    if (f.repeats > 0) {
+    if (f.repeats > 0 && !leavesRing(f, entry.ability, player)) {
       f.repeats--;
       // A repeat is one attack in several beats, so its own cooldown does not hold it up.
       if (w.combat) delete w.combat.cooldowns[entry.ability];
@@ -384,7 +400,7 @@ export function createDirector(game: Game, onReset: (fight: Fight, reason: 'died
     const dx = player.pos.x - w.pos.x;
     const dz = player.pos.z - w.pos.z;
     const d = Math.hypot(dx, dz) || 1;
-    if (distXZ(w.pos, f.altar) > FIGHT.roam && distXZ(player.pos, f.altar) > FIGHT.roam - 2) {
+    if (distXZ(w.pos, f.altar) > FIGHT.roam && distXZ(player.pos, f.altar) > FIGHT.roam - 1) {
       goTo(f, f.altar, true, dt);
       return;
     }
@@ -499,7 +515,7 @@ export function createDirector(game: Game, onReset: (fight: Fight, reason: 'died
         return;
       }
       const gap = gapTo(w, player);
-      const entry = choose(f, gap);
+      const entry = choose(f, player, gap);
       if (entry) {
         startAttack(f, entry, player);
         return;

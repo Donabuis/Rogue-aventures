@@ -75,10 +75,10 @@ export const WARDENS: readonly WardenInfo[] = [
     phaseLines: ['Orrowmane lowers its head and does not lift it again.', 'Orrowmane shakes loose a hundred summers of wool and burrs.'],
     kit: [
       quick('w_orrow_sweep', 2.9),
-      heavy('w_orrow_stampede', 1, 4, 13, 1.7, { repeat: [1, 2, 3], weight: 3 }),
+      heavy('w_orrow_stampede', 1, 2, 13, 1.7, { repeat: [1, 2, 3], weight: 3 }),
       heavy('w_orrow_quake', 1, 0, 4, 1.6),
-      heavy('w_orrow_upheaval', 1, 3, 17, 0.9, { repeat: [1, 1, 2] }),
-      heavy('w_orrow_leap', 2, 5, 13, 1.5),
+      heavy('w_orrow_upheaval', 1, 0, 17, 0.9, { repeat: [1, 1, 2] }),
+      heavy('w_orrow_leap', 2, 3, 13, 1.5),
       heavy('w_orrow_call', 3, 0, 20, 0.6, { summon: true }),
     ],
   }, {
@@ -92,8 +92,8 @@ export const WARDENS: readonly WardenInfo[] = [
     kit: [
       quick('w_heth_limb', 3.4),
       heavy('w_heth_timber', 1, 0, 11, 1.7),
-      heavy('w_heth_roots', 1, 2, 19, 1, { repeat: [2, 3, 4] }),
-      heavy('w_heth_stride', 1, 5, 12, 1.5),
+      heavy('w_heth_roots', 1, 0, 19, 1, { repeat: [2, 3, 4] }),
+      heavy('w_heth_stride', 1, 3, 12, 1.5),
       heavy('w_heth_saplings', 2, 0, 20, 0.6, { summon: true }),
       heavy('w_heth_thicket', 3, 0, 17, 0.8, { repeat: [1, 1, 2] }),
     ],
@@ -107,7 +107,7 @@ export const WARDENS: readonly WardenInfo[] = [
     phaseLines: ['The lights in Veshtal\'s antlers go out one by one.', 'It is noon. It is also midnight. Veshtal prefers midnight.'],
     kit: [
       quick('w_vesh_rake', 3),
-      heavy('w_vesh_charge', 1, 4, 14, 1.6, { repeat: [1, 2, 2], weight: 3 }),
+      heavy('w_vesh_charge', 1, 2, 14, 1.6, { repeat: [1, 2, 2], weight: 3 }),
       heavy('w_vesh_needles', 1, 4, 17, 1),
       heavy('w_vesh_dark', 1, 0, 19, 1.1, { repeat: [1, 3, 4] }),
       heavy('w_vesh_hunt', 2, 0, 20, 0.6, { summon: true }),
@@ -125,9 +125,9 @@ export const WARDENS: readonly WardenInfo[] = [
       quick('w_ulm_fist', 3.1),
       heavy('w_ulm_freeze', 1, 0, 6, 2, { weight: 3 }),
       heavy('w_ulm_breath', 1, 0, 7.5, 1.5),
-      heavy('w_ulm_slam', 1, 5, 13, 1.5),
-      heavy('w_ulm_hail', 1, 5, 19, 0.9, { repeat: [1, 2, 2] }),
-      heavy('w_ulm_furrow', 2, 2, 14, 1.4, { repeat: [1, 2, 3] }),
+      heavy('w_ulm_slam', 1, 3, 13, 1.5),
+      heavy('w_ulm_hail', 1, 2, 19, 0.9, { repeat: [1, 2, 2] }),
+      heavy('w_ulm_furrow', 2, 0, 14, 1.4, { repeat: [1, 2, 3] }),
     ],
   }, {
     family: 'humanoid', model: 'yeti', scale: 2, speed: 5.6, colors: { body: 0xd6e8f4, belly: 0x86aec8, accent: 0x5fc4ff, horn: 0x3a4a62, eyes: 0x9ff0ff },
@@ -139,9 +139,9 @@ export const WARDENS: readonly WardenInfo[] = [
     phaseLines: ['Karrundel sets its feet, and the hall leans.', 'Something breaks loose inside Karrundel, and keeps rolling.'],
     kit: [
       quick('w_karr_fist', 3.2),
-      heavy('w_karr_rocks', 1, 5, 19, 1),
+      heavy('w_karr_rocks', 1, 2, 19, 1),
       heavy('w_karr_avalanche', 1, 0, 14, 1.9),
-      heavy('w_karr_roll', 1, 5, 14, 1.6, { repeat: [1, 1, 2] }),
+      heavy('w_karr_roll', 1, 2, 14, 1.6, { repeat: [1, 1, 2] }),
       heavy('w_karr_patience', 2, 0, 20, 0.4, { guard: { release: 'w_karr_shatter' }, weight: 3 }),
     ],
   }, {
@@ -154,11 +154,11 @@ export const WARDENS: readonly WardenInfo[] = [
     phaseLines: ['Light leaks from the seams of Ozzamir\'s shell.', 'Ozzamir opens its wings. There is a second sun in the pit.'],
     kit: [
       quick('w_ozz_horn', 2.9),
-      heavy('w_ozz_lance', 1, 2, 16, 1.5, { repeat: [1, 2, 3], weight: 3 }),
+      heavy('w_ozz_lance', 1, 0, 16, 1.5, { repeat: [1, 2, 3], weight: 3 }),
       heavy('w_ozz_glass', 1, 0, 17, 0.9, { repeat: [1, 1, 2] }),
-      heavy('w_ozz_burrow', 1, 4, 14, 1.6),
+      heavy('w_ozz_burrow', 1, 2, 14, 1.6),
       heavy('w_ozz_noon', 2, 0, 6, 2),
-      heavy('w_ozz_embers', 3, 2, 17, 1.1),
+      heavy('w_ozz_embers', 3, 0, 17, 1.1),
     ],
   }, {
     family: 'insect', model: 'beetle', scale: 3.6, speed: 5.8, colors: { body: 0xc88a24, belly: 0x7a4e1a, accent: 0xffd860, legs: 0x4a3018, horn: 0xf0b83a, eyes: 0xfff2a0 },
@@ -170,11 +170,11 @@ export const WARDENS: readonly WardenInfo[] = [
     phaseLines: ['The hair on your arms stands up. Tarrakhai is smiling.', 'Clouds pile up over the ring, and only over the ring.'],
     kit: [
       quick('w_tarr_maul', 2.8),
-      heavy('w_tarr_pounce', 1, 4, 13, 1.4, { repeat: [1, 1, 2] }),
+      heavy('w_tarr_pounce', 1, 3, 13, 1.4, { repeat: [1, 1, 2] }),
       heavy('w_tarr_strike', 1, 0, 22, 1.5, { repeat: [3, 4, 6], weight: 3 }),
       heavy('w_tarr_clap', 1, 0, 4.5, 1.6),
       heavy('w_tarr_pack', 2, 0, 20, 0.6, { summon: true }),
-      heavy('w_tarr_run', 3, 4, 15, 1.6, { repeat: [1, 2, 3] }),
+      heavy('w_tarr_run', 3, 2, 15, 1.6, { repeat: [1, 2, 3] }),
     ],
   }, {
     family: 'beast', model: 'hound', scale: 2.9, speed: 7.6, colors: { body: 0xc89640, belly: 0xf2dea4, accent: 0x26346a, eyes: 0xfff27a },
@@ -187,8 +187,8 @@ export const WARDENS: readonly WardenInfo[] = [
     kit: [
       quick('w_sess_lash', 3.8),
       heavy('w_sess_perfume', 1, 0, 17, 0.8, { repeat: [1, 2, 2] }),
-      heavy('w_sess_snare', 1, 2, 12, 1.3, { repeat: [1, 2, 2] }),
-      heavy('w_sess_lunge', 1, 5, 12, 1.5),
+      heavy('w_sess_snare', 1, 0, 12, 1.3, { repeat: [1, 2, 2] }),
+      heavy('w_sess_lunge', 1, 3, 12, 1.5),
       heavy('w_sess_devour', 2, 0, 3.6, 2, { weight: 3 }),
       heavy('w_sess_brood', 3, 0, 20, 0.6, { summon: true }),
     ],
@@ -203,8 +203,8 @@ export const WARDENS: readonly WardenInfo[] = [
     kit: [
       quick('w_mirr_snap', 3),
       heavy('w_mirr_gas', 1, 0, 17, 0.9, { repeat: [1, 2, 3] }),
-      heavy('w_mirr_slide', 1, 4, 14, 1.8, { repeat: [1, 1, 2] }),
-      heavy('w_mirr_mud', 1, 5, 19, 1),
+      heavy('w_mirr_slide', 1, 2, 14, 1.8, { repeat: [1, 1, 2] }),
+      heavy('w_mirr_mud', 1, 2, 19, 1),
       heavy('w_mirr_withdraw', 2, 0, 20, 0.4, { guard: { release: 'w_mirr_geyser' }, weight: 3 }),
     ],
   }, {
@@ -219,8 +219,8 @@ export const WARDENS: readonly WardenInfo[] = [
       quick('w_vorc_rend', 3.4),
       heavy('w_vorc_breath', 1, 0, 8, 1.6),
       heavy('w_vorc_ground', 1, 0, 19, 0.9, { repeat: [1, 2, 3], weight: 3 }),
-      heavy('w_vorc_dive', 1, 5, 14, 1.5),
-      heavy('w_vorc_rain', 2, 2, 17, 1.2),
+      heavy('w_vorc_dive', 1, 3, 14, 1.5),
+      heavy('w_vorc_rain', 2, 0, 17, 1.2),
       heavy('w_vorc_kindle', 3, 0, 20, 0.6, { summon: true }),
     ],
   }, {
@@ -235,7 +235,7 @@ export const WARDENS: readonly WardenInfo[] = [
       quick('w_ymor_cap', 2.9),
       heavy('w_ymor_choke', 1, 0, 17, 0.8, { repeat: [1, 1, 2] }),
       heavy('w_ymor_drift', 1, 3, 19, 1),
-      heavy('w_ymor_bound', 1, 4, 12, 1.6, { repeat: [1, 2, 3], weight: 3 }),
+      heavy('w_ymor_bound', 1, 2, 12, 1.6, { repeat: [1, 2, 3], weight: 3 }),
       heavy('w_ymor_sprout', 2, 0, 20, 0.6, { summon: true }),
       heavy('w_ymor_pulse', 3, 0, 5.5, 1.8),
     ],
@@ -249,9 +249,9 @@ export const WARDENS: readonly WardenInfo[] = [
     phaseLines: ['Quarrelglass turns, and for a moment there are nine of it.', 'The horizon shifts a hand\'s breadth to the left. Quarrelglass is singing.'],
     kit: [
       quick('w_quar_facet', 3.2),
-      heavy('w_quar_lance', 1, 2, 17, 1.4, { repeat: [1, 3, 4], weight: 3 }),
-      heavy('w_quar_fan', 1, 3, 17, 1),
-      heavy('w_quar_refract', 1, 5, 15, 1.4),
+      heavy('w_quar_lance', 1, 0, 17, 1.4, { repeat: [1, 3, 4], weight: 3 }),
+      heavy('w_quar_fan', 1, 4, 17, 1),
+      heavy('w_quar_refract', 1, 3, 15, 1.4),
       heavy('w_quar_mirror', 2, 0, 20, 0.4, { guard: { release: 'w_quar_burst' }, weight: 3 }),
     ],
   }, {

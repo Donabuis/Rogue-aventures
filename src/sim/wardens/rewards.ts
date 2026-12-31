@@ -5,6 +5,7 @@ import { boons, items } from '../../content';
 import { LEVEL_CAP, MAX_WORLD_TIER, tierForLevel, xpToNext } from '../balance';
 import { isGearDef } from '../items/gear';
 import type { ItemDef } from '../items/types';
+import { setStatMods } from '../stats/stats';
 
 /** Boon kept for the first land a character frees. */
 const FIRST_BOON = 'ember_first_flame';
@@ -12,6 +13,8 @@ const CHOICES = 3;
 /** Share of a level paid for freeing a land, and for beating an echo, on top of the kill itself. */
 const LIBERATION_XP = 0.35;
 const ECHO_XP = 0.2;
+/** Glide speed gained with the second glider tier. */
+const GLIDER_BONUS = 0.25;
 /** Every so many freed lands, the world tier cap rises. */
 const WORLD_TIER_EVERY = 4;
 
@@ -36,6 +39,11 @@ export function drawBoons(game: Game, player: Entity, zoneId: string, victory: n
 
 const explain = (game: Game, title: string, subtitle: string): void => game.events.emit('ui:banner', { title, subtitle, kind: 'discover' });
 
+/** Movement knows only whether there is a glider; what its second tier adds is applied here. */
+export function applyGliderTier(player: Entity): void {
+  setStatMods(player, 'unlock:glider', (player.player?.unlocks.glider ?? 0) >= 2 ? [{ stat: 'glideSpeed', pct: GLIDER_BONUS }] : []);
+}
+
 /** The reward ladder: what the `count`-th freed land unlocks for good. */
 export function grantLadder(game: Game, player: Entity, count: number): void {
   const progression = game.progression;
@@ -47,7 +55,7 @@ export function grantLadder(game: Game, player: Entity, count: number): void {
     explain(game, 'The saddle', 'Large tamed companions will now carry you.');
   } else if (count === 3 && progression.unlockTier(player, 'glider') < 2) {
     progression.grantUnlock(player, 'glider', 2);
-    explain(game, 'Wider wings', 'Your glider flies farther and falls more slowly.');
+    explain(game, 'Wider wings', `Your glider flies ${Math.round(GLIDER_BONUS * 100)}% faster.`);
   }
   if (count % WORLD_TIER_EVERY === 0) {
     const next = (player.player?.maxWorldTier ?? 0) + 1;
