@@ -3,9 +3,9 @@ import { Ambience, type CritterDef } from './ambience';
 import { type BusLevels, type Mixer, createMixer } from './bus';
 import { FAR_DISTANCE, airCutoff } from './maths';
 import { MusicPlayer } from './music/player';
-import { type Scene, chooseMusic } from './scene';
+import { type MusicChoice, type Scene, chooseMusic } from './scene';
 import { type SfxRecipe, buildCue } from './sfx';
-import { type Layer } from './spec';
+import type { Layer } from './spec';
 import { type NoiseBank, createNoiseBank, renderLayers } from './synth';
 import { MAX_VOICES, VoicePool } from './voices';
 
@@ -36,9 +36,10 @@ export class AudioEngine {
   readonly mixer: Mixer;
   readonly music: MusicPlayer;
   readonly ambience: Ambience;
-  readonly voices = new VoicePool<VoiceHandle>(MAX_VOICES, (handle) => this.release(handle));
+  readonly voices = new VoicePool<VoiceHandle>(MAX_VOICES, (handle, now) => this.release(handle, now));
   private readonly bank: NoiseBank;
   private readonly rng: Rng;
+  private choice: MusicChoice | null = null;
 
   constructor(readonly ctx: BaseAudioContext, seed: number) {
     this.rng = new Rng(hash2(seed, 11, 0x5f));
@@ -52,14 +53,20 @@ export class AudioEngine {
     this.mixer.setLevels(levels, seconds);
   }
 
-  /** Follow the surroundings. `scene` null is the silence of a loading screen. */
-  update(scene: Scene | null, dt: number, music: boolean): void {
-    const now = this.ctx.currentTime;
-    this.voices.sweep(now);
+  /**
+   * Follow the surroundings (null is the silence of a loading screen). Call a few times per second;
+   * `dt` is the time since the last call, during which ambience one-shots may start.
+   */
+  follow(scene: Scene | null, now: number, dt: number): void {
     this.ambience.update(scene, now, dt);
-    if (!scene) return;
-    this.mixer.setSpace(scene.underwater, ECHO_OPEN + (ECHO_CAVE - ECHO_OPEN) * scene.underground);
-    if (music) this.music.advance(now, chooseMusic(scene));
+    if (scene) this.mixer.setSpace(scene.underwater, ECHO_OPEN + (ECHO_CAVE - ECHO_OPEN) * scene.underground);
+    this.choice = scene ? chooseMusic(scene) : null;
+  }
+
+  /** Schedule the music that is due. Call every frame. */
+  advance(now: number): void {
+    this.voices.sweep(now);
+    if (this.choice) this.music.advance(now, this.choice);
   }
 
   /** Play a cue. False when it is inaudible or every voice is busy with something louder. */
@@ -71,12 +78,7 @@ export class AudioEngine {
 
   /** Stop the effects of the game world, for a pause. */
   stopWorldVoices(): void {
-    const { voices } = this.voices;
-    for (let i = voices.length - 1; i >= 0; i--) {
-      if (voices[i].handle.ui) continue;
-      this.release(voices[i].handle);
-      voices.splice(i, 1);
-    }
+    this.voices.stop((handle) => !handle.ui, this.ctx.currentTime);
   }
 
   private playCritter(def: CritterDef, at: number): void {
@@ -86,7 +88,7 @@ export class AudioEngine {
 
   private start(layers: Layer[], gain: number, reverb: number, place: Placement, when: number, bus: AudioNode, ui: boolean): boolean {
     const { ctx } = this;
-    if (!this.voices.reserve(gain, ctx.currentTime)) return false;
+    if (!this.voices.reserve(gain, when)) return false;
     const amp = ctx.createGain();
     amp.gain.value = gain;
     const end = renderLayers(ctx, this.bank, layers, amp, when, this.rng);
@@ -114,10 +116,7 @@ export class AudioEngine {
     return true;
   }
 
-  private release(handle: VoiceHandle): void {
-    const now = this.ctx.currentTime;
+  private release(handle: VoiceHandle, now: number): void {
     handle.amp.gain.setTargetAtTime(0, now, RELEASE_SECONDS / 3);
-    // The sources stop by themselves; cutting the voice loose lets the graph drop them early.
-    if (this.ctx instanceof AudioContext) globalThis.setTimeout(() => handle.amp.disconnect(), RELEASE_SECONDS * 2000);
   }
 }

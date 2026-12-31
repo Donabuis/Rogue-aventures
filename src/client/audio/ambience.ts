@@ -1,5 +1,5 @@
 import { clamp01, smoothstep } from '../../core/math';
-import { type Rng } from '../../core/rng';
+import type { Rng } from '../../core/rng';
 import type { Scene } from './scene';
 import { type Layer, noise, tone } from './spec';
 import type { NoiseBank } from './synth';

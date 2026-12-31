@@ -15,7 +15,7 @@ export interface Voice<T> {
 export class VoicePool<T> {
   readonly voices: Voice<T>[] = [];
 
-  constructor(readonly cap: number, private readonly release: (handle: T) => void) {}
+  constructor(readonly cap: number, private readonly release: (handle: T, now: number) => void) {}
 
   /** Forget voices that have ended. */
   sweep(now: number): void {
@@ -39,7 +39,7 @@ export class VoicePool<T> {
       if (a.gain < b.gain || (a.gain === b.gain && a.start < b.start)) victim = i;
     }
     if (this.voices[victim].gain > gain) return false;
-    this.release(this.voices[victim].handle);
+    this.release(this.voices[victim].handle, now);
     this.voices.splice(victim, 1);
     return true;
   }
@@ -48,9 +48,15 @@ export class VoicePool<T> {
     this.voices.push({ gain, start, end, handle });
   }
 
-  releaseAll(): void {
-    for (const voice of this.voices) this.release(voice.handle);
-    this.voices.length = 0;
+  /** Stop the voices that match. */
+  stop(match: (handle: T) => boolean, now: number): void {
+    const list = this.voices;
+    let kept = 0;
+    for (const voice of list) {
+      if (match(voice.handle)) this.release(voice.handle, now);
+      else list[kept++] = voice;
+    }
+    list.length = kept;
   }
 }
 

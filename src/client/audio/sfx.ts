@@ -1,5 +1,5 @@
 import type { SfxName } from '../../core/event-types';
-import { clamp01, lerp } from '../../core/math';
+import { clamp, clamp01, lerp } from '../../core/math';
 import { type Rng, hashString } from '../../core/rng';
 import { type Layer, noise, tone } from './spec';
 
@@ -235,7 +235,7 @@ export const SFX: Record<KnownSfx, SfxRecipe> = {
 
   // Creatures
   creature_growl: world(0.55, 0.25, 0.08, (r, p) => voice(r.range(82, 98) * p, 1.25, 0.09, 0.22, 0.32, 0.45, 0.9)),
-  creature_hurt: world(0.5, 0.12, 0.06, (r, p) => voice(r.range(210, 250) * p, 1.35, 0.012, 0.04, 0.15, 0.4, 0.5)),
+  creature_hurt: world(0.5, 0.3, 0.06, (r, p) => voice(r.range(210, 250) * p, 1.35, 0.012, 0.04, 0.15, 0.4, 0.5)),
   creature_death: world(0.6, 0.08, 0.12, (r, p) => [...voice(r.range(170, 195) * p, 0.8, 0.02, 0.08, 0.5, 0.42, 0.7), ...thud(80, 0.2, 0.3, 0.28)]),
   boss_roar: world(0.95, 1.2, 0.35, (r, p) => [...voice(r.range(52, 58) * p, 1.5, 0.18, 0.7, 0.9, 0.6, 1.2), ...voice(79 * p, 1.3, 0.25, 0.5, 0.8, 0.3, 0.9), noise(180, { color: 'brown', type: 'lowpass', a: 0.2, h: 0.5, d: 1, v: 0.7 })]),
   boss_defeat: { build: (r, p) => [
@@ -304,7 +304,8 @@ export function buildCue(recipe: SfxRecipe, pitch: number, r: Rng): Layer[] {
   return recipe.build(r, recipe.tuned ? p : p * (1 + r.range(-PITCH_VARIATION, PITCH_VARIATION)));
 }
 
-/** The voice pitch of a source (0.72 .. 1.38): every creature kind keeps its own voice. */
-export function sourcePitch(source: string): number {
-  return 0.72 + ((hashString(source) >>> 7) % 1000) * 0.00066;
+/** The voice pitch of a source: every creature kind keeps its own voice (0.8 .. 1.25), and big bodies sound deeper. */
+export function sourcePitch(source: string, height = 1.4): number {
+  const own = 0.8 * Math.pow(1.5625, ((hashString(source) >>> 7) % 1000) / 1000);
+  return own * clamp(Math.pow(1.4 / Math.max(0.1, height), 0.3), 0.7, 1.45);
 }
