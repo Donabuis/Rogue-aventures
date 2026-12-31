@@ -1,7 +1,7 @@
 import { CHUNK_SIZE, SEA_LEVEL } from '../../../core/constants';
 import { type CellSource, KIND_LAND, KIND_LAVA, KIND_WATER } from './cells';
 import type { Landmark } from './landmarks';
-import type { CellBox } from './palette';
+import { type CellBox, mixRgb } from './palette';
 
 /**
  * Builds the geometry of one level of the distant landscape as a list of quads ("instances"), four
@@ -28,7 +28,7 @@ export const INSTANCE_BYTES = 16;
 
 /** A side face taller than this many cell sizes above its foot shows bare rock instead of an earthy slope. */
 const ROCK_STEP = 0.9;
-/** Side faces reach this far below the lower cell's top, so sinking cells under the detailed terrain opens no gap. */
+/** Side faces reach this far below the lower cell's top, so sinking a cell under the detailed terrain opens no gap. */
 const FOOT_DEPTH = 2;
 /** Chunk-border skirts: where a level can border on detailed chunks, every chunk line gets a face this tall. */
 const SKIRT_HEIGHT = 4;
@@ -325,7 +325,9 @@ export class LevelBuilder {
     const foot = this.y[b] as number;
     const height = (this.y[a] as number) - foot;
     if (height <= 0) return;
-    const color = (this.ground[a] as number) - foot > ROCK_STEP * cell ? (this.rock[a] as number) : (this.side[a] as number);
+    let color = (this.ground[a] as number) - foot > ROCK_STEP * cell ? (this.rock[a] as number) : (this.side[a] as number);
+    // A low step across a wide cell is a gentle slope: a full-strength edge would draw a grid over the plains.
+    if (cell > 4 && height <= 2) color = mixRgb(this.top[a] as number, color, 0.5);
     this.push(x, foot - FOOT_DEPTH, z, height + FOOT_DEPTH, color, face);
   }
 

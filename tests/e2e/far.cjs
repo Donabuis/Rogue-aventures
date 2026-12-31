@@ -23,7 +23,7 @@ const VIEWS = [
   { name: 'panorama-night', ...PEAK, search: 60, look: { x: 180, z: -500 }, time: 0.0, pitch: -0.16, zoom: 14 },
   { name: 'morning', x: 620, z: 330, search: 40, lift: 70, look: { x: 960, z: 560 }, time: 0.285, pitch: -0.16, zoom: 14 },
   { name: 'coast', x: 700, z: -416, search: 0, lift: 60, look: { x: 1060, z: -404 }, time: 0.4, pitch: -0.2, zoom: 12 },
-  { name: 'ground', x: -1158, z: -912, search: 0, look: { x: -300, z: -930 }, time: 0.58, pitch: -0.02, zoom: 9 },
+  { name: 'ground', x: -1158, z: -912, search: 0, lift: 4, look: { x: -300, z: -960 }, time: 0.58, pitch: -0.06, zoom: 9 },
   { name: 'lands', x: -700, z: 880, search: 120, look: { x: -1295, z: 1011 }, time: 0.55, pitch: -0.18, zoom: 14, lift: 25 },
   { name: 'loading', x: 1126, z: 606, search: 120, look: { x: 1455, z: 521 }, time: 0.45, pitch: -0.2, zoom: 14, loading: true },
 ];

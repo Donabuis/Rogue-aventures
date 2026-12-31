@@ -49,7 +49,7 @@ export const LAVA_COLOR = top(B.LAVA);
 const WATER_COLOR = top(B.WATER);
 /** The bed shines through the shallows and the deep is darker, as with the translucent near water. */
 const WATER_SHALLOW = mixRgb(WATER_COLOR, 0x7fd8cf, 0.45);
-const WATER_DEEP = scaleRgb(WATER_COLOR, 0.82);
+const WATER_DEEP = scaleRgb(WATER_COLOR, 0.93);
 
 /** Colour of open water `depth` blocks deep. `r` is a per-cell hash. */
 export function waterColor(depth: number, r: number): number {
@@ -132,7 +132,7 @@ export function rockColor(biome: number, y: number, r: number): number {
 
 /** Gradient (blocks of height per block of distance, towards the steepest neighbour) from which a cell's top is bare rock. */
 export function steepGradient(cell: number): number {
-  return 1.5 * Math.sqrt(4 / cell);
+  return 2.2 * Math.sqrt(4 / cell);
 }
 
 /**
@@ -344,7 +344,7 @@ export function shadeCell(out: CellShade, biome: number, ground: number, gradien
     out.raise = Math.round(crown * 0.62);
     out.top = mixRgb(out.top, scaleRgb(leaf, 0.84 + r2 * 0.2), cover + 0.15);
     out.side = flank;
-    if (((r >>> 24) & 7) > 4) return;
+    if (((r >>> 24) & 7) > 3) return;
     const w = growth === 'cone' ? cell >> 1 : cell - 2 - (cell >> 3);
     addBox(out, cell, w, u, v, out.raise, growth === 'cone' ? crown * 0.55 : crown * 0.28, leafTop, flank);
   } else {

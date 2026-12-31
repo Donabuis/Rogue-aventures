@@ -81,8 +81,8 @@ vFarColor = mix(farSrgb / 12.92, pow((farSrgb + 0.055) / 1.055, vec3(2.4)), step
 vFarShade = vec4(aShade.xy / ${f(HORIZON_SCALE)}, aShade.z / 255.0, farGlow + 2.0 * farWater);
 vFarNormal = objectNormal;
 vFarRise = vec2(position.y * aCell.w, aCell.w);
-// Lie just below the detailed surface wherever that is present. The whole face moves by the chunk it borders on.
-vec2 farAt = aCell.xz + modelMatrix[3].xz + 0.5 * uFarCell * (farFace < 0.5 || farWater > 0.5 ? vec2(1.0) : vec2(abs(objectNormal.z), abs(objectNormal.x))) + objectNormal.xz;
+// Lie just below the detailed surface wherever that is present. A side face moves with the top it hangs from.
+vec2 farAt = aCell.xz + modelMatrix[3].xz + 0.5 * farWidth * (farFace < 0.5 || farWater > 0.5 ? vec2(1.0) : abs(objectNormal.zx)) - objectNormal.xz;
 vec2 farChunk = floor(farAt / ${f(CHUNK_SIZE)});
 vec2 farOff = abs(farChunk - uFarPlayer);
 float farCovered = max(farOff.x, farOff.y) > ${f(COVERAGE_REACH)} ? 0.0 : texture2D(uFarCoverage, (farChunk + 0.5) / ${f(COVERAGE_SIZE)}).r;
@@ -184,8 +184,8 @@ reflectedLight.indirectDiffuse += diffuseColor.rgb * uFarMin;
 const FRAGMENT_OUTPUT = /* glsl */ `
 if (farIsWater) {
   vec3 farView = normalize(vViewPosition);
-  float farFresnel = pow(1.0 - saturate(dot(normal, farView)), 4.0);
-  outgoingLight = mix(outgoingLight, uFarTint * uFarSky, farFresnel * 0.6);
+  float farFresnel = pow(1.0 - saturate(dot(normal, farView)), 3.0);
+  outgoingLight = mix(outgoingLight, uFarTint * uFarSky, farFresnel * 0.55);
   #if NUM_DIR_LIGHTS > 0
     vec3 farHalf = normalize(directionalLights[0].direction + farView);
     outgoingLight += directionalLights[0].color * floor(pow(saturate(dot(normal, farHalf)), 160.0) * 4.0 + 0.3) * 0.16 * farLit;
