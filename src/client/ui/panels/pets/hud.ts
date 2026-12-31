@@ -68,10 +68,13 @@ export function installPetHud(client: Client): void {
     const host = client.uiRoot;
     const above = host.querySelector('.ra-hud-tl')?.getBoundingClientRect();
     if (!above || above.height <= 0) return;
+    // With touch controls the round buttons for the menu and for building hang below the vitals too.
+    let below = above.bottom;
+    for (const b of host.querySelectorAll('.ra-tb-menu, .ra-build-toggle')) below = Math.max(below, b.getBoundingClientRect().bottom);
     // On narrow screens the compass hangs below the vitals and shares this corner.
     const compass = host.querySelector('.ra-hud-tc')?.getBoundingClientRect();
-    const shared = compass !== undefined && compass.height > 0 && compass.left < above.right && compass.top >= above.bottom;
-    setTop(`${Math.round((shared ? compass.bottom : above.bottom) - host.getBoundingClientRect().top + 10)}px`);
+    const shared = compass !== undefined && compass.height > 0 && compass.left < above.right && compass.bottom > below;
+    setTop(`${Math.round((shared ? compass.bottom : below) - host.getBoundingClientRect().top + 10)}px`);
   }
 
   function orderIconOf(id: string): void {

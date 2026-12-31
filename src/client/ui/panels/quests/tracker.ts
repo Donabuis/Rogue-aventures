@@ -5,12 +5,14 @@
 import type { Game } from '../../../../core/game';
 import type { QuestInstance } from '../../../../sim/quests/types';
 import type { Client } from '../../../app';
-import { h, icon, retrigger, setChildren, styleBinding, textBinding } from '../../dom';
+import { classBinding, h, icon, retrigger, setChildren, styleBinding, textBinding } from '../../dom';
 import { KIND_LOOK, countText, hintText, objectiveLine } from './card';
 import { arrowAngle, describeWay, questTarget, turnInLine } from './guide';
 
 const WAY_SECONDS = 0.2;
 const LAYOUT_SECONDS = 0.5;
+/** CSS pixels: a screen lower than this is a phone. */
+const SHORT_SCREEN = 480;
 
 export interface Tracker {
   /** Draw the followed quest again. `pulse` draws the eye to it. */
@@ -37,6 +39,8 @@ export function createTracker(client: Client): Tracker {
   const setWay = textBinding(wayText);
   const setTurn = styleBinding(arrow, 'transform');
   const setTop = styleBinding(el, 'top');
+  const setRight = styleBinding(el, 'right');
+  const setShort = classBinding(el, 'qt-short');
   const setBelow = styleBinding(host, '--ra-toast-top');
   let quest: QuestInstance | null = null;
   let game: Game | null = null;
@@ -71,17 +75,24 @@ export function createTracker(client: Client): Tracker {
     setTurn(`rotate(${arrowAngle(player.pos, target, client.input.yaw)}deg)`);
   }
 
-  /** Sit below the minimap block and, on narrow screens, below the compass that shares the space. */
+  /**
+   * Sit below the minimap block and, on narrow screens, below the compass that shares the space. On a phone held
+   * sideways the thumb buttons are there: sit beside the minimap instead.
+   */
   function layout(): void {
     const frame = host.getBoundingClientRect();
-    let bottom = host.querySelector('.ra-mapwrap')?.getBoundingClientRect().bottom ?? frame.top;
+    const map = host.querySelector('.ra-mapwrap')?.getBoundingClientRect();
+    const beside = map !== undefined && client.input.touchActive && frame.height < SHORT_SCREEN && frame.width > frame.height;
+    const gap = 12 * (Number.parseFloat(host.style.getPropertyValue('--u')) || 1);
+    setRight(beside ? `${Math.round(frame.right - map.left + gap)}px` : '');
+    setShort(beside);
+    let bottom = beside || !map ? frame.top : map.bottom;
     const mine = el.getBoundingClientRect();
     const centre = host.querySelector('.ra-hud-tc')?.getBoundingClientRect();
     if (centre && centre.right > mine.left && centre.bottom > bottom) bottom = centre.bottom;
-    const gap = 12 * (Number.parseFloat(host.style.getPropertyValue('--u')) || 1);
     const top = Math.round(bottom - frame.top + gap);
     setTop(`${top}px`);
-    setBelow(`${Math.round(top + mine.height + gap)}px`);
+    setBelow(`${Math.round((beside ? map.bottom - frame.top : top + mine.height) + gap)}px`);
   }
 
   return {
