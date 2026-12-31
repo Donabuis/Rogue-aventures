@@ -8,7 +8,7 @@ import { wordPanel } from '../panels/wardens/word';
 
 /** How often to look for a boon waiting to be chosen, and how long the victory may be enjoyed first. */
 const POLL_MS = 250;
-const SAVOUR_MS = 2600;
+const SAVOUR_MS = 3400;
 /** Keys that still work in the boon window besides 1 to 3: moving between the cards and picking one. */
 const CARD_KEYS = ['Tab', 'Enter', 'Space', 'NumpadEnter'];
 

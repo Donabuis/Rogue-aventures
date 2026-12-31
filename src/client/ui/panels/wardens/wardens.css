@@ -28,6 +28,8 @@
 .ra-wd-boontext { flex: 1; font: 500 calc(var(--u) * 12.5)/1.45 var(--ra-font); color: var(--ra-parch-dim); }
 .ra-wd-boonheld { align-self: stretch; padding-top: calc(var(--u) * 9); box-shadow: inset 0 calc(var(--u) * 1) 0 0 var(--ra-slate-500); font: 600 calc(var(--u) * 11.5)/1.35 var(--ra-font); color: var(--ra-ember-hi); }
 
+.ra-wd-unlock { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 8); margin-top: calc(var(--u) * 16); font-size: calc(var(--u) * 13); color: var(--ra-parch); }
+
 .ra-wd-word { display: flex; align-items: flex-start; gap: calc(var(--u) * 16); margin-bottom: calc(var(--u) * 12); }
 .ra-wd-quote { margin: 0; font: 500 calc(var(--u) * 15)/1.55 var(--ra-font); }
 

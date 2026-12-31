@@ -23,12 +23,20 @@ export interface WardenPreview {
   echo: boolean;
 }
 
+/** What a permanent unlock does, in the player's words. */
+export interface UnlockNote {
+  title: string;
+  text: string;
+}
+
 /** A boon choice the player has earned and not made yet. */
 export interface BoonOffer {
   zoneId: string;
   wardenKey: string;
   /** Up to three distinct boon keys. */
   options: string[];
+  /** The ability this victory also unlocked. Announced once the choice is made and the screen is clear again. */
+  unlock?: UnlockNote;
 }
 
 /** What a character knows about a Warden: never met, summoned at least once, or beaten. */

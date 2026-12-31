@@ -11,7 +11,7 @@ import { fullName, wardenForBiome, wardenInfo } from './roster';
 import type { StatMod } from '../stats/types';
 import { type LandPlaces, landPlaces } from '../world/structures';
 import type { Poi } from '../world/types';
-import type { AltarState, BoonOffer, WardenApi, WardenKnowledge, WardenPreview } from './types';
+import type { AltarState, BoonOffer, UnlockNote, WardenApi, WardenKnowledge, WardenPreview } from './types';
 
 /** How close to the altar the player must stand to call its Warden. */
 const SUMMON_RANGE = 14;
@@ -51,6 +51,8 @@ export function createWardenSystem(game: Game): System & WardenApi {
   const places = new Map<string, LandPlaces | null>();
   const unsubscribe: Array<() => void> = [];
   let saved = freshSave();
+  /** World tier at which the running fight was called: that is the tier it counts for, whatever the player selects meanwhile. */
+  let calledAt = 0;
 
   const toast = (text: string, kind: 'info' | 'good' | 'warn' | 'bad' = 'info', icon = 'skull'): void => events.emit('ui:toast', { text, kind, icon });
 
@@ -135,6 +137,7 @@ export function createWardenSystem(game: Game): System & WardenApi {
     }
     const fight = director.begin(info, { zoneId, altar }, player, view.level, state === 'echo' ? echoMods(tierOf()) : null);
     if (!fight) return false;
+    calledAt = tierOf();
     pc.flags[seenFlag(info.key)] = 1;
     events.emit('warden:summoned', { zoneId, warden: fight.warden, player });
     return true;
@@ -169,7 +172,7 @@ export function createWardenSystem(game: Game): System & WardenApi {
     const { info, zoneId, altar } = fight;
     const level = fight.warden.creature?.level ?? 1;
     const first = !isLiberated(zoneId);
-    saved.beaten[zoneId] = Math.max(saved.beaten[zoneId] ?? 0, tierOf());
+    saved.beaten[zoneId] = Math.max(saved.beaten[zoneId] ?? 0, calledAt);
     saved.victories[zoneId] = (saved.victories[zoneId] ?? 0) + 1;
     pc.flags[beatenFlag(info.key)] = (pc.flags[beatenFlag(info.key)] ?? 0) + 1;
 
@@ -190,10 +193,13 @@ export function createWardenSystem(game: Game): System & WardenApi {
     }
     grantVictoryXp(game, player, !first);
     const count = liberatedCount();
-    if (first) grantLadder(game, player, count);
+    const unlock = first ? grantLadder(game, player, count) : null;
     const options = drawBoons(game, player, zoneId, saved.victories[zoneId] ?? 1, first && count === 1);
-    if (options.length > 0) saved.offers.push({ zoneId, wardenKey: info.key, options });
+    if (options.length > 0) saved.offers.push({ zoneId, wardenKey: info.key, options, ...(unlock ? { unlock } : {}) });
+    else if (unlock) announce(unlock);
   }
+
+  const announce = (note: UnlockNote): void => events.emit('ui:banner', { title: note.title, subtitle: note.text, kind: 'discover' });
 
   function onDeath(entity: Entity): void {
     if (director.fight?.warden !== entity) return;
@@ -209,6 +215,7 @@ export function createWardenSystem(game: Game): System & WardenApi {
     saved.offers.shift();
     events.emit('sfx', { name: 'unlock' });
     events.emit('vfx', { name: 'levelup', pos: { ...player.pos }, entityId: player.id });
+    if (offer.unlock) announce(offer.unlock);
     return true;
   }
 

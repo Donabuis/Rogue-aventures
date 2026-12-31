@@ -6,6 +6,7 @@ import { LEVEL_CAP, MAX_WORLD_TIER, tierForLevel, xpToNext } from '../balance';
 import { isGearDef } from '../items/gear';
 import type { ItemDef } from '../items/types';
 import { setStatMods } from '../stats/stats';
+import type { UnlockNote } from './types';
 
 /** Boon kept for the first land a character frees. */
 const FIRST_BOON = 'ember_first_flame';
@@ -37,32 +38,31 @@ export function drawBoons(game: Game, player: Entity, zoneId: string, victory: n
   return rng.shuffle(out);
 }
 
-const explain = (game: Game, title: string, subtitle: string): void => game.events.emit('ui:banner', { title, subtitle, kind: 'discover' });
-
 /** Movement knows only whether there is a glider; what its second tier adds is applied here. */
 export function applyGliderTier(player: Entity): void {
   setStatMods(player, 'unlock:glider', (player.player?.unlocks.glider ?? 0) >= 2 ? [{ stat: 'glideSpeed', pct: GLIDER_BONUS }] : []);
 }
 
-/** The reward ladder: what the `count`-th freed land unlocks for good. */
-export function grantLadder(game: Game, player: Entity, count: number): void {
+/** The reward ladder: what the `count`-th freed land unlocks for good. Returns how to explain it to the player. */
+export function grantLadder(game: Game, player: Entity, count: number): UnlockNote | null {
   const progression = game.progression;
   if (count === 1 && progression.unlockTier(player, 'doubleJump') < 1) {
     progression.grantUnlock(player, 'doubleJump', 1);
-    explain(game, 'A second leap', 'Jump again while in the air to rise once more.');
+    return { title: 'A second leap', text: 'Jump again while in the air to rise once more.' };
   } else if (count === 2 && progression.unlockTier(player, 'mount') < 1) {
     progression.grantUnlock(player, 'mount', 1);
-    explain(game, 'The saddle', 'Large tamed companions will now carry you.');
+    return { title: 'The saddle', text: 'Large tamed companions will now carry you.' };
   } else if (count === 3 && progression.unlockTier(player, 'glider') < 2) {
     progression.grantUnlock(player, 'glider', 2);
-    explain(game, 'Wider wings', `Your glider flies ${Math.round(GLIDER_BONUS * 100)}% faster.`);
+    return { title: 'Wider wings', text: `Your glider flies ${Math.round(GLIDER_BONUS * 100)}% faster.` };
   }
   if (count % WORLD_TIER_EVERY === 0) {
     const next = (player.player?.maxWorldTier ?? 0) + 1;
     if (next <= MAX_WORLD_TIER && progression.unlockWorldTier(player, next)) {
-      explain(game, 'The echoes wake', 'At a higher world tier, fallen Wardens can be challenged again.');
+      return { title: 'The echoes wake', text: 'At a higher world tier, fallen Wardens can be challenged again.' };
     }
   }
+  return null;
 }
 
 export function grantVictoryXp(game: Game, player: Entity, echo: boolean): void {

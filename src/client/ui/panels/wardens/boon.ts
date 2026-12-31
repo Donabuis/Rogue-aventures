@@ -2,7 +2,7 @@ import { boons } from '../../../../content';
 import { describeMods, scaleMods } from '../../../../sim/progression/describe';
 import type { BoonDef } from '../../../../sim/progression/types';
 import { wardenInfo } from '../../../../sim/wardens/roster';
-import { h, icon } from '../../dom';
+import { h, icon, setChildren } from '../../dom';
 import type { PanelContext, PanelDef } from '../../types';
 import { emptyNote } from '../common';
 
@@ -53,9 +53,10 @@ export function boonPanel(): PanelDef {
         });
         cards.append(card);
       });
-      container.append(
+      setChildren(container,
         h('p', 'ra-note ra-center ra-wd-boonintro', `${wardenInfo(offer.wardenKey)?.name ?? 'The Warden'} has fallen. The beacon of ${land} offers you one of its lights. It is yours for good, in every land and with every class.`),
-        cards);
+        cards,
+        offer.unlock ? h('p', 'ra-note ra-center ra-wd-unlock', icon('key', '#ffd24a', 18), h('span', null, `Also unlocked. ${offer.unlock.title}: ${offer.unlock.text}`)) : null);
     },
   };
 }

@@ -347,7 +347,9 @@ describe('victory', () => {
     expect(offer?.options).toContain('ember_first_flame');
     expect(game.wardens.chooseBoon('beacon_nonsense')).toBe(false);
     const choice = offer?.options.find((k) => k !== 'ember_first_flame') as string;
+    const banners = record(game, 'ui:banner');
     expect(game.wardens.chooseBoon(choice)).toBe(true);
+    expect(banners.map((b) => b.title)).toEqual([offer?.unlock?.title]);
     expect(game.progression.boonStacks(player, choice)).toBe(1);
     expect(game.wardens.pendingBoon()).toBeNull();
     expect(game.wardens.chooseBoon(choice)).toBe(false);
@@ -371,6 +373,7 @@ describe('victory', () => {
     const had = { ...pc.unlocks };
     const glide = getStat(rig.player, 'glideSpeed');
     slay(rig, rig.fight());
+    expect(rig.game.wardens.pendingBoon()?.unlock !== undefined).toBe(unlock !== null || worldTier > 0);
     if (unlock) expect(pc.unlocks[unlock]).toBe(tier);
     for (const key of ['doubleJump', 'mount', 'glider']) if (key !== unlock) expect(pc.unlocks[key], key).toBe(had[key]);
     expect(pc.maxWorldTier).toBe(worldTier);
