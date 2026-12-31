@@ -3,7 +3,7 @@ import { Noise } from '../../../core/noise';
 import { hash2, hash32 } from '../../../core/rng';
 import { Bi } from '../../../sim/world/biomes';
 import type { WorldGenerator } from '../../../sim/world/types';
-import { LAVA_COLOR, biomeIndex, newShade, rockColor, scaleRgb, shadeCell } from './palette';
+import { LAVA_COLOR, biomeIndex, newShade, rockColor, scaleRgb, shadeCell, waterColor } from './palette';
 
 export const KIND_LAND = 0;
 export const KIND_WATER = 1;
@@ -16,6 +16,14 @@ const CACHE_MASK = CACHE_SIZE - 1;
 const NO_TAG = 0x7fffffff;
 /** Lava only fills pools well inside the ashlands (the generator keeps it this far from the border). */
 const LAVA_BORDER = 15;
+/** The horizon is searched on the height grid of this cell size, whichever level asks. */
+const HORIZON_CELL = 16;
+const HORIZON_STEPS = [16, 26, 40, 58, 82, 114, 156, 212, 288, 390];
+/** Where the sun stands when it is low: it rises in the east and sets in the west, a little south of both. */
+const SUN_DX = 0.947;
+const SUN_DZ = 0.322;
+/** Horizon slopes are stored in a byte: 255 is a slope of 2 (63 degrees). */
+export const HORIZON_SCALE = 127.5;
 
 /** Raw generator samples of one cell size, addressed toroidally so a level that shifts only samples its new edge. */
 interface RawCache {
@@ -111,10 +119,11 @@ export class CellSource {
         this.top = scaleRgb(LAVA_COLOR, 0.9 + (r & 255) / 1275);
         this.side = this.rock = rockColor(biome, SL, r);
       } else {
-        // No top face: the shared water surface shows here. Neighbouring side faces reach down to this height.
+        // The water surface is flat at sea level; the side faces of the shore reach down to this height.
         this.kind = KIND_WATER;
         this.y = this.ground = floor;
-        this.top = this.side = this.rock = 0;
+        this.top = waterColor(floor - h, r);
+        this.side = this.rock = 0;
       }
       return;
     }
@@ -133,6 +142,42 @@ export class CellSource {
     this.rock = rockColor(biome, h, r);
     this.spire = shade.spire;
     this.spireColor = shade.spireColor;
+  }
+
+  /**
+   * How high the land rises towards the low morning and evening sun, seen from height `y` on a cell:
+   * two slopes (rise over distance) scaled by HORIZON_SCALE, east in the low byte, west in the high
+   * byte. The shader compares them with the sun's height, which gives mountains their long shadows.
+   */
+  horizon(size: number, cx: number, cz: number, y: number): number {
+    const x = (cx + 0.5) * size;
+    const z = (cz + 0.5) * size;
+    let east = 0;
+    let west = 0;
+    for (let i = 0; i < HORIZON_STEPS.length; i++) {
+      const d = HORIZON_STEPS[i] as number;
+      if (d < size) continue;
+      const pz = z + d * SUN_DZ;
+      const e = (this.landHeight(x + d * SUN_DX, pz) - y) / d;
+      const w = (this.landHeight(x - d * SUN_DX, pz) - y) / d;
+      if (e > east) east = e;
+      if (w > west) west = w;
+    }
+    return Math.min(255, Math.round(east * HORIZON_SCALE)) | (Math.min(255, Math.round(west * HORIZON_SCALE)) << 8);
+  }
+
+  /** Terrain height between the centres of the horizon grid. */
+  private landHeight(x: number, z: number): number {
+    const c = this.cacheFor(HORIZON_CELL);
+    const gx = x / HORIZON_CELL - 0.5;
+    const gz = z / HORIZON_CELL - 0.5;
+    const ix = Math.floor(gx);
+    const iz = Math.floor(gz);
+    const u = gx - ix;
+    const v = gz - iz;
+    const a = this.raw(c, HORIZON_CELL, ix, iz) * (1 - u) + this.raw(c, HORIZON_CELL, ix + 1, iz) * u;
+    const b = this.raw(c, HORIZON_CELL, ix, iz + 1) * (1 - u) + this.raw(c, HORIZON_CELL, ix + 1, iz + 1) * u;
+    return Math.max(SL, a * (1 - v) + b * v);
   }
 
   private deepInAshlands(x: number, z: number): boolean {

@@ -1,11 +1,14 @@
+import { CHUNK_SIZE, SEA_LEVEL } from '../../../core/constants';
 import { type CellSource, KIND_LAND, KIND_LAVA, KIND_WATER } from './cells';
 import { scaleRgb } from './palette';
 
 /**
  * Builds the geometry of one level of the distant landscape as a list of quads ("instances"), four
- * Int16 and four Uint8 per quad:
- *   cells: x, y, z in blocks (x and z relative to the level origin) and the height of a side face;
- *   tints: sRGB colour and a code = face | glow | width.
+ * Int16 and eight Uint8 per quad:
+ *   cells:  x, y, z in blocks (x and z relative to the level origin) and the height of a side face;
+ *   tints:  sRGB colour and a code = face | glow | width;
+ *   shades: how high the land rises towards the morning and the evening sun (see CellSource.horizon),
+ *           ambient occlusion, and an unused byte that keeps the attribute aligned.
  * A top face is a square at height y with its minimum corner at (x, z). A side face stands on the
  * cell edge with its bottom at y. The quad is as wide as the level's cell unless the code carries a
  * width (narrow features such as spires). The vertex shader expands each quad from this.
@@ -15,13 +18,20 @@ export const FACE_EAST = 1;
 export const FACE_WEST = 2;
 export const FACE_SOUTH = 3;
 export const FACE_NORTH = 4;
+/** Like a top face, but the sea: shaded as open water. */
+export const FACE_WATER = 5;
 /** Self-lit (lava). */
 export const CODE_GLOW = 8;
 export const CODE_WIDTH_SHIFT = 4;
-export const INSTANCE_BYTES = 12;
+export const INSTANCE_BYTES = 16;
 
 /** A side face taller than this many cell sizes above its foot shows bare rock instead of an earthy slope. */
 const ROCK_STEP = 0.9;
+/** Side faces reach this far below the lower cell's top, so sinking cells under the detailed terrain opens no gap. */
+const FOOT_DEPTH = 2;
+/** Chunk-border skirts: where a level can border on detailed chunks, every chunk line gets a face this tall. */
+const SKIRT_HEIGHT = 4;
+const SKIRT_MAX_CELL = 8;
 
 export interface BuildRequest {
   /** Echoed in the result so stale results can be told apart. */
@@ -49,6 +59,7 @@ export interface BuiltLevel {
   count: number;
   cells: Int16Array;
   tints: Uint8Array;
+  shades: Uint8Array;
   /** Time spent building, and generator columns sampled for it (the rest came from the cache). */
   ms: number;
   samples: number;
@@ -80,9 +91,14 @@ export class LevelBuilder {
   private rock = new Uint32Array(0);
   private spire = new Uint8Array(0);
   private spireColor = new Uint32Array(0);
+  private horizon = new Uint16Array(0);
 
   private cells = new Int16Array(4 * 4096);
   private tints = new Uint8Array(4 * 4096);
+  private shades = new Uint8Array(4 * 4096);
+  /** Shade bytes of the quads being pushed. */
+  private sunEast = 0;
+  private sunWest = 0;
 
   constructor(private readonly source: CellSource) {}
 
@@ -101,6 +117,7 @@ export class LevelBuilder {
       this.rock = new Uint32Array(n * n);
       this.spire = new Uint8Array(n * n);
       this.spireColor = new Uint32Array(n * n);
+      this.horizon = new Uint16Array(n * n);
     }
     this.req = req;
     this.n = n;
@@ -140,6 +157,7 @@ export class LevelBuilder {
     return {
       id: req.id, level: req.level, originX: req.originX, originZ: req.originZ, count: this.count,
       cells: this.cells.slice(0, this.count * 4), tints: this.tints.slice(0, this.count * 4),
+      shades: this.shades.slice(0, this.count * 4),
       ms: this.elapsed, samples: this.source.samples - this.samples0,
     };
   }
@@ -168,6 +186,7 @@ export class LevelBuilder {
       this.rock[k] = src.rock;
       this.spire[k] = src.spire;
       this.spireColor[k] = src.spireColor;
+      this.horizon[k] = src.horizon(cell, cx0 + i, cz, src.y);
     }
   }
 
@@ -182,13 +201,28 @@ export class LevelBuilder {
       if (kd === ABSENT) continue;
       const x0 = (i - half) * cell;
       const e = y[k] as number;
-      if (kd !== KIND_WATER) this.push(x0, e, z0, 0, this.top[k] as number, kd === KIND_LAVA ? FACE_TOP | CODE_GLOW : FACE_TOP);
+      const horizon = this.horizon[k] as number;
+      this.sunEast = horizon & 255;
+      this.sunWest = horizon >> 8;
+      const top = this.top[k] as number;
+      if (kd === KIND_WATER) this.push(x0, SEA_LEVEL, z0, 0, top, FACE_WATER);
+      else this.push(x0, e, z0, 0, top, kd === KIND_LAVA ? FACE_TOP | CODE_GLOW : FACE_TOP, this.openness(i, j, k, cell));
 
       // Side faces down to each lower neighbour; the higher cell of a pair owns the face between them.
       if (i + 1 < n) this.wall(k, k + 1, x0 + cell, z0, FACE_EAST, cell);
       if (i > 0) this.wall(k, k - 1, x0, z0, FACE_WEST, cell);
       if (j + 1 < n) this.wall(k, k + n, x0, z0 + cell, FACE_SOUTH, cell);
       if (j > 0) this.wall(k, k - n, x0, z0, FACE_NORTH, cell);
+
+      if (cell <= SKIRT_MAX_CELL && kd === KIND_LAND) {
+        // Facing the player, whose side of a chunk line may be detailed terrain a few blocks lower than this cell.
+        const x = req.originX + x0;
+        const z = req.originZ + z0;
+        if (i >= half && x % CHUNK_SIZE === 0) this.skirt(k, k - 1, x0, z0, FACE_WEST);
+        if (i < half && (x + cell) % CHUNK_SIZE === 0) this.skirt(k, k + 1, x0 + cell, z0, FACE_EAST);
+        if (j >= half && z % CHUNK_SIZE === 0) this.skirt(k, k - n, x0, z0, FACE_NORTH);
+        if (j < half && (z + cell) % CHUNK_SIZE === 0) this.skirt(k, k + n, x0, z0 + cell, FACE_SOUTH);
+      }
 
       if (req.outer) {
         // Along the outer edge the neighbour is a cell of the next coarser level. Where that cell stands
@@ -225,7 +259,31 @@ export class LevelBuilder {
     const height = (this.y[a] as number) - foot;
     if (height <= 0) return;
     const color = (this.ground[a] as number) - foot > ROCK_STEP * cell ? (this.rock[a] as number) : (this.side[a] as number);
-    this.push(x, foot, z, height, color, face);
+    this.push(x, foot - FOOT_DEPTH, z, height + FOOT_DEPTH, color, face);
+  }
+
+  /** A face below the rim of cell `a` on a chunk line where its neighbour `b` is no lower. */
+  private skirt(a: number, b: number, x: number, z: number, face: number): void {
+    const y = this.y[a] as number;
+    if (this.kind[b] === ABSENT || (this.y[b] as number) < y) return;
+    this.push(x, y - SKIRT_HEIGHT, z, SKIRT_HEIGHT, this.side[a] as number, face);
+  }
+
+  /** Ambient occlusion of a top face, 0..255: how much of the sky its higher neighbours leave open. */
+  private openness(i: number, j: number, k: number, cell: number): number {
+    const n = this.n;
+    let hidden = 0;
+    if (i > 0) hidden += this.rise(k, k - 1, cell);
+    if (i + 1 < n) hidden += this.rise(k, k + 1, cell);
+    if (j > 0) hidden += this.rise(k, k - n, cell);
+    if (j + 1 < n) hidden += this.rise(k, k + n, cell);
+    return Math.round(255 * (1 - 0.2 * hidden));
+  }
+
+  private rise(a: number, b: number, cell: number): number {
+    if (this.kind[b] === ABSENT) return 0;
+    const d = ((this.y[b] as number) - (this.y[a] as number)) / cell;
+    return d <= 0 ? 0 : d >= 1 ? 1 : d;
   }
 
   /** The inward face of the coarser cell containing fine cell (cx, cz), from this cell's height `e` up to its own. */
@@ -237,7 +295,7 @@ export class LevelBuilder {
     this.push(x, e, z, height, src.ground - e > ROCK_STEP * cell * 2 ? src.rock : src.side, face);
   }
 
-  private push(x: number, y: number, z: number, h: number, color: number, code: number): void {
+  private push(x: number, y: number, z: number, h: number, color: number, code: number, open = 255): void {
     let o = this.count * 4;
     if (o === this.cells.length) {
       const cells = new Int16Array(o * 2);
@@ -246,6 +304,9 @@ export class LevelBuilder {
       const tints = new Uint8Array(o * 2);
       tints.set(this.tints);
       this.tints = tints;
+      const shades = new Uint8Array(o * 2);
+      shades.set(this.shades);
+      this.shades = shades;
     }
     const cells = this.cells;
     const tints = this.tints;
@@ -253,6 +314,10 @@ export class LevelBuilder {
     cells[o + 1] = y;
     cells[o + 2] = z;
     cells[o + 3] = h;
+    const shades = this.shades;
+    shades[o] = this.sunEast;
+    shades[o + 1] = this.sunWest;
+    shades[o + 2] = open;
     tints[o++] = (color >> 16) & 255;
     tints[o++] = (color >> 8) & 255;
     tints[o++] = color & 255;

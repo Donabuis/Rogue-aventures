@@ -9,7 +9,8 @@
  *
  * NESTING. A coarser level is built with a hole a few cells smaller than the finer level's extent
  * and is cut off in the shader exactly at the finer level's edge. The overlap lets every level
- * recentre on its own schedule; `holeFits` is the condition that must hold between two shown levels.
+ * recentre on its own schedule: `holeFits`, the condition that must hold between two shown levels, is
+ * true wherever both are within RECENTRE_CELLS of the player.
  */
 export interface LevelSpec {
   /** Cell size in blocks. */
@@ -67,13 +68,15 @@ export function snapOrigin(p: number, cell: number): number {
 }
 
 /**
- * The incremental update decision for one axis pair: a level is rebuilt once the player is more
- * than one and a half cells from its origin, which is a quarter step past the point where the next
- * origin becomes the nearest one, so walking back and forth across a grid line rebuilds nothing.
+ * The incremental update decision: a level is rebuilt once the player is more than this many cells
+ * from its origin on either axis. That is half a cell past the point where the next origin becomes
+ * the nearest one, so walking back and forth across a grid line rebuilds nothing.
  */
-export function needsRecentre(originX: number, originZ: number, px: number, pz: number, cell: number): boolean {
-  const limit = cell * 1.5;
-  return Math.abs(px - originX) > limit || Math.abs(pz - originZ) > limit;
+export const RECENTRE_CELLS = 1.5;
+
+/** Distance of a level's origin from the player in cells, along the axis where it is larger. */
+export function offCentre(originX: number, originZ: number, px: number, pz: number, cell: number): number {
+  return Math.max(Math.abs(px - originX), Math.abs(pz - originZ)) / cell;
 }
 
 /** A shown level the player has left behind (a teleport): it is hidden at once instead of waiting for its replacement. */

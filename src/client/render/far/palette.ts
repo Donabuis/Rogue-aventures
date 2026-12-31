@@ -45,9 +45,17 @@ const C = {
   crystalViolet: top(B.CRYSTAL_VIOLET), crystalBlue: top(B.CRYSTAL_BLUE), deadWood: top(B.DEAD_LOG),
 } as const;
 
-/** The distant sea and lava surfaces, shared with the layer's water material. */
-export const WATER_COLOR = top(B.WATER);
 export const LAVA_COLOR = top(B.LAVA);
+const WATER_COLOR = top(B.WATER);
+/** The bed shines through the shallows and the deep is darker, as with the translucent near water. */
+const WATER_SHALLOW = mixRgb(WATER_COLOR, 0x7fd8cf, 0.45);
+const WATER_DEEP = scaleRgb(WATER_COLOR, 0.62);
+
+/** Colour of open water `depth` blocks deep. `r` is a per-cell hash. */
+export function waterColor(depth: number, r: number): number {
+  const c = depth < 7 ? mixRgb(WATER_SHALLOW, WATER_COLOR, (depth - 1) / 6) : mixRgb(WATER_COLOR, WATER_DEEP, (depth - 7) / 22);
+  return scaleRgb(c, 0.98 + (r & 255) / 6400);
+}
 
 const BIOME_INDEX = new Map<string, number>(BIOMES.map((b, i) => [b.key, i]));
 /** Index of a biome key in BIOMES; unknown keys (content packs) get an index past the list and the map colour. */
