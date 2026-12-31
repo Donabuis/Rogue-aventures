@@ -53,7 +53,7 @@ void main() {
     // Water swallows red first and lays its own colour over everything.
     float light = dot(c, LUMA);
     vec3 tinted = c * (uLiquid / max(max(uLiquid.r, uLiquid.g), uLiquid.b) * 0.75 + 0.25) + uLiquid * (0.12 + 0.35 * light);
-    c = mix(c, tinted, uSubmerged * 0.8);
+    c = mix(c, tinted, uSubmerged * 0.5);
   }
 
   // The vignette dims the light, not the picture: lamps and the sun stay bright in the corners.

@@ -150,12 +150,12 @@ export function skyColors(dayTime: number, skyTint: number, fogColor: number, ou
   out.antiAmount = (0.3 + 0.5 * dusk) * smooth(-0.3, 0, elevation);
 
   // Mist gathers overnight, is thickest as the sun comes up and burns off by mid-morning.
-  out.mist = 0.1 + 0.22 * (1 - day) + dusk * (dayTime < 0.5 ? 0.68 : 0.22);
+  out.mist = 0.04 + 0.26 * (1 - day) + dusk * (dayTime < 0.5 ? 0.68 : 0.22);
 
   // Main light: white-gold sun, deep orange when low; blue-white moon after it has set.
   out.moonlight = elevation < MOON_TAKEOVER;
   if (out.moonlight) {
-    setHex(out.light, 0x9fbcff);
+    setHex(out.light, 0xb4c8f8);
     out.lightIntensity = MOON_INTENSITY * smooth(0, 0.3, MOON_TAKEOVER - elevation);
   } else {
     mixHex(out.light, 0xff8c42, 0xfff3df, smooth(0.02, 0.5, elevation));
@@ -163,7 +163,7 @@ export function skyColors(dayTime: number, skyTint: number, fogColor: number, ou
   }
 
   // Sky light: cool blue from above by day so that shade reads cool against the warm sun, deep blue at night.
-  mixHex(out.ambientSky, 0x4a66c8, 0xb2d2ff, day);
+  mixHex(out.ambientSky, 0x5a72bc, 0xb2d2ff, day);
   mixRgb(out.ambientSky, out.ambientSky, out.horizon, 0.14);
   setHex(tA, 0x8f84d8);
   mixRgb(out.ambientSky, out.ambientSky, tA, dusk * 0.4);

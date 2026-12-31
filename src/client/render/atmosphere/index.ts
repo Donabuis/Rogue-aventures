@@ -46,6 +46,8 @@ const CLOUD_PERIOD = CLOUD_CELL * CLOUD_WRAP_CELLS;
 const MIN_LIGHT_HEIGHT = 0.14;
 /** Distance in blocks at which the thin haze of clear air hides about two thirds of what is behind it. */
 const HAZE_DISTANCE = 640;
+/** With distant terrain drawn the air is this much clearer: the haze distance as a share of its range, so its hills stand out in layers. */
+const HAZE_FAR_SHARE = 0.68;
 /** With distant terrain drawn, the closing wall of haze starts this share of the way to its far edge. */
 const FAR_WALL_START = 0.5;
 /** Ground mist: density per block at its base (sea level) when it is thickest, and the height over which it thins out. */
@@ -437,7 +439,7 @@ export function createAtmosphereLayer(ctx: RenderContext): AtmosphereApi {
     aerial.sunDir.set(celestial[0] as number, celestial[1] as number, celestial[2] as number);
     aerial.wallNear = env.fogNear;
     aerial.wallFar = env.fogFar;
-    aerial.hazeDistance = HAZE_DISTANCE * (0.25 + 0.75 * look.fogFar);
+    aerial.hazeDistance = Math.max(HAZE_DISTANCE, farRange * HAZE_FAR_SHARE) * (0.25 + 0.75 * look.fogFar);
     aerial.mistDensity = MIST_DENSITY * Math.min(1, sky.mist * damp) * (1 - cover) * (1 - submerged);
     writeAerial(aerial, 1);
 

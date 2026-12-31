@@ -67,9 +67,9 @@ export function snapShadowFocus(focus: Vec3Like, dir: Vec3Like, radius: number, 
  */
 export function shadowSoftness(lightHeight: number, texelsPerBlock: number, out: { radius: number; normalBias: number; bias: number }): typeof out {
   const low = 1 - Math.min(1, Math.max(0, (lightHeight - 0.15) / 0.6));
-  // The blur is sized in blocks, so both map sizes look alike: 0.06 blocks at noon, 0.2 at sunset.
-  out.radius = Math.max(1, (0.06 + 0.14 * low) * texelsPerBlock);
-  out.normalBias = (1.2 + 1.6 * low) / texelsPerBlock;
+  // The blur is sized in blocks, so both map sizes look alike: 0.05 blocks at noon, 0.14 at sunset.
+  out.radius = Math.max(1, (0.05 + 0.09 * low) * texelsPerBlock);
+  out.normalBias = (0.9 + 1.0 * low) / texelsPerBlock;
   out.bias = -(0.6 + 1.4 * low) / (texelsPerBlock * SHADOW_DEPTH);
   return out;
 }

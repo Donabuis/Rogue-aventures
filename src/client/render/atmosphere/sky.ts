@@ -74,16 +74,18 @@ vec3 discCoords(vec3 d, vec3 axis, float size) {
   return vec3(dot(d, right), dot(d, up), along) / vec3(max(along, 1e-4) * size, max(along, 1e-4) * size, 1.0);
 }
 
-// One layer of square stars on a cube grid of 'cells' per face; 'share' of the cells hold a star.
-vec3 starLayer(vec3 r, float cells, float share, float minSize, float maxSize, float seed) {
+// A direction as a place on the face of a cube: xy in -1..1, z the number of the face.
+vec3 cubeFace(vec3 r) {
   vec3 a = abs(r);
-  vec2 uv;
-  float face;
-  if (a.x >= a.y && a.x >= a.z) { uv = r.yz / a.x; face = r.x > 0.0 ? 0.0 : 1.0; }
-  else if (a.y >= a.z) { uv = r.xz / a.y; face = r.y > 0.0 ? 2.0 : 3.0; }
-  else { uv = r.xy / a.z; face = r.z > 0.0 ? 4.0 : 5.0; }
-  vec2 g = uv * cells;
-  vec3 cell = vec3(floor(g), face + seed);
+  if (a.x >= a.y && a.x >= a.z) return vec3(r.yz / a.x, r.x > 0.0 ? 0.0 : 1.0);
+  if (a.y >= a.z) return vec3(r.xz / a.y, r.y > 0.0 ? 2.0 : 3.0);
+  return vec3(r.xy / a.z, r.z > 0.0 ? 4.0 : 5.0);
+}
+
+// One layer of square stars on a cube grid of 'cells' per face; 'share' of the cells hold a star.
+vec3 starLayer(vec3 at3, float cells, float share, float minSize, float maxSize, float seed) {
+  vec2 g = at3.xy * cells;
+  vec3 cell = vec3(floor(g), at3.z + seed);
   float pick = hash(cell);
   if (pick > share) return vec3(0.0);
   vec2 f = fract(g);
@@ -111,11 +113,11 @@ void main() {
     // A band of denser, fainter stars round the sky, with a blocky glow of its own.
     float lat = dot(r, vec3(0.42, 0.26, 0.87));
     float band = exp(-lat * lat * 16.0);
-    vec3 tile = floor(r * 22.0);
-    float cloud = 0.5 * hash(tile) + 0.5 * hash(floor(r * 9.0) + 5.0);
-    vec3 stars = starLayer(r, 30.0, 0.09 + 0.05 * band, 0.04, 0.085, 0.0);
-    stars += starLayer(r, 74.0, 0.05 + 0.34 * band * cloud, 0.055, 0.1, 11.0) * 0.6;
-    stars += vec3(0.16, 0.2, 0.34) * band * cloud * cloud * 0.36;
+    vec3 at = cubeFace(r);
+    float cloud = 0.6 + 0.25 * hash(vec3(floor(at.xy * 34.0), at.z)) + 0.15 * hash(vec3(floor(at.xy * 90.0), at.z + 9.0));
+    vec3 stars = starLayer(at, 30.0, 0.09 + 0.05 * band, 0.04, 0.085, 0.0);
+    stars += starLayer(at, 74.0, 0.05 + 0.3 * band * cloud, 0.055, 0.1, 11.0) * 0.6;
+    stars += vec3(0.13, 0.17, 0.3) * band * cloud * 0.16;
     col += stars * uStars * uScale * smoothstep(0.0, 0.26, d.y);
   }
 

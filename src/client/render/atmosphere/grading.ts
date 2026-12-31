@@ -40,7 +40,7 @@ const DAY: Key = { exposure: 0.8, contrast: 1.07, saturation: 1.1, shadow: [0.95
 /** Sunrise and sunset: gold highlights over violet shade. */
 const GOLDEN: Key = { exposure: 1.02, contrast: 1.1, saturation: 1.16, shadow: [0.96, 0.95, 1.1], highlight: [1.07, 1.01, 0.88], vignette: 0.2, bloom: 0.8 };
 /** Night: the eye has adapted; deep blue shade, warm lights kept warm. */
-const NIGHT: Key = { exposure: 1.75, contrast: 1.1, saturation: 1.02, shadow: [0.84, 0.97, 1.2], highlight: [1.06, 1.0, 0.91], vignette: 0.3, bloom: 1.0 };
+const NIGHT: Key = { exposure: 1.75, contrast: 1.1, saturation: 0.9, shadow: [0.88, 0.97, 1.16], highlight: [1.06, 1.0, 0.91], vignette: 0.3, bloom: 1.0 };
 
 const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 
