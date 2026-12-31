@@ -39,7 +39,7 @@
 .qt-tracker .qt-obj { font-size: calc(var(--u) * 12); }
 .qt-tracker .qt-done { color: var(--ra-parch-dim); }
 .qt-way { display: flex; align-items: center; gap: calc(var(--u) * 8); font: 800 calc(var(--u) * 12)/1 var(--ra-font); color: var(--ra-info); font-variant-numeric: tabular-nums; }
-.qt-arrow { flex: none; width: calc(var(--u) * 12); height: calc(var(--u) * 12); background: var(--ra-info); clip-path: polygon(50% 0, 100% 100%, 50% 74%, 0 100%); }
+.qt-arrow { flex: none; width: calc(var(--u) * 10); height: calc(var(--u) * 15); margin: 0 calc(var(--u) * 1); background: var(--ra-info); clip-path: polygon(50% 0, 100% 100%, 50% 72%, 0 100%); }
 .qt-tr-hint { font: 500 calc(var(--u) * 11.5)/1.4 var(--ra-font); color: var(--ra-parch-dim); }
 .qt-pulse { animation: qt-pulse 0.7s ease-out; }
 @keyframes qt-pulse { from { background-color: rgba(255, 139, 61, 0.5); } to { background-color: rgba(255, 139, 61, 0); } }
