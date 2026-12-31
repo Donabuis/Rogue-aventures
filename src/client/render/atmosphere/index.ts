@@ -53,9 +53,9 @@ const MIST_HEIGHT = 12;
 /** The cover above the camera is sampled again after this many seconds. */
 const COVER_POLL_SECONDS = 0.2;
 /**
- * Levels on screen, after exposure, relative to a block's own colour: self-lit blocks, torchlight at
- * its source, and the faint light that reaches everywhere. Dividing by the exposure keeps lanterns
- * and their pools of light as bright on screen in a cave at noon as outdoors at midnight.
+ * Levels on screen relative to a block's own colour: self-lit blocks, torchlight at its source, and
+ * the faint light that reaches everywhere. They do not follow the exposure, so lanterns and their
+ * pools of light are as bright on screen in a cave at noon as outdoors at midnight.
  */
 const GLOW_LEVEL = 1.5;
 const BLOCK_LIGHT_LEVEL = { r: 1.75, g: 1.02, b: 0.44 };
@@ -365,13 +365,16 @@ export function createAtmosphereLayer(ctx: RenderContext): AtmosphereApi {
       mixRgb(sky.zenith, sky.zenith, scratch, submerged * 0.8);
     }
 
-    // The look of the frame. The sky is authored for the plain exposure of the hour and weather, so
-    // it keeps its colours there and brightens or darkens with the eye when the situation changes it.
+    // The look of the frame. Light is exposed at its source: the lights and the sky are scaled by the
+    // exposure here, not the finished picture later. So everything that shines by itself (lanterns,
+    // torchlight, spells, floating numbers) keeps its brightness on screen at any hour. The sky is
+    // authored for the plain exposure of the hour and weather: it keeps its colours there and
+    // brightens or darkens with the eye when the situation changes it.
     gradingAt(dayTime, grading);
     applyWeatherToGrading(grading, look.dim);
     const target = exposureFor(grading.exposure, bright, cover, sky.daylight);
     exposure = snap ? target : easeExposure(exposure, target, dt);
-    const skyScale = 1 / grading.exposure;
+    const skyScale = exposure / grading.exposure;
     frameLook.exposure = exposure;
     frameLook.contrast = grading.contrast;
     frameLook.saturation = grading.saturation;
@@ -395,14 +398,14 @@ export function createAtmosphereLayer(ctx: RenderContext): AtmosphereApi {
     lightDir.set(celestial[from] as number, Math.max(celestial[from + 1] as number, MIN_LIGHT_HEIGHT), celestial[from + 2] as number).normalize();
     env.sunDir.copy(lightDir);
     toLinear(env.sunColor, sky.light);
-    env.sunIntensity = sky.lightIntensity * (sky.moonlight ? moonLit(day) : 1) * (1 - 0.45 * submerged);
+    env.sunIntensity = sky.lightIntensity * (sky.moonlight ? moonLit(day) : 1) * (1 - 0.45 * submerged) * exposure;
     toLinear(env.skyColor, sky.ambientSky);
     toLinear(env.groundColor, sky.ambientGround);
-    env.ambientIntensity = sky.ambientIntensity;
+    env.ambientIntensity = sky.ambientIntensity * exposure;
     if (flash > 0) {
       // Lightning: a burst of cold light from the whole sky.
       env.skyColor.lerp(color.setRGB(0.72, 0.8, 1), Math.min(1, flash));
-      env.ambientIntensity += 5 * flash;
+      env.ambientIntensity += 4 * flash;
     }
     env.daylight = sky.daylight;
 
@@ -459,9 +462,9 @@ export function createAtmosphereLayer(ctx: RenderContext): AtmosphereApi {
     const terrainLight = c.client.terrain?.lighting;
     if (terrainLight) {
       terrainLight.nightSky = 1;
-      terrainLight.minLight = MIN_LIGHT_LEVEL / exposure;
-      terrainLight.glow = GLOW_LEVEL / exposure;
-      terrainLight.blockLight.setRGB(BLOCK_LIGHT_LEVEL.r / exposure, BLOCK_LIGHT_LEVEL.g / exposure, BLOCK_LIGHT_LEVEL.b / exposure);
+      terrainLight.minLight = MIN_LIGHT_LEVEL;
+      terrainLight.glow = GLOW_LEVEL;
+      terrainLight.blockLight.setRGB(BLOCK_LIGHT_LEVEL.r, BLOCK_LIGHT_LEVEL.g, BLOCK_LIGHT_LEVEL.b);
     }
 
     // Sky dome. Thick cloud, fog and dust hide the sun, the moon and the stars.

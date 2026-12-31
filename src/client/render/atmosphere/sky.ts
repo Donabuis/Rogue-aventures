@@ -108,8 +108,8 @@ void main() {
     // A band of denser, fainter stars round the sky, with a blocky glow of its own.
     float lat = dot(r, vec3(0.42, 0.26, 0.87));
     float band = exp(-lat * lat * 16.0);
-    vec3 patch = floor(r * 22.0);
-    float cloud = 0.5 * hash(patch) + 0.5 * hash(floor(r * 9.0) + 5.0);
+    vec3 tile = floor(r * 22.0);
+    float cloud = 0.5 * hash(tile) + 0.5 * hash(floor(r * 9.0) + 5.0);
     vec3 stars = starLayer(r, 30.0, 0.09 + 0.05 * band, 0.04, 0.085, 0.0);
     stars += starLayer(r, 74.0, 0.05 + 0.34 * band * cloud, 0.055, 0.1, 11.0) * 0.6;
     stars += vec3(0.16, 0.2, 0.34) * band * cloud * cloud * 0.36;
