@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CHUNK_SIZE } from '../../../core/constants';
 import type { RenderEnv } from '../core';
 import type { TerrainLighting } from '../terrain/types';
-import { CODE_GLOW, CODE_WIDTH_SHIFT, FACE_EAST, FACE_SOUTH, FACE_WATER, FACE_WEST } from './builder';
+import { CODE_GLOW, CODE_WIDTH_SHIFT, FACE_EAST, FACE_SOUTH, FACE_WATER, FACE_WEST, WATER_SKIRT_HEIGHT } from './builder';
 import { HORIZON_SCALE } from './cells';
 import { COVERAGE_REACH, COVERAGE_SIZE } from './coverage';
 
@@ -29,6 +29,14 @@ export interface LevelMaterial {
 
 const f = (n: number): string => (Number.isInteger(n) ? `${n}.0` : String(n));
 
+/** 0..1: how far the detailed terrain of a chunk has taken over. */
+const CHUNK_SHOWN = /* glsl */ `
+float farChunkShown(vec2 chunk) {
+  vec2 off = abs(chunk - uFarPlayer);
+  return max(off.x, off.y) > ${f(COVERAGE_REACH)} ? 0.0 : texture2D(uFarCoverage, (chunk + 0.5) / ${f(COVERAGE_SIZE)}).r;
+}
+`;
+
 const VERTEX_PARS = /* glsl */ `
 attribute vec4 aCell;
 attribute vec4 aTint;
@@ -36,6 +44,7 @@ attribute vec4 aShade;
 uniform float uFarCell;
 uniform sampler2D uFarCoverage;
 uniform vec2 uFarPlayer;
+${CHUNK_SHOWN}
 varying vec3 vFarColor;
 varying vec4 vFarShade;
 varying vec3 vFarWorld;
@@ -47,10 +56,11 @@ const VERTEX_NORMAL = /* glsl */ `
 float farCode = aTint.w;
 float farWidth = floor(farCode / ${f(1 << CODE_WIDTH_SHIFT)});
 farCode -= farWidth * ${f(1 << CODE_WIDTH_SHIFT)};
-// The same bit marks lava on top faces and the sea on side faces.
+// The same bit marks lava on top faces and skirts on side faces.
 float farGlow = step(${f(CODE_GLOW)}, farCode);
 float farFace = farCode - farGlow * ${f(CODE_GLOW)};
 if (farWidth < 0.5) farWidth = uFarCell;
+float farSkirt = 0.0;
 vec3 farLocal = aCell.xyz;
 float farWater = step(${f(FACE_WATER - 0.5)}, farFace);
 if (farFace < 0.5 || farWater > 0.5) {
@@ -58,8 +68,11 @@ if (farFace < 0.5 || farWater > 0.5) {
   farLocal.xz += position.yx * farWidth;
   farLocal.y -= farWater * 0.125;
 } else {
-  farLocal.y += position.y * aCell.w - farGlow * 0.125;
+  farSkirt = farGlow;
   farGlow = 0.0;
+  farLocal.y += position.y * aCell.w;
+  // The sea ends a little below a full block.
+  farLocal.y -= 0.125 * farSkirt * step(${f(WATER_SKIRT_HEIGHT - 0.5)}, aCell.w);
   if (farFace < ${f(FACE_EAST + 0.5)}) {
     objectNormal = vec3(1.0, 0.0, 0.0);
     farLocal.z += (1.0 - position.x) * farWidth;
@@ -85,10 +98,9 @@ vFarNormal = objectNormal;
 vFarRise = vec2(position.y * aCell.w, aCell.w);
 // Lie just below the detailed surface wherever that is present. A side face moves with the top it hangs from.
 vec2 farAt = aCell.xz + modelMatrix[3].xz + 0.5 * farWidth * (farFace < 0.5 || farWater > 0.5 ? vec2(1.0) : abs(objectNormal.zx)) - objectNormal.xz;
-vec2 farChunk = floor(farAt / ${f(CHUNK_SIZE)});
-vec2 farOff = abs(farChunk - uFarPlayer);
-float farCovered = max(farOff.x, farOff.y) > ${f(COVERAGE_REACH)} ? 0.0 : texture2D(uFarCoverage, (farChunk + 0.5) / ${f(COVERAGE_SIZE)}).r;
-farLocal.y -= 1.25 * step(0.01, farCovered);
+farLocal.y -= 1.25 * step(0.01, farChunkShown(floor(farAt / ${f(CHUNK_SIZE)})));
+// Elsewhere a skirt would only show as a dark line along the chunk border: fold it away.
+if (farSkirt > 0.5 && farChunkShown(floor((farAt + 2.0 * objectNormal.xz) / ${f(CHUNK_SIZE)})) == 0.0) farLocal.y = aCell.y;
 transformed = farLocal;
 `;
 
@@ -122,12 +134,7 @@ float farHash(vec3 p) {
   p += dot(p, p.zyx + 31.32);
   return fract((p.x + p.y) * p.z);
 }
-
-float farChunkShown(vec2 chunk) {
-  vec2 off = abs(chunk - uFarPlayer);
-  return max(off.x, off.y) > ${f(COVERAGE_REACH)} ? 0.0 : texture2D(uFarCoverage, (chunk + 0.5) / ${f(COVERAGE_SIZE)}).r;
-}
-`;
+${CHUNK_SHOWN}`;
 
 /**
  * Cut-outs. A face on a border belongs to the side it looks at. Inside a covered chunk the landscape
