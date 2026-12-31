@@ -13,10 +13,16 @@ import { WATER_OUTPUT, WATER_PARS, WATER_VERTEX_PARS, waveNumber } from './water
  * shared by all chunks.
  *
  * Vertex attributes (see MeshPart): `aColor` = sRGB colour + block variance, `aLight` = sky
- * exposure, block light, packed ambient occlusion / flags / alpha, and glow. In the detail
+ * exposure, block light, packed ambient occlusion / flags / alpha, and glow; `aSurface` = surface class
+ * and three class-dependent bytes (opaque and blended only). The patterns of the classes are in
+ * surface-glsl.ts, water is in water-glsl.ts. In the detail
  * material (vegetation) the fourth colour byte is the height above the plant's root and the alpha
  * nibble is its sway stiffness: plants bend with the wind and shrink into the ground towards the
  * detail range, so hiding the detail mesh of a distant chunk shows no pop.
+ *
+ * Self-lit fragments (lanterns, flames, lava, ore flecks, windows at night) write their colour times
+ * `lighting.glow` times 1.15 to 2.1, so in a linear HDR target the brightest channel of light sources
+ * lies above 1, where a bloom threshold can pick them out.
  *
  * Fog in all three is by distance from the camera, not by view depth, so the fog hides the edge of
  * the loaded terrain at the sides of the screen as well as in its middle.

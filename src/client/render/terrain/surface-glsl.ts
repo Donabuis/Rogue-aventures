@@ -666,7 +666,7 @@ void terrainSurface(vec3 cell, float time) {
     }
     ${c(SC.FLAME)} { sHot = 1.9; break; }
     ${c(SC.FLOAT)} { sHot = 1.5; break; }
-    ${c(SC.PLAIN)} { fine(0.95 + 0.1 * h1(t)); break; }
+    ${c(SC.PLAIN)} { fine(0.95 + 0.1 * h1(t)); sHot = 1.0 + 0.45 * emit; break; }
     default: break;
   }
 }

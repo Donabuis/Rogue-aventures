@@ -2,7 +2,7 @@
  * Block surfaces, props and water: screenshots of fixed views at 1280x720, plus triangle and draw-call totals.
  * Run after `npm run build`.
  * Usage: node tests/e2e/surfaces.cjs [tag] [view ...]     tag defaults to "after"; with no views it takes them all.
- * Game views: plaza, shore-low, shore-high, night. Views through a free camera, without the interface:
+ * Game views: plaza, shore-low, shore-high, dusk, night. Views through a free camera, without the interface:
  * smithy, cliff, forest, underwater, and the built stages stations, landmarks, scatter, lights-night, masonry, timber, ground, ores.
  * Screenshots go to tests/e2e/out/surfaces-<tag>-<view>.png.
  */
@@ -45,10 +45,11 @@ const IDS = {
 const VIEWS = {
   plaza: { x: 3.5, y: null, z: 7.5, time: 0.4, yaw: 0.35, pitch: -0.22, zoom: 7 },
   smithy: { free: true, time: 0.45, eye: [18.1, 1.7, 1.2], look: [13.4, 71.3, -0.6] },
-  cliff: { free: true, time: 0.5, eye: [262.5, 2.4, 2.5], look: [271, 90, 4.5] },
+  cliff: { free: true, time: 0.5, eye: [261.5, 9, 0], look: [271, 91, 3] },
   forest: { free: true, time: 0.4, eye: [180, 6, 60], look: [198, 78, 42] },
   'shore-low': { x: 8.5, y: null, z: -57.5, time: 0.45, yaw: 0.25, pitch: -0.08, zoom: 4 },
   'shore-high': { x: 8.5, y: null, z: -57.5, time: 0.45, yaw: 0.25, pitch: -0.75, zoom: 16 },
+  dusk: { x: -9.5, y: null, z: 12.5, time: 0.74, yaw: -0.75, pitch: -0.12, zoom: 5 },
   night: { x: 3.5, y: null, z: 7.5, time: 0.97, yaw: 0.35, pitch: -0.22, zoom: 7 },
   underwater: { free: true, time: 0.42, eye: [24, 1.2, -78], look: [14, 65, -66] },
   stations: { stage: 'props', time: 0.42, eye: [-6, 4.6, -1.5], look: [-6, 0.9, -7] },

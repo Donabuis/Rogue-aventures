@@ -26,6 +26,9 @@ const BULKY = new Set<number>([
 // --- pen state: the model being drawn ---
 
 let out: Builder;
+/** The cell of the model, and its origin after `slide`. */
+let baseX = 0;
+let baseZ = 0;
 let ox = 0;
 let oy = 0;
 let oz = 0;
@@ -238,6 +241,12 @@ function flame(x: number, z: number, w: number, y: number, h: number, outer = 0x
   part(tip, lx, lz, w * 0.36, 0.76, 1, w * 0.24);
 }
 
+/** Move the parts that follow `d` sixteenths along the model's own Z axis, away from its back. */
+function slide(d: number): void {
+  oz = baseZ + (d * rc) / 16;
+  ox = baseX + (d * rs) / 16;
+}
+
 /** Turn the model so that its back (-Z) meets the first solid neighbour. Returns false when there is none. */
 function backToWall(): boolean {
   if (around & AROUND_NZ) turn(0);
@@ -280,7 +289,7 @@ function torch(): void {
     box(6.5, 2, 0, 9.5, 8, 1);
     box(7, 4, 1, 9, 5.2, 5.4, NO_NZ);
     skz = 0.34;
-    ozShift(-5.6);
+    slide(-5.6);
     y = 2;
   }
   paint(0x7a5230, SC.PLANKS);
@@ -288,17 +297,10 @@ function torch(): void {
   paint(0x3a2c24);
   block(8, 8, 1.5, 8.4, 10.6);
   flame(8, 8, 1.5, 10.6, 5.2);
-  ozShift(0);
+  slide(0);
   skz = 0;
 }
 
-/** Shift of the model along its own Z axis, in sixteenths, applied in `vert` through the skew at height 0. */
-function ozShift(d: number): void {
-  oz = baseZ + (d * rc) / 16;
-  ox = baseX + (d * rs) / 16;
-}
-let baseX = 0;
-let baseZ = 0;
 
 /** The glowing body shared by lanterns: amber panes with a bright flame shape behind them, in an iron frame. */
 function lanternBody(y: number, pane: number, hot: number): void {
@@ -866,7 +868,7 @@ function doorOpen(): void {
 }
 
 function ladder(hex: number): void {
-  if (!backToWall()) ozShift(6);
+  if (!backToWall()) slide(6);
   paint(shade(hex, 0.8));
   box(1.6, 0, 0.4, 3.4, 16, 2, NO_ENDS_Y);
   box(12.6, 0, 0.4, 14.4, 16, 2, NO_ENDS_Y);

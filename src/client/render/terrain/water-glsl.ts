@@ -53,9 +53,12 @@ void terrainWater(vec3 cell, float time) {
   vec2 uy = dFdy(uv);
   vec2 ds = vec2(dFdx(shore), dFdy(shore));
   float det = ux.x * uy.y - ux.y * uy.x;
+  // In a channel one block wide the shore is equally near everywhere: no slope, and no foam or it would be all foam.
+  float bank = 0.0;
   if (abs(det) > 1e-9) {
     vec2 g = vec2(ds.x * uy.y - ds.y * ux.y, ds.y * ux.x - ds.x * uy.x) / det;
     shore += clamp(dot(g, centre - uv), -0.12, 0.12);
+    bank = smoothstep(0.15, 0.4, length(g));
   }
 
   vec3 shallow = vec3(0.06, 0.56, 0.50);
@@ -91,7 +94,7 @@ void terrainWater(vec3 cell, float time) {
     float drifting = drift(uv * 0.6);
     float grain = h1(floor(t * 0.5) + floor(time * 1.7) * 0.37);
     float reach = 0.15 + 0.09 * sin(time * 0.9 + drifting * 9.0) + 0.16 * (grain - 0.5);
-    float edge = step(near, reach);
+    float edge = step(near, reach) * bank;
     float roll = fract(time * 0.13 + drifting * 0.8);
     float line = step(abs(near - 0.25 - 1.15 * (1.0 - roll)), 0.065) * step(0.3 + 0.5 * roll, h1(floor(t * 0.5) + 77.0));
     float foamKeep = mix(0.45 * sBold, 1.0, sFine);
