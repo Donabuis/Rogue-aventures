@@ -81,12 +81,6 @@ export class LevelMesh {
     this.front.mesh.visible = false;
   }
 
-  /** Forget a build that is still being uploaded. */
-  abort(): void {
-    this.pending = null;
-    this.back.mesh.visible = false;
-  }
-
   dispose(): void {
     for (const b of [this.front, this.back]) {
       this.group.remove(b.mesh);

@@ -49,7 +49,7 @@ export const LAVA_COLOR = top(B.LAVA);
 const WATER_COLOR = top(B.WATER);
 /** The bed shines through the shallows and the deep is darker, as with the translucent near water. */
 const WATER_SHALLOW = mixRgb(WATER_COLOR, 0x7fd8cf, 0.45);
-const WATER_DEEP = scaleRgb(WATER_COLOR, 0.62);
+const WATER_DEEP = scaleRgb(WATER_COLOR, 0.82);
 
 /** Colour of open water `depth` blocks deep. `r` is a per-cell hash. */
 export function waterColor(depth: number, r: number): number {
@@ -276,7 +276,8 @@ export function shadeCell(out: CellShade, biome: number, ground: number, gradien
       cover = 0.42 + 0.18 * patch;
       low = 6;
       high = r2 < 0.12 ? 14 : 11;
-      leaf = r2 < 0.6 ? C.capRed : C.capBlue;
+      // From afar the caps gather into the violet of the land instead of a red and blue scatter.
+      leaf = mixRgb(r2 < 0.6 ? C.capRed : C.capBlue, C.sporeturf, cell <= 4 ? 0.1 : cell <= 8 ? 0.3 : 0.5);
       leafSide = mixRgb(leaf, C.stem, 0.3);
       growth = 'cap';
       break;
@@ -311,7 +312,7 @@ export function shadeCell(out: CellShade, biome: number, ground: number, gradien
   // Slight variation per cell plus a slow drift, so wide plains are not one flat colour.
   const vary = 0.95 + r2 * 0.1 + patch * 0.03;
   out.top = scaleRgb(color, vary);
-  out.side = scaleRgb(mixRgb(color, soil, 0.45), vary * 0.86);
+  out.side = scaleRgb(mixRgb(color, soil, cell <= 4 ? 0.45 : 0.3), vary * 0.88);
   if (cleared || cover <= 0 || ground < SL - 1) return;
 
   const crown = low + (high - low) * (((r >>> 8) & 255) / 255);
@@ -329,7 +330,7 @@ export function shadeCell(out: CellShade, biome: number, ground: number, gradien
     return;
   }
   // Single crowns: a cell holds one or it does not. An 8 block cell holds a tree more often than a 4 block one.
-  if (r1 >= (cell <= 4 ? cover : 1 - (1 - cover) * (1 - cover) * (1 - cover * 0.5))) return;
+  if (r1 >= (cell <= 4 || growth === 'cap' ? cover : 1 - (1 - cover) * (1 - cover) * (1 - cover * 0.5))) return;
   if (growth === 'cap') {
     const w = cell <= 4 ? 1 : 2;
     const capW = cell <= 4 ? 4 : 5 + ((r >>> 20) & 3);
@@ -341,7 +342,7 @@ export function shadeCell(out: CellShade, biome: number, ground: number, gradien
   } else if (cover >= 0.5) {
     // Closed forest: the canopy itself is the surface, with the tips of single trees above it.
     out.raise = Math.round(crown * 0.62);
-    out.top = scaleRgb(leaf, 0.76 + r2 * 0.18);
+    out.top = mixRgb(out.top, scaleRgb(leaf, 0.84 + r2 * 0.2), cover + 0.15);
     out.side = flank;
     if (((r >>> 24) & 7) > 4) return;
     const w = growth === 'cone' ? cell >> 1 : cell - 2 - (cell >> 3);

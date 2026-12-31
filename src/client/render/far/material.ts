@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CHUNK_SIZE } from '../../../core/constants';
 import type { RenderEnv } from '../core';
 import type { TerrainLighting } from '../terrain/types';
-import { CODE_GLOW, CODE_WIDTH_SHIFT, FACE_EAST, FACE_NORTH, FACE_SOUTH, FACE_WATER, FACE_WEST } from './builder';
+import { CODE_GLOW, CODE_WIDTH_SHIFT, FACE_EAST, FACE_SOUTH, FACE_WATER, FACE_WEST } from './builder';
 import { HORIZON_SCALE } from './cells';
 import { COVERAGE_REACH, COVERAGE_SIZE } from './coverage';
 
@@ -68,7 +68,6 @@ if (farFace < 0.5 || farWater > 0.5) {
     objectNormal = vec3(0.0, 0.0, 1.0);
     farLocal.x += position.x * farWidth;
   } else {
-    // FACE_NORTH (${FACE_NORTH})
     objectNormal = vec3(0.0, 0.0, -1.0);
     farLocal.x += (1.0 - position.x) * farWidth;
   }
@@ -133,7 +132,9 @@ float farChunkShown(vec2 chunk) {
  */
 const FRAGMENT_CUT = /* glsl */ `
 vec2 farSide = vFarWorld.xz + vFarNormal.xz * 0.5;
-if (all(greaterThan(farSide, uFarInner.xy)) && all(lessThan(farSide, uFarInner.zw))) discard;
+// Run on under the finer level for a pixel's footprint, or antialiasing leaves a dotted crack along its edge.
+vec2 farSlack = min(vec2(0.5) + 1.5 * fwidth(vFarWorld.xz), vec2(uFarCell * 2.0));
+if (all(greaterThan(farSide, uFarInner.xy + farSlack)) && all(lessThan(farSide, uFarInner.zw - farSlack))) discard;
 vec2 farChunk = floor(farSide / ${f(CHUNK_SIZE)});
 float farShown = farChunkShown(farChunk);
 if (farShown > 0.0) {
