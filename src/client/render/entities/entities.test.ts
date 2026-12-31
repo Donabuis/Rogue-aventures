@@ -4,7 +4,7 @@ import { ACTION_NAMES, ARCHETYPE_ROLES, LOCOMOTIONS, POSE_STRIDE, PoseController
 import { CREATURE_MODEL_KEYS, MODEL_KEYS, findModel } from './catalog';
 import { BUILD_COUNT, HAIR_STYLE_COUNT, HUMANOID_OUTFITS, humanoidModel } from './models-humanoid';
 import { resolveEntityModel, resolveItemModel } from './resolve';
-import { type ModelDef, buildPartGeometry, buildRig, paletteKey, resolvePalette } from './voxel';
+import { type ModelDef, buildModelGeometry, buildRig, paletteKey, resolvePalette } from './voxel';
 
 const defOf = (key: string): ModelDef => (key === 'humanoid' ? humanoidModel({ outfit: 'vanguard', hairStyle: 1, build: 0 }) : (findModel(key) as ModelDef));
 
@@ -22,23 +22,27 @@ function checkModel(def: ModelDef): void {
     expect(part.pivot.every(Number.isFinite)).toBe(true);
     expect(rig.parents[i]).toBeLessThan(i);
     expect(part.boxes.length, `${def.key}/${part.name} has boxes`).toBeGreaterThan(0);
-    const g = buildPartGeometry(part, def.voxel, def.slots);
-    expect(g.positions.length).toBe(part.boxes.length * 72);
-    expect(g.indices.length).toBe(part.boxes.length * 36);
-    const verts = g.positions.length / 3;
-    let maxIndex = 0;
-    for (const ix of g.indices) maxIndex = Math.max(maxIndex, ix);
-    expect(maxIndex).toBe(verts - 1);
-    for (const v of g.positions) expect(Number.isFinite(v)).toBe(true);
-    for (const c of g.colors) {
-      expect(c).toBeGreaterThanOrEqual(0);
-      expect(c).toBeLessThanOrEqual(1);
-    }
-    for (let n = 0; n < g.normals.length; n += 3) {
-      expect(Math.hypot(g.normals[n] as number, g.normals[n + 1] as number, g.normals[n + 2] as number)).toBeCloseTo(1);
-    }
     for (const b of part.boxes) expect(def.slots[b.slot], `${def.key}: slot ${b.slot}`).toBeTypeOf('number');
   });
+  const boxes = def.parts.reduce((n, p) => n + p.boxes.length, 0);
+  const g = buildModelGeometry(def, def.slots);
+  expect(g.totalFaces).toBe(boxes * 6);
+  expect(g.faces).toBeGreaterThan(boxes * 2);
+  expect(g.faces).toBeLessThanOrEqual(g.totalFaces);
+  expect(g.positions.length).toBe(g.faces * 12);
+  expect(g.indices.length).toBe(g.faces * 6);
+  expect(g.cells.length).toBe(g.faces * 16);
+  expect(g.parts.length).toBe(g.faces * 4);
+  let maxIndex = 0;
+  for (const ix of g.indices) maxIndex = Math.max(maxIndex, ix);
+  expect(maxIndex).toBe(g.faces * 4 - 1);
+  // Plain loops: an expect() per number would make this suite crawl.
+  let broken = 0;
+  for (const list of [g.positions, g.cells, g.glow]) for (const v of list) if (!Number.isFinite(v)) broken++;
+  for (const c of g.colors) if (!(c >= 0 && c <= 1)) broken++;
+  for (const part of g.parts) if (part >= def.parts.length) broken++;
+  for (let n = 0; n < g.normals.length; n += 3) if (Math.abs(Math.hypot(g.normals[n] as number, g.normals[n + 1] as number, g.normals[n + 2] as number) - 1) > 1e-6) broken++;
+  expect(broken, `${def.key}: invalid geometry values`).toBe(0);
   for (const a of Object.values(def.anchors)) if (a.part !== null) expect(names.has(a.part)).toBe(true);
 }
 
@@ -114,9 +118,8 @@ describe('colour overrides', () => {
 
   it('reach the vertex colours', () => {
     const def = findModel('slime') as ModelDef;
-    const part = def.parts[0]!;
-    const plain = buildPartGeometry(part, def.voxel, resolvePalette(def, null));
-    const tinted = buildPartGeometry(part, def.voxel, resolvePalette(def, { body: 0x2040ff, bogus: 1 }));
+    const plain = buildModelGeometry(def, resolvePalette(def, null));
+    const tinted = buildModelGeometry(def, resolvePalette(def, { body: 0x2040ff, bogus: 1 }));
     expect(Array.from(tinted.colors)).not.toEqual(Array.from(plain.colors));
     expect(Array.from(tinted.positions)).toEqual(Array.from(plain.positions));
   });
