@@ -10,7 +10,7 @@ namespace CommonAtlas;
 /// <summary>
 /// Scripted run for automated checks. Started with user arguments after "--", for example:
 ///   godot --path game -- start={"mapId":"europe"} seasons=12 shot=/tmp/a.png tap=200,400 wait=1 shot=/tmp/b.png quit
-/// Steps: start=JSON, seasons=N, wait=seconds, shot=path, tap=x,y, drag=x1,y1,x2,y2, pinch=factor,
+/// Steps: start=JSON, seasons=N, wait=seconds, shot=path, tap=x,y, finger=x,y, drag=x1,y1,x2,y2, pinch=factor,
 /// zoom=factor, key=back, press=Button text, app=paused, app=resumed, quit.
 /// </summary>
 public partial class Walkthrough : Node
@@ -89,6 +89,14 @@ public partial class Walkthrough : Node
                 Touch(0, p, false);
                 break;
             }
+            case "finger":
+            {
+                // A touch with no mouse event beside it: all that a phone sends.
+                var p = Point(arg, 0);
+                Finger(0, p, true);
+                Finger(0, p, false);
+                break;
+            }
             case "drag":
             {
                 var from = Point(arg, 0);
@@ -147,9 +155,12 @@ public partial class Walkthrough : Node
     // Positions are given in the game's logical units; the engine expects window pixels.
     private Vector2 ToWindow(Vector2 logical) => GetViewport().GetFinalTransform() * logical;
 
+    private void Finger(int index, Vector2 position, bool pressed) =>
+        Input.ParseInputEvent(new InputEventScreenTouch { Index = index, Position = ToWindow(position), Pressed = pressed });
+
     private void Touch(int index, Vector2 position, bool pressed)
     {
-        Input.ParseInputEvent(new InputEventScreenTouch { Index = index, Position = ToWindow(position), Pressed = pressed });
+        Finger(index, position, pressed);
         if (index == 0) Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Position = ToWindow(position), GlobalPosition = ToWindow(position), Pressed = pressed, ButtonMask = pressed ? MouseButtonMask.Left : 0 });
     }
 
