@@ -32,6 +32,7 @@ const ROCK_STEP = 0.9;
 const FOOT_DEPTH = 2;
 /** Chunk-border skirts: where a level can border on detailed chunks, every chunk line gets a face this tall. */
 const SKIRT_HEIGHT = 4;
+const WATER_SKIRT_HEIGHT = 48;
 const SKIRT_MAX_CELL = 8;
 /**
  * A side face is only ever seen from the side it looks at, and the camera stays near the level's
@@ -235,7 +236,7 @@ export class LevelBuilder {
       if (seeSouth && j + 1 < n) this.wall(k, k + n, x0, z0 + cell, FACE_SOUTH, cell);
       if (seeNorth && j > 0) this.wall(k, k - n, x0, z0, FACE_NORTH, cell);
 
-      if (cell <= SKIRT_MAX_CELL && kd === KIND_LAND) {
+      if (cell <= SKIRT_MAX_CELL && kd !== KIND_LAVA) {
         // Facing the player, whose side of a chunk line may be detailed terrain a few blocks lower than this cell.
         const x = req.originX + x0;
         const z = req.originZ + z0;
@@ -335,7 +336,9 @@ export class LevelBuilder {
   private skirt(a: number, b: number, x: number, z: number, face: number): void {
     const y = this.y[a] as number;
     if (this.kind[b] === ABSENT || (this.y[b] as number) < y) return;
-    this.push(x, y - SKIRT_HEIGHT, z, SKIRT_HEIGHT, this.side[a] as number, face);
+    // Under water the face stands in for all the sea behind it, seen through the near water.
+    if (this.kind[a] === KIND_WATER) this.push(x, SEA_LEVEL - WATER_SKIRT_HEIGHT, z, WATER_SKIRT_HEIGHT, this.top[a] as number, face);
+    else this.push(x, y - SKIRT_HEIGHT, z, SKIRT_HEIGHT, this.side[a] as number, face);
   }
 
   /** Ambient occlusion of a top face, 0..255: how much of the sky its higher neighbours leave open. */

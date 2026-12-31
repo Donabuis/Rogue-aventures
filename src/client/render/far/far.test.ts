@@ -196,8 +196,11 @@ describe('level geometry', () => {
 
   it('draws sea as water at sea level and lava as glowing', () => {
     const sea = quads(build(flatWorld(() => 40, 'ocean')));
-    expect(sea.length).toBe(256);
-    expect(sea.every((q) => q.face === FACE_WATER && q.y === SEA_LEVEL)).toBe(true);
+    const surface = sea.filter((q) => q.face === FACE_WATER);
+    expect(surface.length).toBe(256);
+    expect(surface.every((q) => q.y === SEA_LEVEL)).toBe(true);
+    // What is left are the faces that close the sea off below the surface along the chunk lines.
+    for (const q of sea) if (q.face !== FACE_WATER) expect([(q.face === FACE_EAST || q.face === FACE_WEST ? q.x : q.z) % CHUNK_SIZE, q.y + q.h]).toEqual([0, SEA_LEVEL]);
     const lava = quads(build(flatWorld(() => 40, 'ashlands')));
     expect(lava.every((q) => (q.code & CODE_GLOW) !== 0)).toBe(true);
   });
