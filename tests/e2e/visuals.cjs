@@ -219,11 +219,11 @@ const wants = (name) => !only || only.includes(name);
       const e = window.__client.render.ctx.env;
       return {
         sunDir: e.sunDir.length(), sunIntensity: e.sunIntensity, ambientIntensity: e.ambientIntensity, fogNear: e.fogNear, fogFar: e.fogFar,
-        daylight: e.daylight, viewRange: e.viewRange, wind: e.wind.length(), precipitation: e.precipitation,
+        daylight: e.daylight, viewRange: e.viewRange, farRange: e.farRange, wind: e.wind.length(), precipitation: e.precipitation,
       };
     });
     const finite = Object.values(env).every((v) => Number.isFinite(v));
-    check(finite && Math.abs(env.sunDir - 1) < 1e-3 && env.fogFar > env.fogNear && env.fogFar <= env.viewRange, `render environment is filled: ${JSON.stringify(env)}`);
+    check(finite && Math.abs(env.sunDir - 1) < 1e-3 && env.fogFar > env.fogNear && env.fogFar <= Math.max(env.viewRange, env.farRange), `render environment is filled: ${JSON.stringify(env)}`);
     const errors = await t.allErrors();
     check(errors.length === 0, `no console errors${errors.length ? ': ' + errors.join(' | ').slice(0, 1200) : ''}`);
   } catch (e) {

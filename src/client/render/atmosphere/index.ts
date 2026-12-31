@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { CHUNK_SIZE, SEA_LEVEL } from '../../../core/constants';
 import type { Game } from '../../../core/game';
-import { B, BLOCK_LIQUID } from '../../../content/blocks';
+import { B } from '../../../content/blocks';
 import { biomes } from '../../../content/index';
 import type { RenderContext } from '../core';
 import { type AerialState, installAerialPerspective, writeAerial } from './aerial';
 import { CLOUD_CELL, CLOUD_HEIGHT, CLOUD_WRAP_CELLS, createCloudLayers } from './clouds';
 import { applyWeatherToGrading, createGrading, easeExposure, exposureFor, gradingAt, skyCover } from './grading';
+import { liquidAt } from './liquid';
 import { createLocalLights } from './local-lights';
 import { createPrecipitation } from './precipitation';
 import { SHADOW_TIERS, createShadowRig } from './shadows';
@@ -294,8 +295,8 @@ export function createAtmosphereLayer(ctx: RenderContext): AtmosphereApi {
     let inLiquid = false;
     if (game && c.hasPlayer) {
       const p = c.camera.position;
-      const id = game.world.getBlock(Math.floor(p.x), Math.floor(p.y), Math.floor(p.z));
-      if (BLOCK_LIQUID[id] === 1) {
+      const id = liquidAt(Math.floor(p.x), Math.floor(p.y), Math.floor(p.z), blockAt);
+      if (id !== 0) {
         inLiquid = true;
         setHex(liquidTint, id === B.LAVA ? LAVA_TINT : WATER_TINT);
       }

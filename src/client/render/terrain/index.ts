@@ -39,7 +39,7 @@ interface DetailLevel {
 const DETAIL_LEVELS: Record<'low' | 'medium' | 'high', DetailLevel> = {
   low: { detailRange: 56, fineRange: 32, caveRadius: 1, coveredRadius: 3, surfaceFade: 1.8 },
   medium: { detailRange: 88, fineRange: 48, caveRadius: 2, coveredRadius: 4, surfaceFade: 1.3 },
-  high: { detailRange: 112, fineRange: 56, caveRadius: 2, coveredRadius: 5, surfaceFade: 1 },
+  high: { detailRange: 104, fineRange: 52, caveRadius: 2, coveredRadius: 5, surfaceFade: 1 },
 };
 /** Solid blocks above the player's head before the player counts as under a roof. */
 const COVER_DEPTH = 4;
