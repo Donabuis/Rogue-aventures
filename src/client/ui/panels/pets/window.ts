@@ -66,7 +66,7 @@ export function companionsPanel(client: Client): PanelDef {
       run();
       ctx.rerender();
     };
-    if (state === 'out') actions.append(smallButton('Send to roost', act(() => game.pets.dismiss(player)), { icon: 'home' }));
+    if (state === 'out') actions.append(smallButton('Dismiss', act(() => game.pets.dismiss(player)), { icon: 'home' }));
     else {
       const call = smallButton('Call', act(() => {
         if (game.pets.call(player, record.petId)) ctx.close();
@@ -84,7 +84,7 @@ export function companionsPanel(client: Client): PanelDef {
       actions.append(ride);
     }
     actions.append(
-      smallButton('Rename', act(() => (renaming = record.petId)), { icon: 'book' }),
+      smallButton('Rename', act(() => (renaming = record.petId))),
       smallButton('Release', () => confirmDialog(shell, el, {
         title: `Release ${record.name}?`,
         text: `${record.name} will return to the wild for good. Another ${def?.name ?? 'animal'} will have to be won over from the beginning.`,
@@ -92,7 +92,7 @@ export function companionsPanel(client: Client): PanelDef {
         cancel: 'Keep',
         danger: true,
         onConfirm: act(() => void game.pets.release(player, record.petId)),
-      }), { icon: 'cross', variant: 'danger' }),
+      }), { variant: 'danger' }),
     );
 
     let title: HTMLElement = h('div', 'ra-pet-name', record.name);

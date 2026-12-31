@@ -1,5 +1,5 @@
 /* Companions: the window, the HUD frame under the player's bars and the trust meter under the crosshair. */
-.ra-pet-list { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 12); padding: calc(var(--u) * 2); }
+.ra-pet-list { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 12); margin-top: calc(var(--u) * 10); padding: calc(var(--u) * 2); }
 .ra-pet-card { --ra-edge: var(--ra-slate-600); --ra-px: 0 calc(var(--ra-b) * -1) 0 0 var(--ra-edge), 0 var(--ra-b) 0 0 var(--ra-edge), calc(var(--ra-b) * -1) 0 0 0 var(--ra-edge), var(--ra-b) 0 0 0 var(--ra-edge); box-shadow: var(--ra-px); min-width: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 8); padding: calc(var(--u) * 11) calc(var(--u) * 12); background: var(--ra-slate-800); }
 .ra-pet-card.ra-pet-out { --ra-edge: var(--ra-ember); }
 .ra-pet-top { display: flex; align-items: flex-start; gap: calc(var(--u) * 12); }
@@ -14,7 +14,7 @@
 .ra-pet-xprow { display: flex; align-items: center; gap: calc(var(--u) * 9); font: 700 calc(var(--u) * 11)/1 var(--ra-font); font-variant-numeric: tabular-nums; color: var(--ra-parch-dim); }
 .ra-pet-xprow .ra-bar { flex: 1; }
 .ra-pet-text { font: 500 calc(var(--u) * 12)/1.4 var(--ra-font); color: var(--ra-parch-dim); }
-.ra-pet-actions { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 8); margin-top: auto; }
+.ra-pet-actions { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 7); margin-top: auto; }
 .ra-pet-rename { display: flex; align-items: center; gap: calc(var(--u) * 8); }
 .ra-pet-rename .ra-input { flex: 1; min-width: 0; }
 .ra-pet-food { display: inline-flex; align-items: center; gap: calc(var(--u) * 5); }
