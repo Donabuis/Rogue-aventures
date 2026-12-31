@@ -18,6 +18,9 @@ const seed = process.argv[2] || '1337';
       const gen = g.world.generator;
       g.flags.ambientSpawnsOff = 1;
       g.spawner.clearCreatures();
+      // Dungeons are inhabited: whoever only looks around must not be seen, hurt or thrown about.
+      g.combat.applyStatus(null, g.player, 'stealth', { duration: 3600 });
+      g.player.combat.iframes = 3600;
       const zone = gen.zoneAt(0, 0);
       const inZone = (z) => gen.poisInArea(z.center.x - 200, z.center.z - 200, z.center.x + 200, z.center.z + 200).filter((p) => p.zoneId === z.id);
       const settlementOf = (pois) => pois.find((p) => p.type === 'town' || p.type === 'village' || p.type === 'outpost');

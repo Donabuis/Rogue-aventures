@@ -225,7 +225,7 @@ export function createCompanion(game: Game, pet: Entity, def: CreatureDef, hooks
     if (count === 0) return;
     tauntT = PET.tauntInterval;
     game.events.emit('vfx', { name: 'magic_ring', pos: { x: pet.pos.x, y: pet.pos.y + 0.1, z: pet.pos.z }, color: 0xffb35a, radius: PET.tauntRange * 0.5, duration: 0.5 });
-    game.events.emit('sfx', { name: 'roar', pos: pet.pos, volume: 0.5 });
+    game.events.emit('sfx', { name: 'creature_growl', pos: pet.pos, pitch: 0.7 });
   }
 
   /** Predators pass over a companion that minds its own business. */
