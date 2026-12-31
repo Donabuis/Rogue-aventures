@@ -42,7 +42,7 @@ vec3 aerialSky(vec3 dir) {
   float toward = max(sunward, 0.0);
   float band = low * low;
   col = mix(col, aerial[4].rgb, aerial[4].a * away * away * band * low);
-  col += aerial[2].rgb * (0.6 * toward * toward * toward * band + 0.4 * pow(toward, 24.0));
+  col += aerial[2].rgb * (0.42 * toward * toward * toward * band + 0.34 * pow(toward, 24.0));
   return col;
 }
 `;
