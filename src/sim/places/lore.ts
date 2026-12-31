@@ -133,7 +133,7 @@ export function inscribe(game: Game, x: number, y: number, z: number): Inscripti
   const slots: Record<string, string> = {
     land: zone.name,
     town: settlement?.name ?? 'the old harbour',
-    lair: lair?.name ?? 'the Warden\'s ring',
+    lair: lair?.name.replace(/^The /, 'the ') ?? 'the Warden\'s ring',
     delve: dungeons.length ? pick(dungeons).name : 'the old cellars',
     who,
     who2: pick(WHO.filter((w) => w !== who)),
