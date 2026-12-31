@@ -91,7 +91,7 @@ export const daylightAt = (dayTime: number): number => smooth(-0.12, 0.32, sunEl
 export const MOON_TAKEOVER = -0.06;
 
 const DAY_ZENITH = 0x1d5ccd;
-const DAY_HORIZON = 0xc2ddf8;
+const DAY_HORIZON = 0xb6daff;
 const DUSK_ZENITH = 0x3a3f8e;
 const DUSK_HORIZON = 0xffa654;
 const DUSK_ROSE = 0xf2908c;
@@ -158,7 +158,7 @@ export function skyColors(dayTime: number, skyTint: number, fogColor: number, ou
     setHex(out.light, 0x9fbcff);
     out.lightIntensity = MOON_INTENSITY * smooth(0, 0.3, MOON_TAKEOVER - elevation);
   } else {
-    mixHex(out.light, 0xff8c42, 0xfff1d8, smooth(0.02, 0.5, elevation));
+    mixHex(out.light, 0xff8c42, 0xfff3df, smooth(0.02, 0.5, elevation));
     out.lightIntensity = SUN_INTENSITY * smooth(MOON_TAKEOVER, 0.36, elevation);
   }
 
@@ -207,7 +207,7 @@ export function applyWeatherToSky(sky: SkyColors, dim: number, tint: Rgb, tintAm
   tintColor(sky.zenith, tint, level, tintAmount * 0.7);
   tintColor(sky.horizon, tint, level, tintAmount);
   sky.lightIntensity *= 1 - dim * 0.8;
-  sky.ambientIntensity *= 1 - dim * 0.28;
+  sky.ambientIntensity *= 1 - dim * 0.4;
   sky.glowAmount *= 1 - dim;
   dimColor(sky.anti, dim * 0.75, 1 - dim * 0.5);
   tintColor(sky.anti, tint, level, tintAmount);

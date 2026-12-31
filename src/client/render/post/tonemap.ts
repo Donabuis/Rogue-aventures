@@ -8,7 +8,7 @@ import * as THREE from 'three';
  */
 export const SHOULDER = 0.52;
 /** Share of the per-channel curve: 0 keeps hues exactly, 1 bleaches every highlight. */
-const BLEACH = 0.45;
+const BLEACH = 0.32;
 
 /** The curve for one channel. */
 export function toneCurve(x: number): number {

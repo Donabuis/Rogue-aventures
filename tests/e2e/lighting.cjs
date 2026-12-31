@@ -12,15 +12,19 @@ const SEED = '1337';
 const WEST = Math.PI / 2;
 const EAST = -Math.PI / 2;
 
-/** yaw 0 looks north (-Z); the evening sun stands in the west (-X). */
+/**
+ * yaw 0 looks north (-Z); the evening sun stands in the west (-X). `y` sets the height of the feet;
+ * without it the view stands on the surface.
+ */
 const VIEWS = [
   { name: 'town-noon', x: 0.5, z: 2.5, time: 0.5, yaw: 0.6, pitch: -0.3, zoom: 10 },
   { name: 'town-golden-sunward', x: 0.5, z: 2.5, time: 0.715, yaw: WEST, pitch: -0.12, zoom: 9 },
   { name: 'town-golden-away', x: 0.5, z: 2.5, time: 0.715, yaw: EAST, pitch: -0.22, zoom: 9 },
   { name: 'town-night', x: 0.5, z: 2.5, time: 0.02, yaw: 0.6, pitch: -0.25, zoom: 9 },
   { name: 'forest-day', x: 236.5, z: 402.5, time: 0.4, yaw: 2.2, pitch: -0.12, zoom: 5 },
-  { name: 'cave-mouth', x: -292.5, z: -262.5, time: 0.45, yaw: 0, pitch: -0.2, zoom: 6 },
+  { name: 'cave-mouth', x: -141.5, y: 57, z: -111.5, time: 0.42, yaw: EAST, pitch: -0.08, zoom: 4 },
   { name: 'snow-noon', x: 85.5, z: -730.5, time: 0.5, yaw: 0.6, pitch: -0.3, zoom: 10 },
+  { name: 'dawn-vista', x: -40.5, y: 122, z: 60.5, time: 0.275, yaw: -1.9, pitch: -0.2, zoom: 6, hover: true },
   { name: 'storm', x: 0.5, z: 2.5, time: 0.6, yaw: 2.4, pitch: -0.2, zoom: 10, weather: 'storm' },
 ];
 
@@ -37,7 +41,7 @@ const check = (ok, msg) => {
 
 async function settle(t) {
   await t.page.waitForFunction(() => window.__client.terrain.isReady() && window.__client.terrain.stats().pending < 8, null, { timeout: 180000 }).catch(() => {});
-  await t.step(60);
+  await t.page.waitForTimeout(1000);
   await t.page.waitForTimeout(2500);
 }
 
@@ -52,8 +56,11 @@ async function settle(t) {
       await t.eval((v) => {
         const c = window.__client;
         const gen = c.game.world.generator;
-        const y = gen.surfaceHeight(Math.floor(v.x), Math.floor(v.z)) + 1;
-        window.__dbg.teleport(v.x, Math.max(y, 65), v.z);
+        const y = v.y ?? Math.max(gen.surfaceHeight(Math.floor(v.x), Math.floor(v.z)) + 1, 65);
+        window.__dbg.teleport(v.x, y, v.z);
+        // A vista from the air: hold the player there against gravity.
+        clearInterval(window.__hover);
+        if (v.hover) window.__hover = setInterval(() => window.__dbg.teleport(v.x, v.y, v.z), 30);
         window.__dbg.setTime(v.time);
         c.input.yaw = v.yaw;
         c.input.pitch = v.pitch;

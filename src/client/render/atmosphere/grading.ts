@@ -92,7 +92,7 @@ export function gradingAt(dayTime: number, out: Grading = createGrading()): Grad
 export function applyWeatherToGrading(g: Grading, dim: number): Grading {
   g.saturation *= 1 - 0.24 * dim;
   g.contrast *= 1 + 0.05 * dim;
-  g.exposure *= 1 + 0.22 * dim;
+  g.exposure *= 1 + 0.12 * dim;
   g.vignette += 0.14 * dim;
   g.shadowTint.r *= 1 - 0.06 * dim;
   g.shadowTint.b *= 1 + 0.04 * dim;

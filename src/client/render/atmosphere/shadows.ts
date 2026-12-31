@@ -100,8 +100,11 @@ export function installShadowFade(): void {
 }
 
 export interface ShadowRig {
-  /** Apply the tier (or switch shadows off with null) and aim the map for this frame. */
-  update(tier: ShadowTier | null, camera: THREE.Camera, anchor: THREE.Vector3, lightDir: THREE.Vector3): void;
+  /**
+   * Apply the tier (or switch shadows off with null) and aim the map for this frame. `overcast` 0..1
+   * scatters the light: shadows blur and fade until a storm leaves only a hint of them.
+   */
+  update(tier: ShadowTier | null, camera: THREE.Camera, anchor: THREE.Vector3, lightDir: THREE.Vector3, overcast: number): void;
   readonly active: boolean;
   readonly mapSize: number;
   readonly radius: number;
@@ -157,7 +160,7 @@ export function createShadowRig(renderer: THREE.WebGLRenderer, light: THREE.Dire
       return current?.radius ?? 0;
     },
 
-    update(tier: ShadowTier | null, camera: THREE.Camera, anchor: THREE.Vector3, lightDir: THREE.Vector3): void {
+    update(tier: ShadowTier | null, camera: THREE.Camera, anchor: THREE.Vector3, lightDir: THREE.Vector3, overcast: number): void {
       if (tier !== current) apply(tier);
       if (!tier) {
         light.position.copy(anchor).addScaledVector(lightDir, LIGHT_DISTANCE);
@@ -175,7 +178,8 @@ export function createShadowRig(renderer: THREE.WebGLRenderer, light: THREE.Dire
       light.position.copy(centre).addScaledVector(lightDir, LIGHT_DISTANCE);
       light.target.position.copy(centre);
       shadowSoftness(lightDir.y, tier.mapSize / (2 * tier.radius), soft);
-      light.shadow.radius = soft.radius;
+      light.shadow.radius = soft.radius * (1 + 1.2 * overcast);
+      light.shadow.intensity = 1 - 0.75 * overcast;
       light.shadow.normalBias = soft.normalBias;
       light.shadow.bias = soft.bias;
     },

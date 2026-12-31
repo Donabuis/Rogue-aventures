@@ -28,6 +28,8 @@ export interface SkyDome {
     uTime: { value: number };
     /** Multiplier on the stars, the moon and the halos: the inverse of the exposure the sky was authored for. */
     uScale: { value: number };
+    /** The y of a view direction below which only ground can be: the dome is dark there. */
+    uGround: { value: number };
   };
   dispose(): void;
 }
@@ -53,6 +55,7 @@ uniform float uMoonLit;
 uniform float uTurn;
 uniform float uTime;
 uniform float uScale;
+uniform float uGround;
 varying vec3 vDir;
 
 ${AERIAL_SKY_GLSL}
@@ -138,6 +141,8 @@ void main() {
     }
   }
 
+  // Hairline gaps between terrain faces show the dome: under the ground it must not shine through them.
+  col *= 1.0 - 0.85 * smoothstep(uGround, uGround - 0.12, d.y);
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -158,6 +163,7 @@ export function createSkyDome(): SkyDome {
     uTurn: { value: 0 },
     uTime: { value: 0 },
     uScale: { value: 1 },
+    uGround: { value: -1 },
   };
   const geometry = new THREE.BoxGeometry(2, 2, 2);
   const material = new THREE.ShaderMaterial({

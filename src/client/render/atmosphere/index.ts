@@ -58,12 +58,16 @@ const COVER_POLL_SECONDS = 0.2;
  * the faint light that reaches everywhere. They do not follow the exposure, so lanterns and their
  * pools of light are as bright on screen in a cave at noon as outdoors at midnight.
  */
-const GLOW_LEVEL = 1.5;
+const GLOW_LEVEL = 1.42;
 const BLOCK_LIGHT_LEVEL = { r: 1.75, g: 1.02, b: 0.44 };
 const MIN_LIGHT_LEVEL = 0.04;
 /** Brightness of the sun's and the moon's disc relative to a sunlit white wall: far over 1, so the sun blooms. */
 const SUN_DISC = 12;
 const MOON_DISC = 1.45;
+/** The clear day sky shines this much brighter than its authored colours, so clouds and horizon stay luminous after tone mapping. */
+const DAY_SKY_LIFT = 1.22;
+/** Lowest ground that can still show above the haze: view directions steeper than towards it at the end of the haze meet only terrain. */
+const LOWEST_GROUND = 40;
 /** How much brighter than its colour suggests snow and sand read, by biome mood, for the exposure. */
 const BRIGHT_LANDS: Readonly<Record<string, number>> = { snow: 1, desert: 0.75 };
 
@@ -377,7 +381,7 @@ export function createAtmosphereLayer(ctx: RenderContext): AtmosphereApi {
     applyWeatherToGrading(grading, look.dim);
     const target = exposureFor(grading.exposure, bright, cover, sky.daylight);
     exposure = snap ? target : easeExposure(exposure, target, dt);
-    const skyScale = exposure / grading.exposure;
+    const skyScale = (exposure / grading.exposure) * (1 + (DAY_SKY_LIFT - 1) * sky.daylight * (1 - look.dim));
     frameLook.exposure = exposure;
     frameLook.contrast = grading.contrast;
     frameLook.saturation = grading.saturation;
@@ -451,7 +455,7 @@ export function createAtmosphereLayer(ctx: RenderContext): AtmosphereApi {
     hemi.intensity = env.ambientIntensity;
     sun.color.copy(env.sunColor);
     sun.intensity = env.sunIntensity;
-    shadowRig.update(settings.shadows ? SHADOW_TIERS[settings.quality] ?? null : null, c.camera, c.hasPlayer ? c.playerPos : c.camera.position, lightDir);
+    shadowRig.update(settings.shadows ? SHADOW_TIERS[settings.quality] ?? null : null, c.camera, c.hasPlayer ? c.playerPos : c.camera.position, lightDir, Math.min(1, look.dim * 1.5));
     shadowInfo.active = shadowRig.active;
     shadowInfo.mapSize = shadowRig.mapSize;
     shadowInfo.radius = shadowRig.radius;
@@ -499,6 +503,7 @@ export function createAtmosphereLayer(ctx: RenderContext): AtmosphereApi {
     du.uTurn.value = (day + dayTime) * Math.PI * 2;
     du.uTime.value = c.time;
     du.uScale.value = skyScale;
+    du.uGround.value = -Math.max(0, c.camera.position.y - LOWEST_GROUND) / Math.max(40, env.fogFar) - 0.07 - 2 * submerged;
 
     // Clouds drift with the wind over the world.
     cloudX = (cloudX + windX * CLOUD_SPEED * dt) % CLOUD_PERIOD;
