@@ -2,12 +2,13 @@
 import type { Game } from '../../../../core/game';
 import type { PlaceStatus } from '../../../../sim/places/types';
 import type { Client } from '../../../app';
-import { classBinding, h, retrigger, setChildren, icon } from '../../dom';
+import { classBinding, h, icon, retrigger, setChildren, styleBinding } from '../../dom';
 import { POI_ICONS } from '../../minimap';
 import type { UiApi } from '../../types';
 
 /** Seconds for which a cleared place stays on screen. */
 const CLEARED_SECONDS = 5;
+const LAYOUT_SECONDS = 0.5;
 
 export interface PlacesHud {
   bind(game: Game): void;
@@ -33,11 +34,21 @@ export function createPlacesHud(client: Client, ui: UiApi): PlacesHud {
   client.uiRoot.append(root);
 
   const showTracker = classBinding(tracker, 'ra-on');
+  const setTop = styleBinding(tracker, 'top');
+  let layoutTimer = 0;
   const showChannel = classBinding(channel, 'ra-on');
   let offs: Array<() => void> = [];
   let shown: string | null = null;
   /** Seconds until the notice of a cleared place goes away; 0 while the place is still held. */
   let lingering = 0;
+
+  /** Sit below whatever stands in the same corner: the vitals with their status icons, and the companion's frame. */
+  function layout(): void {
+    const host = client.uiRoot;
+    let bottom = 0;
+    for (const above of host.querySelectorAll('.ra-hud-tl, .ra-pet-frame')) bottom = Math.max(bottom, above.getBoundingClientRect().bottom);
+    if (bottom > 0) setTop(`${Math.round(bottom - host.getBoundingClientRect().top + 12)}px`);
+  }
 
   function show(status: PlaceStatus | null): void {
     if (!status) {
@@ -84,6 +95,11 @@ export function createPlacesHud(client: Client, ui: UiApi): PlacesHud {
     update(dt: number): void {
       const visible = client.game !== null && client.state === 'playing' && !ui.isBlocking();
       if (root.hidden === visible) root.hidden = !visible;
+      layoutTimer -= dt;
+      if (visible && layoutTimer <= 0) {
+        layoutTimer = LAYOUT_SECONDS;
+        layout();
+      }
       if (lingering > 0) {
         lingering -= dt;
         if (lingering <= 0) showTracker(false);

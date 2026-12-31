@@ -46,7 +46,8 @@
 
 @media (max-width: 720px) {
   .qt-tr-hint { display: none; }
-  .qt-tracker { width: calc(var(--u) * 226); padding: calc(var(--u) * 7) calc(var(--u) * 9); }
+  /* Beside it stand the companion's frame and the notice of the place the player is in. */
+  .qt-tracker { width: calc(var(--u) * 208); padding: calc(var(--u) * 7) calc(var(--u) * 9); }
   .qt-head { flex-wrap: wrap; }
   .qt-title { flex-basis: 60%; }
 }

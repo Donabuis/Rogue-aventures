@@ -65,8 +65,13 @@ export function installPetHud(client: Client): void {
   };
 
   function layout(): void {
-    const above = client.uiRoot.querySelector('.ra-hud-tl')?.getBoundingClientRect();
-    if (above && above.height > 0) setTop(`${Math.round(above.bottom - client.uiRoot.getBoundingClientRect().top + 10)}px`);
+    const host = client.uiRoot;
+    const above = host.querySelector('.ra-hud-tl')?.getBoundingClientRect();
+    if (!above || above.height <= 0) return;
+    // On narrow screens the compass hangs below the vitals and shares this corner.
+    const compass = host.querySelector('.ra-hud-tc')?.getBoundingClientRect();
+    const shared = compass !== undefined && compass.height > 0 && compass.left < above.right && compass.top >= above.bottom;
+    setTop(`${Math.round((shared ? compass.bottom : above.bottom) - host.getBoundingClientRect().top + 10)}px`);
   }
 
   function orderIconOf(id: string): void {
