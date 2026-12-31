@@ -26,16 +26,18 @@ const LAYER = CHUNK_SIZE * CHUNK_SIZE;
  * Level of detail per quality setting. Vegetation shrinks away towards `detailRange` blocks from the
  * camera and its meshes are hidden beyond. Faces without sky light are only drawn in chunks within
  * `caveRadius` chunks of the player, or `coveredRadius` while the player is under a roof (in a cave).
+ * `surfaceFade` above 1 lets the surface patterns fade out closer to the camera.
  */
 interface DetailLevel {
   detailRange: number;
   caveRadius: number;
   coveredRadius: number;
+  surfaceFade: number;
 }
 const DETAIL_LEVELS: Record<'low' | 'medium' | 'high', DetailLevel> = {
-  low: { detailRange: 56, caveRadius: 1, coveredRadius: 3 },
-  medium: { detailRange: 88, caveRadius: 2, coveredRadius: 4 },
-  high: { detailRange: 120, caveRadius: 2, coveredRadius: 5 },
+  low: { detailRange: 56, caveRadius: 1, coveredRadius: 3, surfaceFade: 1.8 },
+  medium: { detailRange: 88, caveRadius: 2, coveredRadius: 4, surfaceFade: 1.3 },
+  high: { detailRange: 120, caveRadius: 2, coveredRadius: 5, surfaceFade: 1 },
 };
 /** Solid blocks above the player's head before the player counts as under a roof. */
 const COVER_DEPTH = 4;
@@ -87,6 +89,7 @@ function buildGeometry(part: MeshPart): THREE.BufferGeometry {
   geometry.setAttribute('normal', new THREE.BufferAttribute(part.normals, 3, true).onUpload(releaseArray));
   geometry.setAttribute('aColor', new THREE.BufferAttribute(part.colors, 4, true).onUpload(releaseArray));
   geometry.setAttribute('aLight', new THREE.BufferAttribute(part.light, 4, false).onUpload(releaseArray));
+  if (part.surface) geometry.setAttribute('aSurface', new THREE.BufferAttribute(part.surface, 4, false).onUpload(releaseArray));
   geometry.setIndex(new THREE.BufferAttribute(part.indices, 1).onUpload(releaseArray));
   // Exact bounds, so frustum culling works without three.js reading the positions back.
   const box = new THREE.Box3(new THREE.Vector3(0, part.minY, 0), new THREE.Vector3(CHUNK_SIZE, part.maxY, CHUNK_SIZE));
@@ -517,7 +520,7 @@ export function createTerrainLayer(ctx: RenderContext): TerrainLayerApi {
     },
 
     update(_dt: number, c: RenderContext): void {
-      materials.update(c.time, c.env, detailRange);
+      materials.update(c.time, c.env, detailRange, (DETAIL_LEVELS[c.client.settings.quality] ?? DETAIL_LEVELS.high).surfaceFade);
       if (!game || !pool || !c.hasPlayer) return;
       const cx = Math.floor(c.playerPos.x / CHUNK_SIZE);
       const cz = Math.floor(c.playerPos.z / CHUNK_SIZE);

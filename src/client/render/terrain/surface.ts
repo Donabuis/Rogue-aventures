@@ -18,6 +18,7 @@ export const SC = {
   RUNE: 45, CACTUS: 46, SPORE_TOP: 47, WATER: 48, LAVA: 49,
   /** Vertex-animated classes for prop parts: a flickering flame and a slowly bobbing core. The second byte is the amount. */
   FLAME: 50, FLOAT: 51,
+  LEAVES_NEEDLE: 52, LEAVES_FROND: 53,
 } as const;
 
 export const FACE_SIDE = 0;
@@ -101,13 +102,13 @@ function rules(): Map<number, (d: BlockDef) => Rule> {
   set([B.BIRCH_LOG], (d) => log(SC.LOG_BIRCH)(d));
   set([B.PALM_LOG], () => all(SC.LOG_PALM));
   set([B.OAK_LEAVES], leaves(0x86c24e));
-  set([B.PINE_LEAVES], leaves(0x4f9460));
+  set([B.PINE_LEAVES], () => all(SC.LEAVES_NEEDLE, 0x4f9460));
   set([B.BIRCH_LEAVES], leaves(0xc4dc66));
-  set([B.PALM_LEAVES], leaves(0x9ad24a));
+  set([B.PALM_LEAVES], () => all(SC.LEAVES_FROND, 0x9ad24a));
   set([B.JUNGLE_LEAVES], leaves(0x62b83a));
   set([B.AUTUMN_LEAVES], () => all(SC.LEAVES_MIXED, 0xe9b43a));
   set([B.BLOSSOM_LEAVES], () => all(SC.LEAVES_MIXED, 0xfce4ee));
-  set([B.SNOWY_LEAVES], (d) => ({ side: SC.LEAVES_SNOWY, top: SC.SNOW, bottom: SC.LEAVES, sec: d.colorTop ?? 0xeef3f7, secBottom: 0x5f9a70 }));
+  set([B.SNOWY_LEAVES], (d) => ({ side: SC.LEAVES_SNOWY, top: SC.SNOW, bottom: SC.LEAVES_NEEDLE, sec: d.colorTop ?? 0xeef3f7, secBottom: 0x5f9a70 }));
   set([B.SHROOM_STEM], () => all(SC.FIBRE));
   set([B.SHROOM_CAP_RED], () => all(SC.SHROOM_CAP, 0xf6efe2));
   set([B.SHROOM_CAP_BLUE], () => all(SC.SHROOM_CAP, 0xbfeaff));

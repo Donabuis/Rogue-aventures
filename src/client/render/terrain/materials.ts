@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import type { RenderEnv } from '../core';
-import { LIGHT_SCALE } from './mesher';
+import { LIGHT_SCALE, SHORE_SCALE } from './mesher';
 import { HEIGHT_SCALE } from './plants';
+import { SC } from './surface';
+import { SURFACE_PARS } from './surface-glsl';
 import type { TerrainLighting } from './types';
+import { WATER_OUTPUT, WATER_PARS, WATER_VERTEX_PARS, waveNumber } from './water-glsl';
 
 /**
  * Terrain materials: MeshLambertMaterial (so the atmosphere layer's lights and fog apply) extended
@@ -23,13 +26,15 @@ export interface TerrainMaterials {
   blended: THREE.MeshLambertMaterial;
   detail: THREE.MeshLambertMaterial;
   lighting: TerrainLighting;
-  /** `detailRange` is the distance in blocks at which vegetation has shrunk to nothing. */
-  update(time: number, env: RenderEnv, detailRange: number): void;
+  /**
+   * `detailRange` is the distance in blocks at which vegetation has shrunk to nothing. `surfaceFade` scales how
+   * early the surface patterns fade out: 1 at full quality, more to lose them closer to the camera.
+   */
+  update(time: number, env: RenderEnv, detailRange: number, surfaceFade: number): void;
   dispose(): void;
 }
 
-/** Wave number of a wave that repeats `n` times over the 1024-block wrap of vTerrainCell, so it has no seam there. */
-const k = (n: number): string => ((2 * Math.PI * n) / 1024).toFixed(7);
+const k = waveNumber;
 
 const VERTEX_PARS = /* glsl */ `
 attribute vec4 aColor;
@@ -38,16 +43,26 @@ varying vec3 vTerrainColor;
 varying vec4 vTerrainLight;
 varying vec4 vTerrainMisc;
 varying vec3 vTerrainCell;
-varying float vTerrainUp;
+uniform float uTerrainTime;
 #ifdef TERRAIN_DETAIL
-  uniform float uTerrainTime;
   uniform float uDetailRange;
   uniform vec2 uDetailWind;
+#else
+  attribute vec4 aSurface;
+  flat varying float vSurfaceClass;
+  flat varying vec3 vSurfaceAxis;
+  varying vec3 vSurfaceSec;
 #endif
+#ifdef TERRAIN_BLENDED
+  ${WATER_VERTEX_PARS}
+#endif
+vec3 terrainLinear(vec3 c) {
+  return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+}
 `;
 
 const VERTEX_MAIN = /* glsl */ `
-vTerrainColor = mix(aColor.rgb / 12.92, pow((aColor.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, aColor.rgb));
+vTerrainColor = terrainLinear(aColor.rgb);
 float tPacked = aLight.z;
 float tAlpha = floor(tPacked / 16.0);
 tPacked -= tAlpha * 16.0;
@@ -58,14 +73,13 @@ tPacked -= tLiquid * 4.0;
 vTerrainLight = vec4(aLight.xy / ${LIGHT_SCALE.toFixed(1)}, tPacked / 3.0, aLight.w / 255.0);
 // Block-space position, moved half a block into the face's own block and wrapped so it stays precise far from the origin.
 vTerrainCell = position - normal * 0.5 + vec3(mod(modelMatrix[3].x, 1024.0), 0.0, mod(modelMatrix[3].z, 1024.0));
-vTerrainUp = normal.y;
 #ifdef TERRAIN_DETAIL
   vTerrainMisc = vec4(0.0, 0.0, tPulse, 1.0);
   float tHeight = aColor.a * ${(255 / HEIGHT_SCALE).toFixed(4)};
-  // Shrink into the ground towards the detail range.
+  // Shrink into the ground towards the detail range; hanging plants (liquid bit) shrink up into their ceiling.
   vec2 tAway = (modelMatrix * vec4(position, 1.0)).xz - cameraPosition.xz;
   float tKeep = 1.0 - smoothstep(uDetailRange * 0.7, uDetailRange, length(tAway));
-  transformed.y -= tHeight * (1.0 - tKeep);
+  transformed.y -= tHeight * (1.0 - tKeep) * (1.0 - 2.0 * tLiquid);
   // Wind: a steady lean plus two travelling waves, growing with the height above the root.
   float tFlex = tAlpha / 15.0 * tKeep;
   float tWind = length(uDetailWind);
@@ -75,6 +89,31 @@ vTerrainUp = normal.y;
   transformed.xz += uDetailWind * tBend * (0.16 + 0.1 * tWave) + vec2(0.7, 0.4) * tBend * tWave * (0.02 + 0.03 * tWind);
 #else
   vTerrainMisc = vec4(aColor.a, tLiquid, tPulse, tAlpha / 15.0);
+  vSurfaceClass = aSurface.x;
+  vSurfaceAxis = normal;
+  vSurfaceSec = aSurface.yzw / 255.0;
+  #ifdef TERRAIN_BLENDED
+    if (tLiquid > 0.5) {
+      if (aSurface.w > 128.0) transformed.y += waterHeight(vTerrainCell.xz, vSurfaceSec.y * ${(255 / SHORE_SCALE).toFixed(4)}, uTerrainTime);
+    } else {
+      vSurfaceSec = terrainLinear(vSurfaceSec);
+    }
+  #else
+    vSurfaceSec = terrainLinear(vSurfaceSec);
+    if (aSurface.x > ${SC.FLAME - 0.5} && aSurface.x < ${SC.FLOAT + 0.5}) {
+      // The second byte is how far this vertex moves, the third tells the moving parts apart.
+      float tAmount = aSurface.y / 255.0;
+      float tPart = aSurface.z;
+      if (aSurface.x > ${SC.FLAME + 0.5}) {
+        transformed.y += tAmount * 0.09 * sin(uTerrainTime * 1.4 + tPart);
+      } else {
+        // Flames jump between poses instead of sliding, like the rest of the pixel art.
+        float tPose = floor(uTerrainTime * 7.0 + tPart * 0.37);
+        vec3 tJump = fract(sin(vec3(tPose * 12.9 + tPart, tPose * 7.3 + tPart * 1.7, tPose * 3.1 + tPart * 2.3)) * 43.5453) - 0.5;
+        transformed += tJump * vec3(0.10, 0.26, 0.10) * tAmount;
+      }
+    }
+  #endif
 #endif
 `;
 
@@ -97,42 +136,57 @@ varying vec3 vTerrainColor;
 varying vec4 vTerrainLight;
 varying vec4 vTerrainMisc;
 varying vec3 vTerrainCell;
-varying float vTerrainUp;
 
 float terrainHash(vec3 p) {
   p = fract(p * 0.1031);
   p += dot(p, p.zyx + 31.32);
   return fract((p.x + p.y) * p.z);
 }
-`;
-
-/** Per-block brightness jitter from the integer block position, so merged quads still show single blocks. */
-const FRAGMENT_COLOR = /* glsl */ `
-float tJitter = (terrainHash(floor(vTerrainCell)) - 0.5) * 3.6 * vTerrainMisc.x;
-diffuseColor.rgb *= vTerrainColor * max(0.0, 1.0 + tJitter);
+#ifdef TERRAIN_DETAIL
+  float sGlow;
+  const float sHot = 1.35;
+#else
+  ${SURFACE_PARS}
+#endif
 #ifdef TERRAIN_BLENDED
-  diffuseColor.a *= vTerrainMisc.w;
+  ${WATER_PARS}
 #endif
 `;
 
-/** Liquid surfaces: animated ripples that tilt the shading normal and brighten or darken the surface. */
+/** Per-block brightness jitter from the integer block position, so merged quads still show single blocks, then the surface pattern. */
+const FRAGMENT_COLOR = /* glsl */ `
+sGlow = vTerrainLight.w;
+#ifdef TERRAIN_DETAIL
+  diffuseColor.rgb *= vTerrainColor;
+#else
+  float tJitter = (terrainHash(floor(vTerrainCell)) - 0.5) * 2.6 * vTerrainMisc.x;
+  sCol = vTerrainColor * max(0.0, 1.0 + tJitter);
+  sSec = vSurfaceSec;
+  sHot = 1.0;
+  sAlpha = 1.0;
+  #ifdef TERRAIN_BLENDED
+    if (vTerrainMisc.y > 0.5) {
+      terrainWater(vTerrainCell, uTerrainTime);
+      diffuseColor.a *= sAlpha;
+    } else {
+      // Windows of rooms light up as the day fades (the mesher marks the panes that have a room behind them).
+      sGlow *= 1.0 - smoothstep(0.12, 0.5, uTerrainDay);
+      terrainSurface(vTerrainCell, uTerrainTime);
+      diffuseColor.a = min(1.0, diffuseColor.a * vTerrainMisc.w * sAlpha);
+    }
+  #else
+    terrainSurface(vTerrainCell, uTerrainTime);
+  #endif
+  diffuseColor.rgb *= sCol;
+#endif
+`;
+
 const FRAGMENT_NORMAL = /* glsl */ `
 #ifdef TERRAIN_BLENDED
-  float tShimmer = 0.0;
-  if (vTerrainMisc.y > 0.5 && abs(vTerrainUp) > 0.5) {
-    vec2 tP = vTerrainCell.xz;
-    float tT = uTerrainTime;
-    vec2 tK = vec2(${k(96)}, ${k(32)});
-    vec2 tSlope = tK * cos(dot(tP, tK) + tT * 1.1) * 0.10;
-    tK = vec2(${k(-48)}, ${k(144)});
-    tSlope += tK * cos(dot(tP, tK) + tT * 1.4) * 0.07;
-    tK = vec2(${k(256)}, ${k(224)});
-    tSlope += tK * cos(dot(tP, tK) - tT * 2.1) * 0.03;
-    tK = vec2(${k(-352)}, ${k(160)});
-    tSlope += tK * cos(dot(tP, tK) + tT * 2.6) * 0.02;
-    vec3 tRipple = normalize(vec3(-tSlope.x, 1.0, -tSlope.y));
-    normal = normalize((viewMatrix * vec4(tRipple, 0.0)).xyz) * sign(vTerrainUp) * faceDirection;
-    tShimmer = dot(tSlope, vec2(0.6, 0.8));
+  // Ripples tilt the shading normal of the water surface.
+  if (vTerrainMisc.y > 0.5 && abs(vSurfaceAxis.y) > 0.5) {
+    vec3 tRipple = normalize(vec3(-wSlope.x, 1.0, -wSlope.y));
+    normal = normalize((viewMatrix * vec4(tRipple, 0.0)).xyz) * sign(vSurfaceAxis.y) * faceDirection;
   }
 #endif
 #ifdef TERRAIN_DETAIL
@@ -145,36 +199,23 @@ const FRAGMENT_NORMAL = /* glsl */ `
 const FRAGMENT_LIGHT = /* glsl */ `
 float tSky = vTerrainLight.x * sqrt(max(vTerrainLight.x, 0.0));
 float tBlock = vTerrainLight.y * sqrt(max(vTerrainLight.y, 0.0));
-float tOcclusion = 0.5 + 0.5 * vTerrainLight.z;
+float tOcclusion = 0.44 + 0.56 * vTerrainLight.z;
 float tSkyLight = tSky * uTerrainSky;
-reflectedLight.directDiffuse *= tSkyLight * tOcclusion;
+reflectedLight.directDiffuse *= tSkyLight * (0.25 + 0.75 * tOcclusion);
 reflectedLight.indirectDiffuse *= tSkyLight * tOcclusion;
 reflectedLight.indirectDiffuse += diffuseColor.rgb * tOcclusion * (uTerrainBlock * tBlock * (1.0 - 0.6 * tSky * uTerrainDay) + uTerrainMin);
 `;
 
-/** Self-lit blocks ignore the lighting above; lava pulses slowly; water gets a sky tint and a sun glint at grazing angles. */
+/** Self-lit parts ignore the lighting above; the ones marked with the pulse bit throb slowly. */
 const FRAGMENT_OUTPUT = /* glsl */ `
-vec3 tGlow = diffuseColor.rgb * uTerrainGlow;
 #ifdef TERRAIN_BLENDED
-  if (vTerrainMisc.y > 0.5) {
-    outgoingLight *= 1.0 + tShimmer;
-    vec3 tView = normalize(vViewPosition);
-    float tFresnel = pow(1.0 - saturate(dot(normal, tView)), 3.0);
-    outgoingLight = mix(outgoingLight, uTerrainTint * tSkyLight, tFresnel * 0.55);
-    diffuseColor.a = mix(diffuseColor.a, 0.96, tFresnel);
-    #if NUM_DIR_LIGHTS > 0
-      vec3 tHalf = normalize(directionalLights[0].direction + tView);
-      outgoingLight += directionalLights[0].color * pow(saturate(dot(normal, tHalf)), 90.0) * 0.35 * tSkyLight;
-    #endif
-  }
-#else
-  if (vTerrainMisc.z > 0.5) {
-    float tFlow = sin(dot(vTerrainCell, vec3(${k(96)}, 0.9, ${k(64)})) + uTerrainTime * 0.6) * sin(dot(vTerrainCell, vec3(${k(-64)}, 0.5, ${k(128)})) - uTerrainTime * 0.45);
-    float tBeat = sin(uTerrainTime * 0.9 + terrainHash(floor(vTerrainCell) + 17.0) * 6.2832);
-    tGlow *= 0.82 + 0.3 * tFlow + 0.1 * tBeat;
-  }
+  ${WATER_OUTPUT}
 #endif
-outgoingLight = mix(outgoingLight, tGlow, vTerrainLight.w);
+vec3 tGlow = diffuseColor.rgb * uTerrainGlow * sHot;
+#ifndef TERRAIN_BLENDED
+  if (vTerrainMisc.z > 0.5) tGlow *= 0.9 + 0.14 * sin(uTerrainTime * 1.1 + terrainHash(floor(vTerrainCell) + 17.0) * 6.2832);
+#endif
+outgoingLight = mix(outgoingLight, tGlow, sGlow);
 `;
 
 function inject(source: string, anchor: string, code: string, before = false): string {
@@ -192,6 +233,9 @@ export function createTerrainMaterials(): TerrainMaterials {
     uTerrainGlow: { value: lighting.glow },
     uTerrainBlock: { value: lighting.blockLight },
     uTerrainTint: { value: new THREE.Color(0xbfd8ee) },
+    uSurfaceFade: { value: 1 },
+    uWaterRain: { value: 0 },
+    uWaterSky: { value: new THREE.Color(0xbfd8ff) },
     uDetailRange: { value: 96 },
     uDetailWind: { value: new THREE.Vector2() },
   };
@@ -238,13 +282,16 @@ export function createTerrainMaterials(): TerrainMaterials {
     blended,
     detail,
     lighting,
-    update(time: number, env: RenderEnv, detailRange: number): void {
+    update(time: number, env: RenderEnv, detailRange: number, surfaceFade: number): void {
       uniforms.uTerrainTime.value = time;
       uniforms.uTerrainDay.value = env.daylight;
       uniforms.uTerrainSky.value = lighting.nightSky + (1 - lighting.nightSky) * env.daylight;
       uniforms.uTerrainMin.value = lighting.minLight;
       uniforms.uTerrainGlow.value = lighting.glow;
       uniforms.uTerrainTint.value.copy(env.fogColor);
+      uniforms.uSurfaceFade.value = surfaceFade;
+      uniforms.uWaterRain.value = env.precipitation;
+      uniforms.uWaterSky.value.copy(env.skyColor);
       uniforms.uDetailRange.value = detailRange;
       uniforms.uDetailWind.value.copy(env.wind);
     },

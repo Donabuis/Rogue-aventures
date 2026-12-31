@@ -145,6 +145,7 @@ function buildStage({ kind, ids }) {
         g.player.vitals.hp = g.player.vitals.maxHp;
         window.__dbg.teleport(p.x, y, p.z);
         window.__dbg.setTime(v.time);
+        c.render.getLayer('atmosphere').setWeather('clear', true);
         c.input.yaw = v.yaw;
         c.input.pitch = v.pitch;
         c.input.zoom = v.zoom;

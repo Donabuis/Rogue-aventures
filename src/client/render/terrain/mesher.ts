@@ -20,10 +20,10 @@ import { hash3 } from '../../../core/rng';
 import { B, BLOCK_BY_ID, type BlockDef } from '../../../content/blocks';
 import {
   AROUND_ABOVE, AROUND_BELOW, AROUND_LIQUID_BELOW, AROUND_NX, AROUND_NZ, AROUND_PX, AROUND_PZ, AROUND_SAME_ABOVE,
-  AROUND_SAME_BELOW, emitPlant, plantPulses, plantShape,
+  AROUND_SAME_BELOW, AROUND_SAME_NX, AROUND_SAME_NZ, AROUND_SAME_PX, AROUND_SAME_PZ, emitPlant, plantPulses, plantShape,
 } from './plants';
-import { emitProp, propShape } from './props';
-import { FACE_BOTTOM, FACE_SIDE, FACE_TOP, SC, surfaceOf } from './surface';
+import { emitProp, isBulky, propShape } from './props';
+import { FACE_BOTTOM, FACE_SIDE, FACE_TOP, surfaceOf } from './surface';
 
 /** Blocks of neighbour data used on each side: the reach of the brightest light plus one sample cell. */
 export const LIGHT_PAD = 15;
@@ -59,8 +59,8 @@ export interface MeshPart {
   light: Uint8Array;
   /**
    * Surface class (see surface.ts) and three class-dependent bytes per vertex: the secondary sRGB colour for
-   * solid faces; depth, shore distance and a wave flag for water; the animation amount for flames and floating
-   * cores. Null for the detail mesh.
+   * solid faces; depth, shore distance and a wave flag for water; the animation amount and a part number for
+   * flames and floating cores. Null for the detail mesh.
    */
   surface: Uint8Array | null;
   indices: Uint16Array | Uint32Array;
@@ -144,6 +144,10 @@ const FULL_GLOW = 7;
 
 const T_SHAPE = new Uint8Array(256);
 const T_OPAQUE = new Uint8Array(256);
+/** Occludes the corners of faces next to it: opaque cubes, and models that fill most of their cell. */
+const T_AO = new Uint8Array(256);
+/** Panes that glow at night when there is a room behind them. */
+const T_WINDOW = new Uint8Array(256);
 const T_LIQUID = new Uint8Array(256);
 const T_TRANS = new Uint8Array(256);
 const T_EMIT = new Uint8Array(256);
@@ -183,6 +187,8 @@ export function rebuildMeshTables(): void {
     const leaves = d.tags.includes('leaves');
     T_SHAPE[id] = shape;
     T_OPAQUE[id] = opaque ? 1 : 0;
+    T_AO[id] = opaque || (prop && isBulky(prop)) ? 1 : 0;
+    T_WINDOW[id] = shape === SHAPE_CUBE && d.translucent && d.emissive === 0 ? 1 : 0;
     T_LIQUID[id] = shape === SHAPE_LIQUID ? 1 : 0;
     T_TRANS[id] = opaque ? (leaves ? TRANS_LEAVES : 0) : shape === SHAPE_LIQUID ? TRANS_LIQUID : TRANS_CLEAR;
     const emit = shape === SHAPE_NONE ? 0 : Math.max(0, Math.min(15, d.emissive | 0));
@@ -567,6 +573,10 @@ const KEY_SURFACE = 1 << 16;
 const KEY_UNIFORM_A = 1 << 17;
 const KEY_UNIFORM_B = 1 << 18;
 const KEY_VALID = 1 << 19;
+/** The outside of a window pane with a room behind it. */
+const KEY_WINDOW = 1 << 20;
+/** Sky light at or below which a cell counts as indoors. */
+const ROOM_SKY = 13;
 
 const DIR_PX = 0;
 const DIR_PY = 2;
@@ -622,7 +632,7 @@ function emitQuad(id: number, dir: number, ka: number, ks: number, kb: number, k
   const s2 = seconds[id * 3 + 2] as number;
   const srf = out.srf;
   const variance = T_VARIANCE[id] as number;
-  const glow = T_GLOW[id] as number;
+  const glow = ka & KEY_WINDOW ? 255 : (T_GLOW[id] as number);
   const pack = T_PACK[id] as number;
   const nx = NORMALS[dir * 3] as number;
   const ny = NORMALS[dir * 3 + 1] as number;
@@ -839,7 +849,7 @@ function sweep(dir: number, y0: number, y1: number): void {
             }
           } else {
             const ns = T_SHAPE[nb] as number;
-            visible = ns === SHAPE_NONE || ns === SHAPE_CROSS;
+            visible = ns === SHAPE_NONE || ns === SHAPE_CROSS || ns === SHAPE_PROP;
             if (visible && !T_LIQUID[P[c + SY] as number]) surface = KEY_SURFACE;
           }
           if (!visible) {
@@ -853,20 +863,23 @@ function sweep(dir: number, y0: number, y1: number): void {
 
         // Occlusion and light come from the 3x3 cells in the layer in front of the face.
         const f = c + N;
-        const oa0 = T_OPAQUE[P[f - SA] as number] as number;
-        const oa1 = T_OPAQUE[P[f + SA] as number] as number;
-        const ob0 = T_OPAQUE[P[f - SB] as number] as number;
-        const ob1 = T_OPAQUE[P[f + SB] as number] as number;
-        const o00 = T_OPAQUE[P[f - SA - SB] as number] as number;
-        const o10 = T_OPAQUE[P[f + SA - SB] as number] as number;
-        const o11 = T_OPAQUE[P[f + SA + SB] as number] as number;
-        const o01 = T_OPAQUE[P[f - SA + SB] as number] as number;
-        const ao0 = oa0 & ob0 ? 0 : 3 - oa0 - ob0 - o00;
-        const ao1 = oa1 & ob0 ? 0 : 3 - oa1 - ob0 - o10;
-        const ao2 = oa1 & ob1 ? 0 : 3 - oa1 - ob1 - o11;
-        const ao3 = oa0 & ob1 ? 0 : 3 - oa0 - ob1 - o01;
+        // A model standing right on the face shades all of it.
+        const under = T_AO[nb] as number;
+        const oa0 = T_AO[P[f - SA] as number] as number;
+        const oa1 = T_AO[P[f + SA] as number] as number;
+        const ob0 = T_AO[P[f - SB] as number] as number;
+        const ob1 = T_AO[P[f + SB] as number] as number;
+        const o00 = T_AO[P[f - SA - SB] as number] as number;
+        const o10 = T_AO[P[f + SA - SB] as number] as number;
+        const o11 = T_AO[P[f + SA + SB] as number] as number;
+        const o01 = T_AO[P[f - SA + SB] as number] as number;
+        const ao0 = oa0 & ob0 ? 0 : Math.max(0, 3 - oa0 - ob0 - o00 - under);
+        const ao1 = oa1 & ob0 ? 0 : Math.max(0, 3 - oa1 - ob0 - o10 - under);
+        const ao2 = oa1 & ob1 ? 0 : Math.max(0, 3 - oa1 - ob1 - o11 - under);
+        const ao3 = oa0 & ob1 ? 0 : Math.max(0, 3 - oa0 - ob1 - o01 - under);
 
-        let lf = SKY[f] as number;
+        const lf0 = SKY[f] as number;
+        let lf = lf0;
         const s0 = vertexLight(lf, SKY[f - SA] as number, SKY[f - SB] as number, SKY[f - SA - SB] as number, oa0, ob0, o00);
         const s1 = vertexLight(lf, SKY[f + SA] as number, SKY[f - SB] as number, SKY[f + SA - SB] as number, oa1, ob0, o10);
         const s2 = vertexLight(lf, SKY[f + SA] as number, SKY[f + SB] as number, SKY[f + SA + SB] as number, oa1, ob1, o11);
@@ -897,6 +910,7 @@ function sweep(dir: number, y0: number, y1: number): void {
           maskD[k] = kd;
           maskF[k] = kf;
         }
+        if (T_WINDOW[id] && (SKY[c - N] as number) <= ROOM_SKY && lf0 > ROOM_SKY) key |= KEY_WINDOW;
         if (ua) key |= KEY_UNIFORM_A;
         if (ub) key |= KEY_UNIFORM_B;
         maskA[k] = key;
@@ -999,10 +1013,12 @@ function emitPlants(cx: number, cz: number): void {
       (isCube(cell - 1) ? AROUND_NX : 0) | (isCube(cell + 1) ? AROUND_PX : 0) | (isCube(cell - SZ) ? AROUND_NZ : 0) |
       (isCube(cell + SZ) ? AROUND_PZ : 0) | (isCube(cell - SY) ? AROUND_BELOW : 0) | (isCube(cell + SY) ? AROUND_ABOVE : 0) |
       (P[cell + SY] === id ? AROUND_SAME_ABOVE : 0) | (stack > 0 ? AROUND_SAME_BELOW : 0) |
-      (T_LIQUID[P[cell - SY] as number] ? AROUND_LIQUID_BELOW : 0);
+      (T_LIQUID[P[cell - SY] as number] ? AROUND_LIQUID_BELOW : 0) |
+      (P[cell - 1] === id ? AROUND_SAME_NX : 0) | (P[cell + 1] === id ? AROUND_SAME_PX : 0) |
+      (P[cell - SZ] === id ? AROUND_SAME_NZ : 0) | (P[cell + SZ] === id ? AROUND_SAME_PZ : 0);
     const prop = T_PROP[id] as number;
     if (prop) {
-      emitProp(opaqueOut, prop, id, x, y, z, hash3(PLANT_SEED, wx, y, wz), (SKY[cell] as number) * 4, (BLK[cell] as number) * 4, T_GLOW[id] as number, around);
+      emitProp(opaqueOut, prop, x, y, z, hash3(PLANT_SEED, wx, y, wz), hash3(COLUMN_SEED, wx, 0, wz), (SKY[cell] as number) * 4, (BLK[cell] as number) * 4, around);
       continue;
     }
     emitPlant(
