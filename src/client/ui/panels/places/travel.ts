@@ -1,7 +1,7 @@
 /** The travel window: every waystone the player is attuned to, grouped by land. */
 import type { Entity } from '../../../../core/entity';
 import type { Game } from '../../../../core/game';
-import type { Poi, ZoneInfo } from '../../../../sim/world/types';
+import type { ZoneInfo } from '../../../../sim/world/types';
 import { biomes } from '../../../../content';
 import { h, icon } from '../../dom';
 import { cssColor, formatNumber, levelTone, titleCase } from '../../format';
@@ -22,13 +22,10 @@ export function landHead(game: Game, player: Entity, zone: ZoneInfo, extra?: str
 }
 
 export function travelPanel(): PanelDef {
+  /** One of the destinations shown: what stops a journey there right now stops them all. */
+  let probe: string | null = null;
   let shownBlocker: string | null = null;
-
-  /** What stops every journey right now, whatever its destination. */
-  function commonBlocker(game: Game, player: Entity, rows: readonly Poi[]): string | null {
-    const any = rows[0];
-    return any ? game.places.travelBlocker(player, any.id) : null;
-  }
+  const blocker = (game: Game, player: Entity): string | null => (probe ? game.places.travelBlocker(player, probe) : null);
 
   function row(ctx: PanelContext, game: Game, player: Entity, r: WaystoneRow, blocked: boolean): HTMLElement {
     const { poi } = r;
@@ -66,7 +63,8 @@ export function travelPanel(): PanelDef {
       const at = game.places.waystoneAt(player);
       const here = at && game.places.isAttuned(player, at.id) ? at : null;
       const gen = game.world.generator;
-      shownBlocker = commonBlocker(game, player, targets);
+      probe = targets[0]?.id ?? null;
+      shownBlocker = blocker(game, player);
       const list = h('div', 'ra-pl-lands');
       for (const land of groupWaystones(here ? [here, ...targets] : targets, player.pos, here?.id ?? null, (id) => gen.zoneById(id))) {
         const box = h('div', 'ra-jr-land', landHead(game, player, land.zone));
@@ -83,7 +81,7 @@ export function travelPanel(): PanelDef {
       const player = game?.player;
       if (!game || !player) return;
       // The window stays open while the world moves on: a fight that starts or ends changes what the buttons can do.
-      if (commonBlocker(game, player, game.places.travelTargets(player)) !== shownBlocker) ctx.rerender();
+      if (blocker(game, player) !== shownBlocker) ctx.rerender();
     },
   };
 }
