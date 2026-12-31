@@ -6,9 +6,15 @@ string rules = args[0];
 string options = args.Length > 1 ? args[1] : "{}";
 int seasons = args.Length > 2 ? int.Parse(args[2]) : 100;
 bool native = !args.Contains("--script-only");
+// --cache <dir>: keep host-cached results there (also used to pre-build the cache shipped with the game).
+int cacheAt = Array.IndexOf(args, "--cache");
+string? cacheDir = cacheAt >= 0 && cacheAt + 1 < args.Length ? args[cacheAt + 1] : null;
+if (cacheDir != null) Directory.CreateDirectory(cacheDir);
 
 var sw = Stopwatch.StartNew();
-var host = new RulesHost(name => { var p = Path.Combine(rules, name); return File.Exists(p) ? File.ReadAllText(p) : null; }, native)
+var host = new RulesHost(name => { var p = Path.Combine(rules, name); return File.Exists(p) ? File.ReadAllText(p) : null; }, native,
+    cacheDir == null ? null : key => { var p = Path.Combine(cacheDir, key + ".json"); return File.Exists(p) ? File.ReadAllText(p) : null; },
+    cacheDir == null ? null : (key, text) => File.WriteAllText(Path.Combine(cacheDir, key + ".json"), text))
 {
     Log = Console.Error.WriteLine,
 };

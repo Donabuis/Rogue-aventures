@@ -19,6 +19,8 @@ public partial class GameScreen : Control
     private Label _mapName = null!, _season = null!, _year = null!, _wireKind = null!, _wireText = null!, _toast = null!;
     private Button _play = null!, _speed = null!, _nations = null!, _wars = null!;
     private HBoxContainer _speedRow = null!;
+    private BoxContainer _bottom = null!;
+    private Control _wire = null!, _nav = null!;
     private EventInfo? _wireEvent;
     private readonly Dictionary<string, ImageTexture> _flags = new();
     private double _toastLeft;
@@ -51,6 +53,7 @@ public partial class GameScreen : Control
         // Subscribed after the map so the map has the new world before this screen points at it.
         _sim.WorldOpened += OnWorldOpened;
         _sim.SeasonEnded += OnSeason;
+        _sim.SmartCued += OnSmartCue;
 
         var column = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
         column.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -60,12 +63,20 @@ public partial class GameScreen : Control
         column.AddChild(BuildTopBar());
         column.AddChild(BuildChips());
         column.AddChild(BuildMapTools());
-        column.AddChild(BuildWire());
-        column.AddChild(BuildNav());
+        // Portrait: the wire sits above the navigation. Landscape: they share one row so the map keeps its height.
+        _bottom = new BoxContainer { Vertical = true, MouseFilter = MouseFilterEnum.Ignore };
+        _bottom.AddThemeConstantOverride("separation", 0);
+        _wire = BuildWire();
+        _nav = BuildNav();
+        _bottom.AddChild(_wire);
+        _bottom.AddChild(_nav);
+        column.AddChild(_bottom);
 
         _sheet = new Sheet();
         AddChild(_sheet);
         _sheet.Closed += () => _map.Select(0);
+        Resized += Arrange;
+        Arrange();
 
         _toast = Look.Text("", 13, Look.Ink, Look.BodyBold);
         var toastBox = Look.Surface(Look.Box(Look.GoldPale, 10f, null, 0f, 8f));
@@ -80,6 +91,17 @@ public partial class GameScreen : Control
     }
 
     // ------------------------------------------------------------------ layout
+    private void Arrange()
+    {
+        bool landscape = Size.X > Size.Y;
+        _bottom.Vertical = !landscape;
+        _wire.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _wire.CustomMinimumSize = new Vector2(0, landscape ? 52 : 70);
+        _wireText.MaxLinesVisible = landscape ? 1 : 2;
+        _nav.SizeFlagsHorizontal = landscape ? SizeFlags.ShrinkEnd : SizeFlags.Fill;
+        _nav.CustomMinimumSize = new Vector2(landscape ? 330 : 0, 0);
+    }
+
     private Control BuildTopBar()
     {
         var bar = Look.Surface(Look.Bar());
@@ -143,16 +165,28 @@ public partial class GameScreen : Control
 
         _speedRow = new HBoxContainer { Visible = false };
         _speedRow.AddThemeConstantOverride("separation", 4);
+        var smart = Look.Action("Smart", Look.Tone.Primary, 12);
+        smart.CustomMinimumSize = new Vector2(52, 36);
+        smart.TooltipText = "Slows down for stories, hurries through quiet years";
+        smart.Pressed += () =>
+        {
+            _sim.SetSmartMode(true);
+            FollowNews = true;
+            _speedRow.Visible = false;
+            UpdateHud();
+        };
+        _speedRow.AddChild(smart);
         foreach (int speed in Simulation.Speeds)
         {
             int chosen = speed;
             var option = Look.Action(speed + "×", Look.Tone.Quiet, 12);
-            option.CustomMinimumSize = new Vector2(38, 36);
+            option.CustomMinimumSize = new Vector2(34, 36);
             option.Pressed += () =>
             {
+                _sim.SetSmartMode(false);
                 _sim.Speed = chosen;
-                _speed.Text = chosen + "×";
                 _speedRow.Visible = false;
+                UpdateHud();
             };
             _speedRow.AddChild(option);
         }
@@ -260,11 +294,12 @@ public partial class GameScreen : Control
     {
         // Prefer the news that moves the map: wars, peace, captures, new states.
         var headline = added.LastOrDefault(e => e.Kind is "war" or "peace" or "formation" or "collapse" or "capture" or "founding") ?? added.LastOrDefault();
-        if (headline != null)
+        // In Smart Mode the clock chooses what the wire shows; other news still lands in History.
+        if (headline != null && !(_sim.SmartMode && _sim.Smart?.Cue != null))
         {
             _wireEvent = headline;
             ShowWire();
-            if (FollowNews && !_sheet.IsOpen && headline.Cell >= 0 && headline.Kind is "war" or "peace" or "formation" or "capture")
+            if (FollowNews && !_sim.SmartMode && !_sheet.IsOpen && headline.Cell >= 0 && headline.Kind is "war" or "peace" or "formation" or "capture")
                 _map.FocusCell(headline.Cell, 8f);
         }
         UpdateHud();
@@ -319,6 +354,16 @@ public partial class GameScreen : Control
         _nations.Text = frame.Nations.Count(n => n.Alive && n.Land > 0) + " nations";
         _wars.Text = frame.Wars.Count + (frame.Wars.Count == 1 ? " war" : " wars");
         _play.Text = _sim.Playing ? "Pause" : "Play";
+        _speed.Text = _sim.SmartMode ? "Smart" : _sim.Speed + "×";
+    }
+
+    /// <summary>Smart Mode picked a story: put it on the wire and take the camera there.</summary>
+    private void OnSmartCue(SmartCue cue)
+    {
+        _wireEvent = new EventInfo { Tick = cue.Tick, Kind = cue.Kind, Text = cue.Text, Cell = cue.Cell };
+        ShowWire();
+        if (cue.Label.Length > 0) _wireKind.Text = _wireKind.Text.Replace(KindLabel(cue.Kind), cue.Label.ToUpperInvariant());
+        if (FollowNews && !_sheet.IsOpen && cue.Cell >= 0) _map.FocusCell(cue.Cell, 8f);
     }
 
     private void TogglePlay()
@@ -635,7 +680,7 @@ public partial class GameScreen : Control
         _sheet.AddHeading("World");
         var header = _sim.Header;
         if (header != null)
-            _sheet.AddText($"{header.MapName} · seed “{header.Seed}” · {header.W}×{header.H} cells · last season took {_sim.LastSeasonMs:F0} ms", 12, Look.Muted);
+            _sheet.AddText($"{header.MapName} · seed “{header.Seed}” · {header.W}×{header.H} cells · a season takes about {_sim.AverageSeasonMs:F0} ms", 12, Look.Muted);
         _sheet.AddRow("Leave to title", "The world is saved first", "", null, () =>
         {
             _sim.Playing = false;

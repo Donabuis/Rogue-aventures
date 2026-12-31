@@ -21,6 +21,8 @@ public partial class App : Control
     {
         GetTree().AutoAcceptQuit = false;
         GetTree().QuitOnGoBack = false;
+        GetWindow().SizeChanged += FitScale;
+        FitScale();
 
         _sim = new Simulation { Name = "Simulation" };
         AddChild(_sim);
@@ -63,6 +65,25 @@ public partial class App : Control
             _walkthrough = new Walkthrough(this, _sim, _title, _game, args);
             AddChild(_walkthrough);
         }
+    }
+
+    /// <summary>
+    /// Sizes the interface in density-independent units, so text and buttons have the same physical
+    /// size in portrait and landscape and on phones and tablets (a phone is about 400 units wide).
+    /// </summary>
+    private void FitScale()
+    {
+        var window = GetWindow();
+        Vector2 size = window.Size;
+        if (size.X < 1 || size.Y < 1) return;
+        float scale = 1f;
+        if (OS.HasFeature("mobile"))
+        {
+            scale = Mathf.Clamp(DisplayServer.ScreenGetDpi() / 160f, 1f, 5f);
+            float shortSide = Mathf.Min(size.X, size.Y);
+            if (shortSide / scale < 340f) scale = shortSide / 340f;
+        }
+        window.ContentScaleSize = new Vector2I(Mathf.RoundToInt(size.X / scale), Mathf.RoundToInt(size.Y / scale));
     }
 
     private void Resume(string path)
@@ -109,6 +130,7 @@ public partial class App : Control
         _title.Visible = false;
         _game.Visible = true;
         _game.FollowNews = _smartStart;
+        if (_smartStart) _sim.SetSmartMode(true);
     }
 
     private void ShowTitle()

@@ -41,6 +41,27 @@ public sealed class StoryInfo
     public string File { get; set; } = "";
 }
 
+/// <summary>State of Smart Mode's clock after a season or a stretch of real time.</summary>
+public sealed class SmartState
+{
+    public double Rate { get; set; } = 1;
+    public string Reason { get; set; } = "";
+    public double Fraction { get; set; }
+    /// <summary>True when the clock picked a new story during the last season.</summary>
+    public bool Cued { get; set; }
+    public SmartCue? Cue { get; set; }
+}
+
+public sealed class SmartCue
+{
+    public int Cell { get; set; } = -1;
+    public string Text { get; set; } = "";
+    public string Label { get; set; } = "";
+    public string Kind { get; set; } = "";
+    public string Why { get; set; } = "";
+    public int Tick { get; set; }
+}
+
 public sealed class CommandResult
 {
     public bool Ok { get; set; }

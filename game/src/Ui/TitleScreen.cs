@@ -163,7 +163,7 @@ public partial class TitleScreen : Control
         row.OffsetRight = -12;
         var words = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkCenter, MouseFilter = MouseFilterEnum.Ignore };
         words.AddThemeConstantOverride("separation", -3);
-        if (primary) words.AddChild(Look.Text("QUICK START", 10, Look.TealPale, Look.BodyBold));
+        if (primary) words.AddChild(Look.Text(title == "Continue" ? "WELCOME BACK" : "SMART MODE", 10, Look.TealPale, Look.BodyBold));
         words.AddChild(Look.Title(title, primary ? 22 : 21));
         words.AddChild(Look.Text(subtitle, 12, primary ? Look.Mist : Look.Muted));
         row.AddChild(words);
@@ -183,7 +183,7 @@ public partial class TitleScreen : Control
         if (FileAccess.FileExists("user://autosave.json"))
             Row("Continue", "Return to the world you left", () => ResumeRequested?.Invoke("user://autosave.json"), true);
         var europe = catalogue.Worlds.Find(w => w.Id == "europe");
-        Row("Watch Europe", "New world · the camera follows the news", () => Start(new() { ["mapId"] = "europe", ["seed"] = europe?.Seed ?? "Atlas" }, true), !FileAccess.FileExists("user://autosave.json"));
+        Row("Watch in Smart Mode", "Europe · New world", () => Start(new() { ["mapId"] = "europe", ["seed"] = europe?.Seed ?? "Atlas" }, true), !FileAccess.FileExists("user://autosave.json"));
         Row("Choose a story", "Royal courts, treaties and long roads home", OpenStories);
         Row("Prebuilt world", "Europe, Earth and island realms", OpenWorlds);
         Row("Established nations", "Generate a map with 8–48 nations", OpenGenerated);

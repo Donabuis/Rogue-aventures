@@ -63,7 +63,9 @@ public partial class Sheet : PanelContainer
         foreach (var child in _body.GetChildren()) child.QueueFree();
         _scroll.ScrollVertical = 0;
         var parent = GetParentControl();
-        float height = parent.Size.Y * HeightShare;
+        // A wide, short screen needs most of its height for a sheet to be useful.
+        float share = parent.Size.X > parent.Size.Y ? Mathf.Max(HeightShare, 0.8f) : HeightShare;
+        float height = parent.Size.Y * share;
         AnchorLeft = 0;
         AnchorRight = 1;
         AnchorTop = 1;

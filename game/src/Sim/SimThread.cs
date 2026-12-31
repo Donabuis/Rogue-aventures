@@ -15,6 +15,8 @@ public sealed class SimThread : IDisposable
     private readonly Thread _thread;
     private readonly Func<string, string?> _readModule;
     private readonly Action<string> _log;
+    private readonly Func<string, string?>? _cacheRead;
+    private readonly Action<string, string>? _cacheWrite;
     private volatile int _pending;
 
     /// <summary>Raised on the sim thread when the host failed to start or a job threw.</summary>
@@ -23,10 +25,13 @@ public sealed class SimThread : IDisposable
     /// <summary>Number of jobs queued or running.</summary>
     public int Pending => _pending;
 
-    public SimThread(Func<string, string?> readModule, Action<string> log)
+    public SimThread(Func<string, string?> readModule, Action<string> log,
+        Func<string, string?>? cacheRead = null, Action<string, string>? cacheWrite = null)
     {
         _readModule = readModule;
         _log = log;
+        _cacheRead = cacheRead;
+        _cacheWrite = cacheWrite;
         // The interpreter recurses on nested script expressions; give it room.
         _thread = new Thread(Run, 32 * 1024 * 1024) { IsBackground = true, Name = "AtlasRules" };
         _thread.Start();
@@ -43,7 +48,7 @@ public sealed class SimThread : IDisposable
         RulesHost? host = null;
         try
         {
-            host = new RulesHost(_readModule) { Log = _log };
+            host = new RulesHost(_readModule, true, _cacheRead, _cacheWrite) { Log = _log };
         }
         catch (Exception e)
         {

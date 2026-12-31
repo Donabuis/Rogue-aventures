@@ -36,8 +36,15 @@ public partial class Simulation : Node
     public bool Busy => _thread != null && _thread.Pending > 0;
     public bool Playing { get; set; }
     public int Speed { get; set; } = 2;
+    /// <summary>Smart Mode: the rules' adaptive clock sets the pace instead of <see cref="Speed"/>.</summary>
+    public bool SmartMode { get; private set; }
+    public SmartState? Smart { get; private set; }
+    private double _smartElapsed;
+    private bool _smartInFlight;
     /// <summary>Measured cost of the last season on the rules thread, in milliseconds.</summary>
     public double LastSeasonMs { get; private set; }
+    /// <summary>Smoothed cost of a season, in milliseconds (0 until the first season has run).</summary>
+    public double AverageSeasonMs { get; private set; }
 
     public event Action? CatalogueReady;
     /// <summary>A world was started or loaded: header, cell arrays and first frame are in place.</summary>
@@ -45,11 +52,13 @@ public partial class Simulation : Node
     /// <summary>A season finished; argument is the list of events it added.</summary>
     public event Action<List<EventInfo>>? SeasonEnded;
     public event Action<string>? Failed;
+    /// <summary>Smart Mode chose a new story to dwell on.</summary>
+    public event Action<SmartCue>? SmartCued;
 
     public override void _Ready()
     {
         var sources = LoadRuleSources();
-        _thread = new SimThread(name => sources.TryGetValue(name, out var code) ? code : null, text => GD.Print("[rules] ", text));
+        _thread = new SimThread(name => sources.TryGetValue(name, out var code) ? code : null, text => GD.Print("[rules] ", text), ReadCache, WriteCache);
         _thread.Failed += e => _mainThread.Enqueue(() =>
         {
             GD.PushError("Rules error: " + e);
@@ -73,6 +82,25 @@ public partial class Simulation : Node
         string text = e.Message;
         int line = text.IndexOf('\n');
         return line > 0 ? text.Substring(0, line) : text;
+    }
+
+    // Results the rules ask to keep between runs: shipped with the game when available, otherwise
+    // written to the user's data folder the first time they are computed.
+    private static string? ReadCache(string key)
+    {
+        foreach (string folder in new[] { "res://cache/", "user://cache/" })
+        {
+            string path = folder + key + ".json";
+            if (FileAccess.FileExists(path)) return FileAccess.GetFileAsString(path);
+        }
+        return null;
+    }
+
+    private static void WriteCache(string key, string text)
+    {
+        DirAccess.MakeDirRecursiveAbsolute("user://cache");
+        using var file = FileAccess.Open("user://cache/" + key + ".json", FileAccess.ModeFlags.Write);
+        file?.StoreString(text);
     }
 
     private static Dictionary<string, string> LoadRuleSources()
@@ -159,17 +187,57 @@ public partial class Simulation : Node
                 _eventsSeen = frame.Events;
                 _clock = 0;
                 _seasonInFlight = false;
+                AverageSeasonMs = 0;
+                SmartMode = false;
+                Smart = null;
                 WorldOpened?.Invoke();
             });
         });
     }
+
+    public void SetSmartMode(bool on)
+    {
+        if (Header == null) return;
+        SmartMode = on;
+        _smartElapsed = 0;
+        _thread!.Post(host =>
+        {
+            var state = ParseSmart(host.Smart(on));
+            _mainThread.Enqueue(() => Smart = state);
+        });
+    }
+
+    private static SmartState? ParseSmart(string json) => json == "null" ? null : Json.Parse<SmartState>(json);
 
     // ------------------------------------------------------------------ time
     public override void _Process(double delta)
     {
         while (_mainThread.TryDequeue(out var action)) action();
         if (!Playing || Header == null) return;
-        _clock += Math.Min(delta, 0.18) * 1000.0 * Speed;
+        double step = Math.Min(delta, 0.18) * 1000.0;
+        double rate = Speed;
+        if (SmartMode)
+        {
+            rate = Smart?.Rate ?? 1;
+            // Let the clock's story timers run on real time, a few times a second.
+            _smartElapsed += step;
+            if (_smartElapsed >= 200 && !_smartInFlight && !_seasonInFlight)
+            {
+                double elapsed = _smartElapsed;
+                _smartElapsed = 0;
+                _smartInFlight = true;
+                _thread!.Post(host =>
+                {
+                    var state = ParseSmart(host.SmartAdvance(elapsed));
+                    _mainThread.Enqueue(() =>
+                    {
+                        _smartInFlight = false;
+                        if (SmartMode) Smart = state;
+                    });
+                });
+            }
+        }
+        _clock += step * rate;
         // Never queue more than one season ahead: if the rules are slower than the chosen speed
         // the world simply advances as fast as it can.
         if (_clock >= SeasonMs && !_seasonInFlight)
@@ -195,15 +263,26 @@ public partial class Simulation : Node
             byte[]? terrain = null;
             var frame = Json.Parse<FrameData>(host.Frame());
             var added = Json.Parse<List<EventInfo>>(host.EventsSince(seen));
-            // God-mode edits can change the land itself; pick the terrain up again when that happens.
+            var smart = ParseSmart(host.SmartAdvance(0));
             _mainThread.Enqueue(() =>
             {
+                if (SmartMode && smart != null)
+                {
+                    Smart = smart;
+                    if (smart.Cued && smart.Cue != null)
+                    {
+                        // The clock wants this story watched: hold the next season until its time is up.
+                        _clock = 0;
+                        SmartCued?.Invoke(smart.Cue);
+                    }
+                }
                 Owner = recycled;
                 if (terrain != null) Terrain = terrain;
                 Frame = frame;
                 Events.AddRange(added);
                 _eventsSeen = frame.Events;
                 LastSeasonMs = cost;
+                AverageSeasonMs = AverageSeasonMs <= 0 ? cost : AverageSeasonMs * 0.9 + cost * 0.1;
                 _seasonInFlight = false;
                 SeasonEnded?.Invoke(added);
             });

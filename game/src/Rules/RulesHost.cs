@@ -26,10 +26,17 @@ public sealed class RulesHost
 
     public Action<string>? Log { get; set; }
 
+    /// <summary>Optional store for results the rules ask the host to keep between runs (see host-prelude.js).</summary>
+    public Func<string, string?>? CacheRead { get; set; }
+    public Action<string, string>? CacheWrite { get; set; }
+
     /// <param name="readModule">Returns the source text of a rule module by file name (for example "engine.mjs"), or null.</param>
     /// <param name="useNativeKernels">Replace the hottest script loops with their C# kernels.</param>
-    public RulesHost(Func<string, string?> readModule, bool useNativeKernels = true)
+    public RulesHost(Func<string, string?> readModule, bool useNativeKernels = true,
+        Func<string, string?>? cacheRead = null, Action<string, string>? cacheWrite = null)
     {
+        CacheRead = cacheRead;
+        CacheWrite = cacheWrite;
         _loader = new RuleModuleLoader(readModule, useNativeKernels);
         _engine = new Engine(options =>
         {
@@ -69,6 +76,16 @@ public sealed class RulesHost
                 (int)TypeConverter.ToNumber(a[8]));
             return JsNumber.Create(count);
         }));
+        native.Set("cacheRead", new ClrFunction(_engine, "cacheRead", (self, a) =>
+        {
+            string? hit = CacheRead?.Invoke(a[0].ToString());
+            return hit == null ? JsValue.Undefined : (JsValue)hit;
+        }));
+        native.Set("cacheWrite", new ClrFunction(_engine, "cacheWrite", (self, a) =>
+        {
+            CacheWrite?.Invoke(a[0].ToString(), a[1].ToString());
+            return JsValue.Undefined;
+        }));
         _engine.SetValue("__atlasNative", native);
     }
 
@@ -104,6 +121,12 @@ public sealed class RulesHost
     public int Season(int count = 1) => (int)TypeConverter.ToNumber(Call("season", count));
 
     public string Act(string type, string argsJson = "") => Text(Call("act", type, argsJson));
+
+    /// <summary>Turns Smart Mode's adaptive clock on or off; returns its state as JSON ("null" when off).</summary>
+    public string Smart(bool on) => Text(Call("smart", on));
+
+    /// <summary>Tells the Smart Mode clock that real time passed; returns its state as JSON ("null" when off).</summary>
+    public string SmartAdvance(double milliseconds) => Text(Call("smartAdvance", milliseconds));
 
     // ------------------------------------------------------------------ views
     public string Frame() => Text(Call("frame"));
@@ -195,19 +218,37 @@ internal static class KernelPatches
             "  const s = (c) => {\n" +
             "    r = __atlasNative.supplyFill(i, a, n, e.owner, e.ruins, e.tick, e.w, c, r);\n" +
             "  };\n"),
+        // The base map of Europe is rasterised from coastline polygons the first time it is needed;
+        // that takes seconds in the interpreter and its result depends only on this module.
+        new("geography.mjs", "europe-base-cache", "D??=Q();", "D??=__atlasCache(\"geography-europe-{hash}\",Q);"),
     };
 
     public static string Apply(string module, string code, List<string> applied)
     {
+        string? stamp = null;
         foreach (var patch in All)
         {
             if (patch.Module != module) continue;
             string normalized = code.Replace("\r\n", "\n");
             int at = normalized.IndexOf(patch.Find, StringComparison.Ordinal);
             if (at < 0 || normalized.IndexOf(patch.Find, at + 1, StringComparison.Ordinal) >= 0) continue;
-            code = normalized.Substring(0, at) + patch.Replace + normalized.Substring(at + patch.Find.Length);
+            // {hash} in a replacement stands for a hash of the unpatched module, so cached
+            // results are tied to the exact rules that produced them.
+            stamp ??= Stamp(normalized);
+            code = normalized.Substring(0, at) + patch.Replace.Replace("{hash}", stamp) + normalized.Substring(at + patch.Find.Length);
             applied.Add(patch.Name);
         }
         return code;
+    }
+
+    private static string Stamp(string text)
+    {
+        ulong hash = 14695981039346656037UL;
+        foreach (char c in text)
+        {
+            hash ^= c;
+            hash *= 1099511628211UL;
+        }
+        return hash.ToString("x16");
     }
 }

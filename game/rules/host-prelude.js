@@ -37,4 +37,23 @@
     };
   }
   if (typeof g.performance !== "object") g.performance = { now: () => Date.now() };
+
+  // Results that depend only on a rule module's own source (for example the base map of
+  // Europe, rasterised from its coastline polygons) are kept between runs by the host.
+  // The key carries a hash of that module, so a changed module never reads a stale entry.
+  g.__atlasCache = (key, compute) => {
+    const store = g.__atlasNative;
+    if (!store || typeof store.cacheRead !== "function") return compute();
+    const hit = store.cacheRead(key);
+    if (hit) {
+      try {
+        return JSON.parse(hit, (k, v) => (v && typeof v === "object" && typeof v.__typed === "string" ? new g[v.__typed](v.data) : v));
+      } catch {
+        // fall through and rebuild
+      }
+    }
+    const value = compute();
+    store.cacheWrite(key, JSON.stringify(value, (k, v) => (ArrayBuffer.isView(v) ? { __typed: v.constructor.name, data: Array.from(v) } : v)));
+    return value;
+  };
 })(globalThis);

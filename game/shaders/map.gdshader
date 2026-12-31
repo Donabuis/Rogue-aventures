@@ -120,7 +120,9 @@ void fragment() {
 	float province_edge = (rbest - rsecond) / total;
 
 	// ------------------------------------------------------------------ sea
-	float drift = noise(p * 0.35 + vec2(clock * 0.02, 0.0));
+	// Large slow patches of lighter and darker water; they fade out when the whole world is in view.
+	float calm = smoothstep(1.5, 4.5, px_per_cell);
+	float drift = mix(0.5, noise(p * 0.35 + vec2(clock * 0.02, 0.0)), calm);
 	vec3 deep = mix(vec3(0.286, 0.631, 0.686), vec3(0.243, 0.576, 0.647), drift);
 	vec3 shallow = vec3(0.560, 0.827, 0.827);
 	float shore = smoothstep(0.0, 0.5, land);
@@ -136,7 +138,7 @@ void fragment() {
 	float detail = smoothstep(4.0, 8.0, px_per_cell); // terrain drawings fade in as the player zooms
 	vec3 ground = ink;
 	if (layer == 1) ground = vec3(0.827, 0.780, 0.624);
-	ground += (noise(p * 2.7) - 0.5) * 0.045;
+	ground += (noise(p * 2.7) - 0.5) * 0.045 * calm;
 
 	if (terrain == 2) {
 		// Woodland: a deeper, greener ground and one round tree per cell.

@@ -9,7 +9,7 @@ GPU-rendered map, native touch camera, native UI, native saves.
 | Layer | Where | What it does |
 | --- | --- | --- |
 | Rules | `game/rules/*.mjs` | The game's own rule modules (worlds, wars, charters, dynasties, history…), unchanged from 2.11.0. |
-| Rules host | `game/src/Rules`, `game/src/Sim` | Runs the rule modules in an embedded script engine (Jint) on its own thread, with the hottest loop (supply spread) replaced by a C# kernel. `rules/host-bridge.mjs` starts worlds and advances seasons exactly the way the web page did. |
+| Rules host | `game/src/Rules`, `game/src/Sim` | Runs the rule modules in an embedded script engine (Jint) on its own thread, with the hottest loop (supply spread) replaced by a C# kernel and the rasterised base map of Europe cached (`game/cache`). `rules/host-bridge.mjs` starts worlds and advances seasons exactly the way the web page did. |
 | Map | `game/src/Map`, `game/shaders/map.gdshader` | The map is drawn by one shader from two small textures (cell state + nation inks): smooth frontiers and coasts, terrain, rivers. Labels, city marks and landmark art are drawn on top in screen space. |
 | Interface | `game/src/Ui`, `game/src/App.cs` | Title screen, HUD, event wire, sheets (nations, places, wars, history, menu), saves, Android back handling. |
 
@@ -23,6 +23,9 @@ dotnet build -c Release
 node reference.mjs ../../game/rules '{"mapId":"europe"}' 240
 dotnet bin/Release/net10.0/RulesCheck.dll ../../game/rules '{"mapId":"europe"}' 240
 # both print the same STATE line (tick, rng, events, owner hash, world hash)
+
+# after changing rules/geography.mjs, rebuild the cache that ships with the game:
+rm -rf ../../game/cache && dotnet bin/Release/net10.0/RulesCheck.dll ../../game/rules '{"mapId":"europe"}' 1 --cache ../../game/cache
 ```
 
 ## Building
@@ -54,7 +57,8 @@ godot --path game --fixed-fps 60 -- 'start={"mapId":"europe"}' seasons=20 shot=/
 
 ## Status
 
-Working: title screen, quick start on Europe with a camera that follows the news, the 15 guided
+Working: title screen, Smart Mode (the original adaptive clock picks the stories, sets the pace and
+moves the camera), the 15 guided
 stories that ship as saved worlds, the four prebuilt worlds, generated worlds
 (continents / islands / one landmass, four sizes, custom seed), the three campaigns (take command or
 watch), live map with pan / pinch / double-tap zoom, night atlas, political / terrain / province
@@ -64,7 +68,7 @@ and resume (saves use the original campaign save format).
 
 Not ported yet: the stories that the web edition generates on the fly, First towns and Blank world
 (town placement), front orders and god tools on the map, the charter studio and campaign planner, the chamber / archive /
-house book, replay and film export, sound and music, the Smart Mode director and adaptive clock,
+house book, replay and film export, sound and music, Smart Mode's story cards and recap,
 Grand Conquest, the Columbia Gorge scenario and LAN play.
 
 Known limit: the rules run in an interpreter, so a season costs more than in a browser's JIT

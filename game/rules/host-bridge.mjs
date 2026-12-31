@@ -20,9 +20,12 @@ import { prepareSettlements } from "./settlements.mjs";
 import { scaleEarth } from "./world-scale.mjs";
 import { wildWorlds } from "./wild-worlds.mjs";
 import { worldSizes } from "./world-sizes.mjs";
+import { smartClock } from "./smart-clock.mjs";
 
 let w = null; // the live world
 let moves = []; // front moves reported by the engine during the last season
+let clock = null; // Smart Mode's adaptive clock, when it is on
+let cued = false; // the clock chose a new story during the last season() call
 
 const json = (v) => JSON.stringify(v);
 
@@ -59,6 +62,7 @@ export function open(optionsJson) {
   if (!scenario && o.rules !== "steady") useFortunes(world, true);
   w = world;
   moves = [];
+  clock = null;
   return header();
 }
 
@@ -73,6 +77,7 @@ export function load(saveJson) {
   startHistory(world);
   w = world;
   moves = [];
+  clock = null;
   return json({ ...JSON.parse(header()), view: e.view || {} });
 }
 
@@ -85,6 +90,7 @@ export function openStory(recordJson) {
   startHistory(world);
   w = world;
   moves = [];
+  clock = null;
   const journey = meta.market || meta.union || meta.journey;
   const nation =
     meta.chart?.owner ||
@@ -127,15 +133,57 @@ export function save(viewJson) {
 export function season(count) {
   const n = count || 1;
   moves = [];
+  cued = false;
   for (let k = 0; k < n; k++) {
+    const before = w.events.length;
     step(w, 1, undefined, (war, from, to, actor) => {
       if (moves.length < 512) moves.push(from, to, actor);
     });
     checkFormations(w);
     if (w.tick % 4 === 0 || w.events.at(-1)?.kind === "formation") separateColors(w, frontierPairs(w));
     advanceCampaign(w);
+    // Smart Mode looks at what the season produced and may pick a story to dwell on.
+    if (clock && clock.observe(before, w.player || 0, "", false)) {
+      cued = true;
+      break;
+    }
   }
   return w.tick;
+}
+
+// ---------------------------------------------------------------- Smart Mode
+// The same adaptive clock the web client uses: it sets the pace (slow for a story, fast
+// through quiet years) and names the event worth watching.
+export function smart(on) {
+  clock = on ? smartClock(w, { guided: true, plan: {} }) : null;
+  cued = false;
+  return clockState();
+}
+
+export function smartAdvance(ms) {
+  if (clock && ms > 0) clock.advance(ms);
+  return clockState();
+}
+
+function clockState() {
+  if (!clock) return "null";
+  const c = clock.cue;
+  return json({
+    rate: clock.rate || 1,
+    reason: clock.reason || "",
+    fraction: clock.fractionRemaining || 0,
+    cued,
+    cue: c
+      ? {
+          cell: c.item.cell ?? -1,
+          text: c.item.text || "",
+          label: c.item.label || "",
+          kind: c.item.kind || "",
+          why: c.why || "",
+          tick: c.item.tick ?? w.tick,
+        }
+      : null,
+  });
 }
 
 export function act(type, argsJson) {
