@@ -194,6 +194,17 @@ async function titleAndGame() {
     });
     check((await t.eval(() => window.__client.settings.fov)) === 84, 'sliders apply live');
     check((await t.eval(() => JSON.parse(localStorage.getItem('rogue-aventures:settings')).fov)) === 84, 'and persist');
+    for (const [label, key] of [['Shadows', 'shadows'], ['Glow around lights', 'bloom'], ['Distant landscape', 'farTerrain']]) {
+      const read = () => t.eval((k) => [window.__client.settings[k], JSON.parse(localStorage.getItem('rogue-aventures:settings'))[k]], key);
+      const box = t.page.locator('.ra-setting-toggle .ra-toggle', { hasText: label });
+      await box.click();
+      const off = await read();
+      await frames(t, 3);
+      if (key === 'shadows') console.log('screenshot', await t.shot('ui-settings-graphics'));
+      await box.click();
+      const on = await read();
+      check(off.every((v) => v === false) && on.every((v) => v === true), `the "${label}" switch turns settings.${key} off and on, and persists`);
+    }
     await t.page.click('.ra-tab:nth-child(2)');
     await t.page.click('.ra-bind:nth-child(1) .ra-bind-key');
     await t.page.keyboard.press('KeyE');

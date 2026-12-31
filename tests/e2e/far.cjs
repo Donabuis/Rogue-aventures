@@ -2,9 +2,6 @@
  * Distant terrain: screenshots from high vantage points, plus checks of the far layer's budget and seam.
  * Usage: node tests/e2e/far.cjs [prefix] [view ...]      (prefix defaults to "after"; no views = all)
  * Run after `npm run build`. Screenshots go to tests/e2e/out/far-<prefix>-<view>.png.
- *
- * The scene fog is being reworked separately to follow env.farRange. Until that lands, every prefix
- * except "before" pins the fog from here (near 30%, far 100% of the far range) so the landscape shows.
  */
 const { launch } = require('./harness.cjs');
 
@@ -53,17 +50,11 @@ const VIEWS = [
 
   try {
     await t.ready(180000);
-    await t.eval((pinFog) => {
+    await t.eval(() => {
       const c = window.__client;
       c.game.flags.ambientSpawnsOff = 1;
       c.render.getLayer('atmosphere').setWeather('clear', true);
-      if (!pinFog) return;
-      const fog = c.render.ctx.scene.fog;
-      const env = c.render.ctx.env;
-      const range = () => Math.max(env.farRange, env.viewRange);
-      Object.defineProperty(fog, 'near', { get: () => (env.underwater ? 0.5 : range() * 0.3), set() {} });
-      Object.defineProperty(fog, 'far', { get: () => (env.underwater ? 24 : range()), set() {} });
-    }, prefix !== 'before');
+    });
 
     for (const view of VIEWS) {
       if (only.length && !only.includes(view.name)) continue;

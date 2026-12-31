@@ -95,6 +95,10 @@ export function settingsPanel(ui: UiContext, windows: Windows): PanelDef {
         settings.quality = value;
         save();
       }),
+      toggle('Shadows', 'shadows'),
+      toggle('Glow around lights', 'bloom'),
+      h('p', 'ra-note', 'Shadows and glow are drawn on medium and high quality only.'),
+      toggle('Distant landscape', 'farTerrain'),
       toggle('Camera shake', 'cameraShake'),
       toggle('Show FPS and chunk statistics', 'showFps'),
       slider('Autosave', 'autosaveMinutes', 0, 15, 1, (v) => (v === 0 ? 'Off' : `every ${v} min`)),
