@@ -24,20 +24,22 @@ const LAYER = CHUNK_SIZE * CHUNK_SIZE;
 
 /**
  * Level of detail per quality setting. Vegetation shrinks away towards `detailRange` blocks from the
- * camera and its meshes are hidden beyond. Faces without sky light are only drawn in chunks within
+ * camera and its meshes are hidden beyond; ground scatter, leaf sprigs and water plants already go at
+ * `fineRange`. Faces without sky light are only drawn in chunks within
  * `caveRadius` chunks of the player, or `coveredRadius` while the player is under a roof (in a cave).
  * `surfaceFade` above 1 lets the surface patterns fade out closer to the camera.
  */
 interface DetailLevel {
   detailRange: number;
+  fineRange: number;
   caveRadius: number;
   coveredRadius: number;
   surfaceFade: number;
 }
 const DETAIL_LEVELS: Record<'low' | 'medium' | 'high', DetailLevel> = {
-  low: { detailRange: 56, caveRadius: 1, coveredRadius: 3, surfaceFade: 1.8 },
-  medium: { detailRange: 88, caveRadius: 2, coveredRadius: 4, surfaceFade: 1.3 },
-  high: { detailRange: 120, caveRadius: 2, coveredRadius: 5, surfaceFade: 1 },
+  low: { detailRange: 56, fineRange: 32, caveRadius: 1, coveredRadius: 3, surfaceFade: 1.8 },
+  medium: { detailRange: 88, fineRange: 48, caveRadius: 2, coveredRadius: 4, surfaceFade: 1.3 },
+  high: { detailRange: 112, fineRange: 56, caveRadius: 2, coveredRadius: 5, surfaceFade: 1 },
 };
 /** Solid blocks above the player's head before the player counts as under a roof. */
 const COVER_DEPTH = 4;
@@ -71,6 +73,8 @@ interface Entry {
   opaqueAll: number;
   blendedSurface: number;
   blendedAll: number;
+  detailDistant: number;
+  detailSurface: number;
   detailAll: number;
   /** Draws its underground faces too. */
   full: boolean;
@@ -154,7 +158,7 @@ export function createTerrainLayer(ctx: RenderContext): TerrainLayerApi {
     const entry: Entry = {
       key: chunkKey(cx, cz), cx, cz, serial: ++serial, chunk: null, revision: 0, top: 0, generating: false, meshing: false,
       meshed: false, dirty: true, queued: false, priority: false, failures: 0, opaque: null, blended: null, detail: null,
-      opaqueSurface: 0, opaqueAll: 0, blendedSurface: 0, blendedAll: 0, detailAll: 0, full: true,
+      opaqueSurface: 0, opaqueAll: 0, blendedSurface: 0, blendedAll: 0, detailDistant: 0, detailSurface: 0, detailAll: 0, full: true,
     };
     entries.set(entry.key, entry);
     return entry;
@@ -417,6 +421,7 @@ export function createTerrainLayer(ctx: RenderContext): TerrainLayerApi {
     const camX = c.camera.position.x;
     const camZ = c.camera.position.z;
     const rangeSq = detailRange * detailRange;
+    const fineSq = level.fineRange * level.fineRange;
     let total = 0;
     for (const entry of entries.values()) {
       if (!entry.meshed) continue;
@@ -433,9 +438,11 @@ export function createTerrainLayer(ctx: RenderContext): TerrainLayerApi {
         const z0 = entry.cz * CHUNK_SIZE;
         const dx = camX < x0 ? x0 - camX : camX > x0 + CHUNK_SIZE ? camX - x0 - CHUNK_SIZE : 0;
         const dz = camZ < z0 ? z0 - camZ : camZ > z0 + CHUNK_SIZE ? camZ - z0 - CHUNK_SIZE : 0;
-        const visible = dx * dx + dz * dz < rangeSq;
-        entry.detail.visible = visible;
-        if (visible) total += entry.detailAll;
+        const distSq = dx * dx + dz * dz;
+        const count = distSq >= rangeSq ? 0 : full ? entry.detailAll : distSq < fineSq ? entry.detailSurface : entry.detailDistant;
+        entry.detail.visible = count > 0;
+        entry.detail.geometry.setDrawRange(0, count);
+        total += count;
       }
     }
     triangles = total / 3;
@@ -453,6 +460,8 @@ export function createTerrainLayer(ctx: RenderContext): TerrainLayerApi {
       entry.opaqueAll = mesh.opaque?.indexCount ?? 0;
       entry.blendedSurface = mesh.blended?.surfaceIndexCount ?? 0;
       entry.blendedAll = mesh.blended?.indexCount ?? 0;
+      entry.detailDistant = mesh.detail?.distantIndexCount ?? 0;
+      entry.detailSurface = mesh.detail?.surfaceIndexCount ?? 0;
       entry.detailAll = mesh.detail?.indexCount ?? 0;
       setRange(entry.opaque, entry.opaqueSurface, entry.opaqueAll, entry.full);
       setRange(entry.blended, entry.blendedSurface, entry.blendedAll, entry.full);
@@ -520,7 +529,8 @@ export function createTerrainLayer(ctx: RenderContext): TerrainLayerApi {
     },
 
     update(_dt: number, c: RenderContext): void {
-      materials.update(c.time, c.env, detailRange, (DETAIL_LEVELS[c.client.settings.quality] ?? DETAIL_LEVELS.high).surfaceFade);
+      const level = DETAIL_LEVELS[c.client.settings.quality] ?? DETAIL_LEVELS.high;
+      materials.update(c.time, c.env, detailRange, level.fineRange, level.surfaceFade);
       if (!game || !pool || !c.hasPlayer) return;
       const cx = Math.floor(c.playerPos.x / CHUNK_SIZE);
       const cz = Math.floor(c.playerPos.z / CHUNK_SIZE);

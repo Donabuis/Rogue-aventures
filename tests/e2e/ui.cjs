@@ -47,7 +47,7 @@ async function titleAndGame() {
     console.log('screenshot', await t.shot('ui-title'));
 
     // Settings opens over the title and Escape closes it again.
-    await t.page.click('.ra-title-menu .ra-btn:nth-of-type(3)');
+    await t.page.click('.ra-title-menu .ra-btn:has-text("Settings")');
     check(await t.eval(() => window.__client.ui.isOpen('settings')), 'settings opens from the title screen');
     await t.page.keyboard.press('Escape');
     check(await t.eval(() => !window.__client.ui.isOpen('settings')), 'Escape closes it');
@@ -117,8 +117,8 @@ async function titleAndGame() {
       g.events.emit('ui:toast', { text: 'Inventory is full', kind: 'warn' });
       c.ui.toast('+120 XP', 'xp');
       g.events.emit('ui:banner', { title: 'Warden of Ashfen', subtitle: 'The land trembles', kind: 'boss' });
-      p.combat.statuses.push({ key: 'burning', t: 7.4, stacks: 3, sourceId: null, power: 1, tickTimer: 0 });
-      p.combat.statuses.push({ key: 'stone_skin', t: 95, stacks: 1, sourceId: null, power: 1, tickTimer: 0 });
+      p.combat.statuses.push({ key: 'burn', t: 7.4, stacks: 3, sourceId: null, power: 1, tickTimer: 0 });
+      p.combat.statuses.push({ key: 'fortified', t: 95, stacks: 1, sourceId: null, power: 1, tickTimer: 0 });
       p.combat.cooldowns.runeweaver_blink = 6.5;
       p.player.loadout[0] = 'runeweaver_frost_nova';
       p.player.loadout[3] = 'runeweaver_starfall';
@@ -167,7 +167,7 @@ async function titleAndGame() {
     // A heavy hit: vignette pulse, health ghost and the low-health glow.
     await t.eval(() => {
       const g = window.__client.game;
-      g.combat.dealDamage(null, g.player, { amount: 68, type: 'physical' });
+      g.combat.dealDamage(null, g.player, { amount: 78, type: 'physical' });
     });
     check(await t.eval(() => document.querySelector('.ra-vignette').classList.contains('ra-hit')), 'damage triggers the vignette');
     console.log('screenshot', await t.shot('ui-hud-busy'));
@@ -185,7 +185,7 @@ async function titleAndGame() {
     await t.page.keyboard.press('Escape');
     await frames(t, 2);
     check(await t.eval(() => window.__client.ui.isOpen('pause') && window.__client.game.paused && window.__client.ui.isBlocking()), 'Escape opens the pause menu and pauses the game');
-    await t.page.click('.ra-menu .ra-btn:nth-of-type(2)');
+    await t.page.click('.ra-menu .ra-btn:has-text("Settings")');
     check(await t.eval(() => window.__client.ui.isOpen('settings')), 'pause menu opens settings');
     await t.eval(() => {
       const range = document.querySelector('.ra-range[aria-label="Field of view"]');
@@ -217,7 +217,7 @@ async function titleAndGame() {
     check((await t.eval(() => window.__client.input.bindingsFor('jump')[0])) === 'Space', 'reset restores the defaults');
     await t.page.click('.ra-tab:nth-child(4)');
     await t.page.keyboard.press('Escape');
-    await t.page.click('.ra-menu .ra-btn:nth-of-type(3)');
+    await t.page.click('.ra-menu .ra-btn:has-text("How to Play")');
     check((await t.eval(() => document.querySelectorAll('.ra-control').length)) >= 24, 'How to Play lists the controls');
     await t.page.keyboard.press('Escape');
     await t.page.keyboard.press('Escape');
@@ -261,8 +261,8 @@ async function titleAndGame() {
 
     // Quit to title.
     await t.page.keyboard.press('Escape');
-    await t.page.click('.ra-menu .ra-btn:nth-of-type(4)');
-    await t.page.click('.ra-menu .ra-btn:nth-of-type(4)');
+    await t.page.click('.ra-menu .ra-btn:has-text("Quit to Title")');
+    await t.page.click('.ra-menu .ra-btn:has-text("Save and quit?")');
     await frames(t, 2);
     check(await t.eval(() => window.__client.game === null && window.__client.state === 'menu'), 'Quit to Title stops the game');
     check((await visible(t, '.ra-title-menu')) && !(await visible(t, '.ra-hud')), 'and returns to the title screen');

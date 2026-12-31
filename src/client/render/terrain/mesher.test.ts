@@ -7,7 +7,7 @@ import { loadContent } from '../../../content/load';
 import {
   type ChunkMesh, DEPTH_SCALE, LIGHT_SCALE, LIQUID_DROP, type MeshPart, PACK_ALPHA_SHIFT, PACK_LIQUID, SHORE_SCALE, WAVE_GRID, meshChunk, topLayer,
 } from './mesher';
-import { HEIGHT_SCALE, plantShape } from './plants';
+import { FINE_BITS, HEIGHT_SCALE, plantShape } from './plants';
 import { PROP_BLOCKS, propShape } from './props';
 import { SC, surfaceOf } from './surface';
 import { SURFACE_PARS } from './surface-glsl';
@@ -345,6 +345,31 @@ describe('chunk mesher', () => {
     expect(range(0, p.surfaceIndexCount).some(room)).toBe(false);
     // Each surface quad has sky light on at least one corner.
     for (let i = 0; i < p.surfaceIndexCount; i += 6) expect(range(i, i + 6).some((q) => q.sky > 0)).toBe(true);
+  });
+
+  it('keeps ground scatter, leaf sprigs and buried plants out of the range distant chunks draw', () => {
+    const c = empty();
+    for (let y = 0; y <= 10; y++) fillLayer(c, y, B.STONE);
+    put(c, 4, 11, 4, B.TALL_GRASS);
+    put(c, 10, 11, 10, B.PEBBLES);
+    for (let y = 14; y <= 16; y++) for (let z = 18; z <= 22; z++) for (let x = 18; x <= 22; x++) put(c, x, y, z, B.OAK_LEAVES);
+    // A sealed room underground with moss in it.
+    put(c, 6, 4, 6, B.AIR);
+    put(c, 6, 5, 6, B.TALL_GRASS);
+    const p = mesh(c).detail as MeshPart;
+    const v = verts(p);
+    const range = (from: number, to: number): Vert[] => [...p.indices.subarray(from, to)].map((i) => v[i] as Vert);
+    const distant = range(0, p.distantIndexCount);
+    const near = range(p.distantIndexCount, p.surfaceIndexCount);
+    const buried = range(p.surfaceIndexCount, p.indexCount);
+    expect(distant.length).toBeGreaterThan(0);
+    expect(distant.every((q) => q.x >= 4 && q.x <= 5 && q.y >= 11 && q.ao === 3)).toBe(true);
+    // The pebbles and the sprigs, marked for the shader so that they shrink away before they are cut.
+    expect(near.some((q) => q.y < 12)).toBe(true);
+    expect(near.some((q) => q.y >= 13)).toBe(true);
+    expect(near.every((q) => q.ao === FINE_BITS)).toBe(true);
+    expect(buried.length).toBeGreaterThan(0);
+    expect(buried.every((q) => q.y < 7 && q.sky === 0)).toBe(true);
   });
 
   it('gives a water pool one lowered surface and no internal faces', () => {

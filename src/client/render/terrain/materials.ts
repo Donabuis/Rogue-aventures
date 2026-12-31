@@ -18,7 +18,7 @@ import { WATER_OUTPUT, WATER_PARS, WATER_VERTEX_PARS, waveNumber } from './water
  * surface-glsl.ts, water is in water-glsl.ts. In the detail
  * material (vegetation) the fourth colour byte is the height above the plant's root and the alpha
  * nibble is its sway stiffness: plants bend with the wind and shrink into the ground towards the
- * detail range, so hiding the detail mesh of a distant chunk shows no pop.
+ * detail range (ground scatter and leaf sprigs already towards the shorter fine range), so hiding the detail mesh of a distant chunk shows no pop.
  *
  * Self-lit fragments (lanterns, flames, lava, ore flecks, windows at night) write their colour times
  * `lighting.glow` times 1.15 to 2.1, so in a linear HDR target the brightest channel of light sources
@@ -33,10 +33,11 @@ export interface TerrainMaterials {
   detail: THREE.MeshLambertMaterial;
   lighting: TerrainLighting;
   /**
-   * `detailRange` is the distance in blocks at which vegetation has shrunk to nothing. `surfaceFade` scales how
+   * `detailRange` is the distance in blocks at which vegetation has shrunk to nothing, `fineRange` the same for
+   * ground scatter, leaf sprigs and water plants. `surfaceFade` scales how
    * early the surface patterns fade out: 1 at full quality, more to lose them closer to the camera.
    */
-  update(time: number, env: RenderEnv, detailRange: number, surfaceFade: number): void;
+  update(time: number, env: RenderEnv, detailRange: number, fineRange: number, surfaceFade: number): void;
   dispose(): void;
 }
 
@@ -52,6 +53,7 @@ centroid varying vec3 vTerrainCell;
 uniform float uTerrainTime;
 #ifdef TERRAIN_DETAIL
   uniform float uDetailRange;
+  uniform float uFineRange;
   uniform vec2 uDetailWind;
 #else
   attribute vec4 aSurface;
@@ -81,10 +83,12 @@ vTerrainLight = vec4(aLight.xy / ${LIGHT_SCALE.toFixed(1)}, tPacked / 3.0, aLigh
 vTerrainCell = position - normal * 0.5 + vec3(mod(modelMatrix[3].x, 1024.0), 0.0, mod(modelMatrix[3].z, 1024.0));
 #ifdef TERRAIN_DETAIL
   vTerrainMisc = vec4(0.0, 0.0, tPulse, 1.0);
+  float tRange = tPacked < 2.5 ? uFineRange : uDetailRange;
+  vTerrainLight.z = 1.0;
   float tHeight = aColor.a * ${(255 / HEIGHT_SCALE).toFixed(4)};
   // Shrink into the ground towards the detail range; hanging plants (liquid bit) shrink up into their ceiling.
   vec2 tAway = (modelMatrix * vec4(position, 1.0)).xz - cameraPosition.xz;
-  float tKeep = 1.0 - smoothstep(uDetailRange * 0.7, uDetailRange, length(tAway));
+  float tKeep = 1.0 - smoothstep(tRange * 0.7, tRange, length(tAway));
   transformed.y -= tHeight * (1.0 - tKeep) * (1.0 - 2.0 * tLiquid);
   // Wind: a steady lean plus two travelling waves, growing with the height above the root.
   float tFlex = tAlpha / 15.0 * tKeep;
@@ -246,6 +250,7 @@ export function createTerrainMaterials(): TerrainMaterials {
     uWaterRain: { value: 0 },
     uWaterSky: { value: new THREE.Color(0xbfd8ff) },
     uDetailRange: { value: 96 },
+    uFineRange: { value: 64 },
     uDetailWind: { value: new THREE.Vector2() },
   };
 
@@ -291,7 +296,7 @@ export function createTerrainMaterials(): TerrainMaterials {
     blended,
     detail,
     lighting,
-    update(time: number, env: RenderEnv, detailRange: number, surfaceFade: number): void {
+    update(time: number, env: RenderEnv, detailRange: number, fineRange: number, surfaceFade: number): void {
       uniforms.uTerrainTime.value = time;
       uniforms.uTerrainDay.value = env.daylight;
       uniforms.uTerrainSky.value = lighting.nightSky + (1 - lighting.nightSky) * env.daylight;
@@ -302,6 +307,7 @@ export function createTerrainMaterials(): TerrainMaterials {
       uniforms.uWaterRain.value = env.precipitation;
       uniforms.uWaterSky.value.copy(env.skyColor);
       uniforms.uDetailRange.value = detailRange;
+      uniforms.uFineRange.value = fineRange;
       uniforms.uDetailWind.value.copy(env.wind);
     },
     dispose(): void {

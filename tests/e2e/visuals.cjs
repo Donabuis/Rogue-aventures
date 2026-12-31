@@ -11,6 +11,8 @@ const ZONE_STEP = 420;
 /** Triangles submitted by the terrain at the spawn with view distance 7, before this module's changes. */
 const BASELINE = { submitted: 2376176, drawn: [948456, 986368, 1132272, 1109450] };
 const BUDGET = 1200000;
+/** Triangles of a whole frame at the spawn: the terrain, its second drawing into the shadow map, the distant landscape and everything else. */
+const FRAME_BUDGET = 1800000;
 const only = process.env.SHOTS ? process.env.SHOTS.split(',') : null;
 const wants = (name) => !only || only.includes(name);
 
@@ -75,11 +77,23 @@ const wants = (name) => !only || only.includes(name);
     const settings = await t.eval(() => ({ viewDistance: window.__client.settings.viewDistance, quality: window.__client.settings.quality }));
 
     // 1. Render cost at the spawn, looking in four directions.
+    // The detailed terrain has a budget of its own, measured without the shadow map and the distant landscape.
     await t.eval(() => window.__dbg.setTime(0.5));
+    const extras = (on) => t.eval((v) => {
+      const s = window.__client.settings;
+      s.shadows = v;
+      s.farTerrain = v;
+    }, on);
     const perYaw = [];
+    const wholeFrame = [];
     for (const yaw of [0, 1.57, 3.14, 4.71]) {
+      await extras(false);
       await view(null, yaw, -0.2, 8);
       perYaw.push(await drawn());
+      await extras(true);
+      await t.page.waitForFunction(() => window.__client.render.getLayer('far').stats().ready, null, { timeout: 120000 });
+      await frames(2);
+      wholeFrame.push(await drawn());
     }
     const stats = await t.eval(() => window.__client.terrain.stats());
     console.log(`view distance ${settings.viewDistance}, quality ${settings.quality}: ${stats.meshed} chunks meshed`);
@@ -88,6 +102,7 @@ const wants = (name) => !only || only.includes(name);
     check(settings.viewDistance === 7, 'measured at view distance 7');
     check(stats.triangles < BUDGET, `terrain submits ${stats.triangles} triangles (budget ${BUDGET})`);
     check(Math.max(...perYaw) < BUDGET, `at most ${Math.max(...perYaw)} triangles drawn per frame (budget ${BUDGET})`);
+    check(Math.max(...wholeFrame) < FRAME_BUDGET, `with shadows and distant landscape ${wholeFrame.join(' / ')} triangles per frame (budget ${FRAME_BUDGET})`);
 
     // 2. The spawn meadow at noon: default camera, then a low angle.
     if (wants('meadow')) {

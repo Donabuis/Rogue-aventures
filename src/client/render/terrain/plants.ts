@@ -22,6 +22,9 @@ export const FLEX_SHIFT = 4;
 /** Bit of the packed light byte that marks plants hanging from the block above (the liquid bit of the other meshes). */
 export const HANG_BIT = 4;
 
+/** The occlusion bits of small things that vanish closer to the camera than other vegetation; the rest have 3. */
+export const FINE_BITS = 2;
+
 /** Cube neighbours of a small shape's cell, and where the same block or water continues. */
 export const AROUND_NX = 1;
 export const AROUND_PX = 2;
@@ -98,6 +101,11 @@ const SHAPE_BY_ID: Record<number, number> = {
   [B.LILY_PAD]: S_LILY_PAD, [B.FALLEN_LEAVES]: S_FALLEN_LEAVES, [B.TWIGS]: S_TWIGS, [B.SMALL_ROCK]: S_SMALL_ROCK, [B.SHELL]: S_SHELL,
   [B.BONES]: S_BONES, [B.CORAL_FAN]: S_CORAL_FAN, [B.SUNSPIRE]: S_SUNSPIRE, [B.GLOW_MOSS]: S_GLOW_MOSS,
 };
+
+/** Flat scatter and plants under water: they only show from close by, so distant chunks leave them out. */
+const FINE = new Set<number>([
+  S_PEBBLES, S_CLOVER, S_FALLEN_LEAVES, S_TWIGS, S_SMALL_ROCK, S_SHELL, S_BONES, S_GLOW_MOSS, S_LILY_PAD, S_SEAWEED, S_CORAL_FAN,
+]);
 
 /** Shape code of a block, or 0 when it is not a cross-shaped block. Blocks this file does not know get a generic shape. */
 export function plantShape(def: BlockDef): number {
@@ -1063,7 +1071,9 @@ export function emitPlant(
   lGlow = glow;
   hBase = stack;
   hScale = veg ? HEIGHT_SCALE : 0;
-  under = !veg && sky === 0;
+  under = sky === 0;
+  const fine = FINE.has(shape);
+  detail.fine = fine;
   hanging = shape === S_HANGING_MOSS;
   const hex = (BLOCK_BY_ID[id] as BlockDef).color;
   const stacked = shape === S_REEDS || shape === S_SEAWEED || shape === S_VINES || shape === S_HANGING_MOSS;
@@ -1081,9 +1091,9 @@ export function emitPlant(
       jz = span(-room, room);
     }
   }
-  // Ambient occlusion bits fully open; the alpha nibble is free in the opaque pass and carries the sway stiffness.
+  // Vegetation has no ambient occlusion; its two bits tell the fine shapes (FINE_BITS) from the rest. The alpha nibble is free in the opaque pass and carries the sway stiffness.
   // Hanging plants reuse the liquid bit: their height counts down from the ceiling.
-  lPack = veg ? (pack & 15) | (flex << FLEX_SHIFT) | (hanging ? HANG_BIT : 0) | 3 : pack | 3;
+  lPack = veg ? (pack & 15) | (flex << FLEX_SHIFT) | (hanging ? HANG_BIT : 0) | (fine ? FINE_BITS : 3) : pack | 3;
 
   switch (shape) {
     case S_TUFT: tuft(hex, hex, 4 + Math.floor(rnd() * 3), span(0.32, 0.58), 0.9, 0.045); break;
@@ -1137,6 +1147,7 @@ export function emitSprig(
   needles: boolean, sky: number, blk: number,
 ): void {
   out = detail;
+  out.fine = true;
   out.reserve(PLANT_MAX_VERTS, PLANT_MAX_INDICES);
   rng = hash | 1;
   const up = dir === 2;
@@ -1150,7 +1161,7 @@ export function emitSprig(
   const py = y + (up ? 0.97 : v);
   const count = (needles ? 4 : 3) + (hash & 8 ? 1 : 0);
   const turn = rnd() * 6.28;
-  const pack = (9 << FLEX_SHIFT) | 3;
+  const pack = (9 << FLEX_SHIFT) | FINE_BITS;
   for (let i = 0; i < count; i++) {
     const a = turn + (i / count) * 6.28 + span(-0.4, 0.4);
     // Leaves fan out from the face: along it by `side`, away from it by `reach`.
@@ -1176,6 +1187,6 @@ export function emitSprig(
     const v0 = out.nv;
     leaf(px, py, pz, 1, 0.76, 0, 1);
     leaf(px + tx, py + ty, pz + tz, 0.55, 1.14, 14, -1);
-    out.quad(v0, false);
+    out.quad(v0, sky === 0);
   }
 }

@@ -66,6 +66,11 @@ export interface MeshPart {
   indices: Uint16Array | Uint32Array;
   /** Indices [0, surfaceIndexCount) are faces that receive sky light; the rest only show underground. */
   surfaceIndexCount: number;
+  /**
+   * Indices [0, distantIndexCount) are what still shows from afar; the sky-lit rest is ground scatter, leaf sprigs
+   * and water plants, drawn close to the camera only. Equal to surfaceIndexCount but for the detail mesh.
+   */
+  distantIndexCount: number;
   minY: number;
   maxY: number;
 }
@@ -431,11 +436,15 @@ export class Builder {
   sA = 0;
   sB = 0;
   sC = 0;
-  /** Indices of sky-lit faces, and of faces that only show underground. */
+  /** The faces that follow are small things that only show from close by (see MeshPart.distantIndexCount). */
+  fine = false;
+  /** Indices of sky-lit faces, of the fine ones among them, and of faces that only show underground. */
   idx = new Uint32Array(6 * 2048);
+  near = new Uint32Array(6 * 256);
   cave = new Uint32Array(6 * 2048);
   nv = 0;
   ni = 0;
+  nf = 0;
   nc = 0;
   minY = Infinity;
   maxY = -Infinity;
@@ -443,7 +452,9 @@ export class Builder {
   reset(): void {
     this.nv = 0;
     this.ni = 0;
+    this.nf = 0;
     this.nc = 0;
+    this.fine = false;
     this.minY = Infinity;
     this.maxY = -Infinity;
     this.surface(0, 0, 0, 0);
@@ -482,6 +493,11 @@ export class Builder {
       idx.set(this.idx.subarray(0, this.ni));
       this.idx = idx;
     }
+    if (this.nf + indices > this.near.length) {
+      const near = new Uint32Array(Math.max(this.nf + indices, this.near.length * 2));
+      near.set(this.near.subarray(0, this.nf));
+      this.near = near;
+    }
     if (this.nc + indices > this.cave.length) {
       const cave = new Uint32Array(Math.max(this.nc + indices, this.cave.length * 2));
       cave.set(this.cave.subarray(0, this.nc));
@@ -491,40 +507,24 @@ export class Builder {
 
   /** Two triangles over the four vertices starting at `base`. */
   quad(base: number, underground: boolean): void {
-    if (underground) {
-      const idx = this.cave;
-      const i = this.nc;
-      idx[i] = base;
-      idx[i + 1] = base + 1;
-      idx[i + 2] = base + 2;
-      idx[i + 3] = base;
-      idx[i + 4] = base + 2;
-      idx[i + 5] = base + 3;
-      this.nc = i + 6;
-    } else {
-      const idx = this.idx;
-      const i = this.ni;
-      idx[i] = base;
-      idx[i + 1] = base + 1;
-      idx[i + 2] = base + 2;
-      idx[i + 3] = base;
-      idx[i + 4] = base + 2;
-      idx[i + 5] = base + 3;
-      this.ni = i + 6;
-    }
+    this.tri(base, underground);
+    this.triangle(base, base + 2, base + 3, underground);
   }
 
   /** One triangle over the three vertices starting at `base`. */
   tri(base: number, underground: boolean): void {
-    if (underground) {
-      this.cave[this.nc++] = base;
-      this.cave[this.nc++] = base + 1;
-      this.cave[this.nc++] = base + 2;
-    } else {
-      this.idx[this.ni++] = base;
-      this.idx[this.ni++] = base + 1;
-      this.idx[this.ni++] = base + 2;
-    }
+    this.triangle(base, base + 1, base + 2, underground);
+  }
+
+  private triangle(a: number, b: number, c: number, underground: boolean): void {
+    const list = underground ? this.cave : this.fine ? this.near : this.idx;
+    const i = underground ? this.nc : this.fine ? this.nf : this.ni;
+    list[i] = a;
+    list[i + 1] = b;
+    list[i + 2] = c;
+    if (underground) this.nc = i + 3;
+    else if (this.fine) this.nf = i + 3;
+    else this.ni = i + 3;
   }
 
   vertex(
@@ -560,14 +560,16 @@ export class Builder {
     if (this.nv === 0) return null;
     const nv = this.nv;
     const ni = this.ni;
-    const total = ni + this.nc;
+    const lit = ni + this.nf;
+    const total = lit + this.nc;
     const indices = nv <= 65535 ? new Uint16Array(total) : new Uint32Array(total);
     indices.set(this.idx.subarray(0, ni));
-    indices.set(this.cave.subarray(0, this.nc), ni);
+    indices.set(this.near.subarray(0, this.nf), ni);
+    indices.set(this.cave.subarray(0, this.nc), lit);
     return {
       vertexCount: nv, indexCount: total, positions: this.pos.slice(0, nv * 3), normals: this.nrm.slice(0, nv * 3),
       colors: this.col.slice(0, nv * 4), light: this.lit.slice(0, nv * 4), surface: withSurface ? this.srf.slice(0, nv * 4) : null,
-      indices, surfaceIndexCount: ni,
+      indices, surfaceIndexCount: lit, distantIndexCount: ni,
       minY: this.minY, maxY: this.maxY,
     };
   }
