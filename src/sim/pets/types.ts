@@ -12,9 +12,20 @@ export interface PetRecord {
   entityId: number | null;
   /** Seconds until a knocked-out pet can be called again. */
   recover: number;
+  /** Health it was stabled with, as a fraction of its maximum. Missing means full. */
+  health?: number;
 }
 
 export type PetOrder = 'follow' | 'stay' | 'attack';
+
+/** What the taming HUD needs to know about the wild creature the player is winning over. */
+export interface TamingView {
+  creatureId: number;
+  name: string;
+  progress: number;
+  /** Still chewing on the last offering: the next one is refused until this is false. */
+  eating: boolean;
+}
 
 /**
  * Companions: taming wild creatures with their favourite food, pets that follow, fight and level,
@@ -35,6 +46,17 @@ export interface PetsApi {
   toggleMount(player: Entity): boolean;
   rename(player: Entity, petId: string, name: string): void;
   release(player: Entity, petId: string): boolean;
+
+  /** The standing order of the active pet. */
+  currentOrder(player: Entity): PetOrder;
+  /** Why the active pet cannot be ridden right now (a sentence for the player), or null when it can. */
+  rideBlocker(player: Entity): string | null;
+  /** The creature being tamed nearby, or null. */
+  taming(player: Entity): TamingView | null;
+  /** The player has stood close to this kind of tameable creature, owned one, or defeated one. */
+  hasMet(player: Entity, creatureKey: string): boolean;
+  /** The favourite food is written down: the kind was tamed once, or defeated TAME_HINT_KILLS times. */
+  foodKnown(player: Entity, creatureKey: string): boolean;
 }
 
 declare module '../../core/events' {

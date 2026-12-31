@@ -1,5 +1,12 @@
 import type { Client } from '../../app';
+import { installPetHud } from '../panels/pets/hud';
+import '../panels/pets/pets.css';
+import { companionsPanel, companionsTab } from '../panels/pets/window';
 import type { UiApi } from '../types';
 
-/** PLACEHOLDER: the pets module owns this file and registers its windows and HUD pieces here. */
-export function registerPetUi(_client: Client, _ui: UiApi): void {}
+/** Companions: the window opened at a roost or by holding the pet button, the journal tab and the HUD pieces. */
+export function registerPetUi(client: Client, ui: UiApi): void {
+  ui.registerPanel(companionsPanel(client));
+  ui.registerJournalTab(companionsTab);
+  installPetHud(client);
+}
