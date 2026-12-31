@@ -46,25 +46,25 @@ const C = {
 } as const;
 
 export const LAVA_COLOR = top(B.LAVA);
-const WATER_COLOR = top(B.WATER);
-/** The bed shines through the shallows and the deep is darker, as with the translucent near water. */
-const WATER_SHALLOW = mixRgb(WATER_COLOR, 0x7fd8cf, 0.45);
-const WATER_DEEP = scaleRgb(WATER_COLOR, 0.93);
-
-/** Colour of open water `depth` blocks deep. `r` is a per-cell hash. */
-export function waterColor(depth: number, r: number): number {
-  const c = depth < 7 ? mixRgb(WATER_SHALLOW, WATER_COLOR, (depth - 1) / 6) : mixRgb(WATER_COLOR, WATER_DEEP, (depth - 7) / 22);
-  return scaleRgb(c, 0.98 + (r & 255) / 6400);
-}
-
-const BIOME_INDEX = new Map<string, number>(BIOMES.map((b, i) => [b.key, i]));
-/** Index of a biome key in BIOMES; unknown keys (content packs) get an index past the list and the map colour. */
-export const biomeIndex = (key: string): number => BIOME_INDEX.get(key) ?? BIOMES.length;
+/** The near water's colours by depth: turquoise shallows, blue, and the deep. */
+const WATER_SHALLOW = 0x45c6bc;
+const WATER_MIDDLE = 0x2e94c7;
+const WATER_DEEP = 0x19599a;
 
 const ss = (e0: number, e1: number, x: number): number => {
   const t = x <= e0 ? 0 : x >= e1 ? 1 : (x - e0) / (e1 - e0);
   return t * t * (3 - 2 * t);
 };
+
+/** Colour of open water `depth` blocks deep over a sandy bed, which shines through the shallows. `r` is a per-cell hash. */
+export function waterColor(depth: number, r: number): number {
+  const water = mixRgb(mixRgb(WATER_SHALLOW, WATER_MIDDLE, ss(0.5, 2.6, depth)), WATER_DEEP, ss(2.6, 7, depth));
+  return scaleRgb(mixRgb(C.sand, water, 0.55 + 0.45 * ss(0.2, 5, depth)), 0.98 + (r & 255) / 6400);
+}
+
+const BIOME_INDEX = new Map<string, number>(BIOMES.map((b, i) => [b.key, i]));
+/** Index of a biome key in BIOMES; unknown keys (content packs) get an index past the list and the map colour. */
+export const biomeIndex = (key: string): number => BIOME_INDEX.get(key) ?? BIOMES.length;
 
 /** A small block shape standing on a cell: a crown, a mushroom cap, a crystal, a roof. */
 export interface CellBox {

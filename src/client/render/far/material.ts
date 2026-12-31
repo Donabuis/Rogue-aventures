@@ -108,6 +108,7 @@ uniform float uFarGlow;
 uniform float uFarView;
 uniform vec3 uFarSun;
 uniform vec3 uFarTint;
+uniform vec3 uFarZenith;
 varying vec3 vFarColor;
 varying vec4 vFarShade;
 varying vec3 vFarWorld;
@@ -184,8 +185,9 @@ reflectedLight.indirectDiffuse += diffuseColor.rgb * uFarMin;
 const FRAGMENT_OUTPUT = /* glsl */ `
 if (farIsWater) {
   vec3 farView = normalize(vViewPosition);
-  float farFresnel = pow(1.0 - saturate(dot(normal, farView)), 3.0);
-  outgoingLight = mix(outgoingLight, uFarTint * uFarSky, farFresnel * 0.55);
+  float farFacing = saturate(dot(normal, farView));
+  vec3 farMirror = mix(uFarTint, uFarZenith, smoothstep(0.1, 0.7, farFacing));
+  outgoingLight = mix(outgoingLight, farMirror * uFarSky, 0.03 + 0.55 * pow(1.0 - farFacing, 4.0));
   #if NUM_DIR_LIGHTS > 0
     vec3 farHalf = normalize(directionalLights[0].direction + farView);
     outgoingLight += directionalLights[0].color * floor(pow(saturate(dot(normal, farHalf)), 160.0) * 4.0 + 0.3) * 0.16 * farLit;
@@ -218,6 +220,7 @@ export function createFarMaterials(levels: number): FarMaterials {
     uFarView: { value: 224 },
     uFarSun: { value: new THREE.Vector3(0, 1, 0) },
     uFarTint: { value: new THREE.Color() },
+    uFarZenith: { value: new THREE.Color() },
   };
 
   const make = (index: number): LevelMaterial => {
@@ -258,6 +261,7 @@ export function createFarMaterials(levels: number): FarMaterials {
       shared.uFarView.value = env.viewRange;
       shared.uFarSun.value.copy(env.sunDir);
       shared.uFarTint.value.copy(env.fogColor);
+      shared.uFarZenith.value.copy(env.skyColor);
       shared.uFarPlayer.value.set(Math.floor(playerX / CHUNK_SIZE), Math.floor(playerZ / CHUNK_SIZE));
     },
     dispose(): void {
