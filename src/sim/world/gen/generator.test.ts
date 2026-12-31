@@ -19,6 +19,13 @@ for (const id of [
 ]) {
   TERRAIN[id] = 1;
 }
+/** What boulders, outcrops, hoodoos and ice hummocks are made of: rock that may stand on the natural surface. */
+const OUTCROP = new Uint8Array(256);
+for (const id of [
+  B.STONE, B.MOSSY_STONE, B.SLATE, B.LIMESTONE, B.SANDSTONE, B.RED_SAND, B.BASALT, B.OBSIDIAN, B.EMBER_ROCK, B.SHARDSTONE, B.ICE, B.PACKED_SNOW,
+]) {
+  OUTCROP[id] = 1;
+}
 const LEAFY = new Uint8Array(256);
 for (const d of BLOCK_BY_ID) if (d.tags.includes('leaves')) LEAFY[d.id] = 1;
 
@@ -130,6 +137,7 @@ describe('chunk borders', () => {
     let checked = 0;
     let built = 0;
     let caveOpenings = 0;
+    let outcrops = 0;
     for (const seed of SEEDS) {
       const gen = createWorldGenerator(seed);
       const rng = new Rng(seed);
@@ -152,20 +160,29 @@ describe('chunk borders', () => {
           continue;
         }
         const surface = at(blocks, lx, h, lz);
-        // Nothing natural lies above the reported surface...
-        for (let y = h + 1; y < WORLD_HEIGHT; y++) expect(TERRAIN[at(blocks, lx, y, lz)]).toBe(0);
+        // Nothing natural lies above the reported surface, except the odd low outcrop of rock or ice...
+        let rocky = false;
+        for (let y = h + 1; y < WORLD_HEIGHT; y++) {
+          const id = at(blocks, lx, y, lz);
+          if (!TERRAIN[id]) continue;
+          expect(OUTCROP[id], `${BLOCK_BY_ID[id].key} above the surface`).toBe(1);
+          expect(y - h).toBeLessThanOrEqual(10);
+          rocky = true;
+        }
+        if (rocky) outcrops++;
         // ...and the surface block itself is ground, unless a cave mouth has eaten it.
         if (!TERRAIN[surface]) {
           expect(BLOCK_SOLID[surface]).toBe(0);
           caveOpenings++;
         }
-        if (h < SEA_LEVEL - 1) expect([B.WATER, B.LAVA, B.SEAWEED, B.CORAL]).toContain(at(blocks, lx, h + 1, lz));
+        if (h < SEA_LEVEL - 1) expect([B.WATER, B.LAVA, B.SEAWEED, B.CORAL, B.CORAL_FAN]).toContain(at(blocks, lx, h + 1, lz));
         checked++;
       }
     }
     expect(checked + built).toBe(600);
     expect(built).toBeLessThan(90);
     expect(caveOpenings).toBeLessThan(40);
+    expect(outcrops).toBeLessThan(24);
   });
 });
 
