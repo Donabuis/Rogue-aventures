@@ -129,6 +129,21 @@ const { launch, FAST } = require('./harness.cjs');
       return Math.hypot(g.player.pos.x - w.x, g.player.pos.z - w.z) < 6 && g.player.body.onGround;
     }, way.block), 'arrived beside the other waystone');
 
+    // --- and back again from the world map
+    await t.wait(1500);
+    await t.eval(() => window.__client.ui.openPanel('map'));
+    await until(() => /,0$/.test(document.querySelector('.ra-map-canvas')?.dataset.view ?? ''), null, 30000);
+    const spot = await t.eval((p) => {
+      const canvas = document.querySelector('.ra-map-canvas');
+      const [cx, cz, scale] = canvas.dataset.view.split(',').map(Number);
+      const r = canvas.getBoundingClientRect();
+      return { x: r.left + r.width / 2 + (p.x - cx) * scale, y: r.top + r.height / 2 + (p.z - cz) * scale };
+    }, town);
+    await t.page.mouse.click(spot.x, spot.y);
+    check(await until(() => document.querySelector('[data-act="mapaction"]')?.textContent === 'Travel here', null, 10000), 'map offers travel to the town');
+    await t.page.click('[data-act="mapaction"]');
+    check(await until((w) => Math.hypot(window.__client.game.player.pos.x - w.x, window.__client.game.player.pos.z - w.z) < 6, town.block), 'travelled from the map');
+
     // --- a rune stone
     if (rune && rune.block) {
       check(await face(rune.block, 'rune') && await press('inscription'), 'rune stone opens the reading window');
