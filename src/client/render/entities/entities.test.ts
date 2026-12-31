@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Entity } from '../../../core/entity';
 import { CREATURE_MODEL_SIZE } from '../../../sim/creatures/content/creatures';
-import { ACTION_NAMES, ARCHETYPE_ROLES, LOCOMOTIONS, POSE_STRIDE, PoseController, actionId, createAnimInput, poseSize, resolveRoles, samplePose, virtualSlot } from './anim';
+import { ACTION_NAMES, ARCHETYPE_ROLES, LOCOMOTIONS, POSE_STRIDE, PoseController, SHARED_ROLES, actionId, createAnimInput, lidOpening, poseSize, resolveRoles, samplePose, virtualSlot } from './anim';
 import { CREATURE_MODEL_KEYS, MODEL_KEYS, findModel } from './catalog';
 import { BUILD_COUNT, HAIR_STYLE_COUNT, HUMANOID_OUTFITS, humanoidModel } from './models-humanoid';
 import { resolveEntityModel, resolveItemModel } from './resolve';
@@ -237,6 +237,82 @@ describe('animation', () => {
     const afterSpin = step('idle');
     expect(Math.abs(afterSpin[1] as number) < 0.5 || Math.abs((afterSpin[1] as number) - Math.PI * 2) < 0.5).toBe(true);
     for (const loco of LOCOMOTIONS) for (let i = 0; i < 5; i++) for (const v of step(loco, i % 2 ? 'heavy' : null, i * 0.1)) expect(Number.isFinite(v)).toBe(true);
+  });
+});
+
+describe('secondary motion', () => {
+  const run = (key: string, seconds: number, set: (i: number) => { loco?: (typeof LOCOMOTIONS)[number]; forward?: number; yawRate?: number; vy?: number; lookYaw?: number; dt?: number; action?: string }) => {
+    const def = defOf(key);
+    const rig = buildRig(def);
+    const c = new PoseController(def.archetype, resolveRoles(def.archetype, rig), rig.names.length, def.anim, 0.4);
+    const slot = (name: string): number => (rig.names.indexOf(name) + 1) * POSE_STRIDE;
+    let t = 3;
+    let pose = c.pose;
+    for (let i = 0; i < seconds * 60; i++) {
+      const s = set(i);
+      const dt = s.dt ?? 1 / 60;
+      t += dt;
+      const forward = s.forward ?? 0;
+      pose = c.update(dt, t, s.loco ?? 'idle', s.action ?? null, (i % 30) / 60, 0.5, Math.abs(forward), s.vy ?? 0, s.yawRate ?? 0, false, { forward, side: 0, lookYaw: s.lookYaw ?? 0, lookPitch: 0 });
+      for (let k = 0; k < pose.length; k++) if (!Number.isFinite(pose[k] as number)) throw new Error(`${key}: channel ${k} at frame ${i}`);
+    }
+    return { pose, slot };
+  };
+
+  it('streams cloaks back with speed and lets them fall again', () => {
+    const cape = (seconds: number, speed: number): number => {
+      const def = humanoidModel({ outfit: 'wayfarer', hairStyle: 3, build: 0 });
+      const rig = buildRig(def);
+      const c = new PoseController(def.archetype, resolveRoles(def.archetype, rig), rig.names.length, def.anim, 0.4);
+      let p = c.pose;
+      for (let i = 0; i < seconds * 60; i++) p = c.update(1 / 60, i / 60, speed ? 'run' : 'idle', null, 0, 0, speed, 0, 0, false, { forward: speed, side: 0, lookYaw: 0, lookPitch: 0 });
+      return p[(rig.names.indexOf('cape') + 1) * POSE_STRIDE] as number;
+    };
+    expect(cape(2, 0)).toBeGreaterThan(-0.25);
+    expect(cape(2, 8)).toBeLessThan(-0.6);
+  });
+
+  it('turns the head towards what it looks at, within limits', () => {
+    const left = run('humanoid', 1, () => ({ lookYaw: 0.8 }));
+    const right = run('humanoid', 1, () => ({ lookYaw: -9 }));
+    expect(left.pose[left.slot('head') + 1]).toBeGreaterThan(0.25);
+    expect(right.pose[right.slot('head') + 1]).toBeLessThan(-0.3);
+    expect(right.pose[right.slot('head') + 1]).toBeGreaterThan(-1.4);
+  });
+
+  it('stays finite and bounded through jolts and long frames on every model', () => {
+    for (const key of [...CREATURE_MODEL_KEYS, 'humanoid']) {
+      const { pose } = run(key, 2, (i) => ({
+        loco: LOCOMOTIONS[Math.floor(i / 8) % LOCOMOTIONS.length], forward: i % 40 < 20 ? 12 : -4, yawRate: i % 14 < 7 ? 30 : -30, vy: i % 22 < 11 ? 14 : -40, lookYaw: i, dt: i % 17 === 0 ? 0.25 : 1 / 60,
+        action: i % 60 < 30 ? ACTION_NAMES[Math.floor(i / 60) % ACTION_NAMES.length] : undefined,
+      }));
+      for (let k = 0; k < pose.length; k++) expect(Math.abs(pose[k] as number)).toBeLessThan(80);
+    }
+  });
+
+  it('blinks briefly, never for long, and keeps the eyes shut in sleep and death', () => {
+    let shut = 0;
+    let blinks = 0;
+    let was = false;
+    for (let i = 0; i < 60 * 60; i++) {
+      const o = lidOpening('idle', i / 60, 0.37);
+      expect(o).toBeGreaterThan(0.1);
+      expect(o).toBeLessThanOrEqual(1);
+      const now = o < 0.6;
+      if (now) shut++;
+      if (now && !was) blinks++;
+      was = now;
+    }
+    expect(blinks).toBeGreaterThanOrEqual(12);
+    expect(shut / 3600).toBeLessThan(0.06);
+    expect(lidOpening('sleep', 3, 0.2)).toBeLessThan(0.2);
+    expect(lidOpening('dead', 3, 0.2)).toBeLessThan(0.2);
+  });
+
+  it('gives every face eyes that can blink, and characters knees and elbows', () => {
+    expect(SHARED_ROLES[0]).toBe('eyes');
+    for (const key of [...CREATURE_MODEL_KEYS, 'humanoid']) expect(buildRig(defOf(key)).names, key).toContain('eyes');
+    for (const joint of ['foreL', 'foreR', 'shinL', 'shinR']) expect(buildRig(defOf('humanoid')).names).toContain(joint);
   });
 });
 
