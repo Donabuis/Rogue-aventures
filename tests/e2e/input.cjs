@@ -10,8 +10,7 @@ const { launch, startWith, FAST, OUT } = require('./harness.cjs');
 function installHelpers() {
   const c = window.__client;
   window.__t = {
-    /** A level stone-like platform with open air above it, centred on the player, and the player standing on it. */
-    /** A flat, empty square under the player; `lift` raises it that many blocks, out of reach of the townsfolk. */
+    /** A flat, empty square with open air above it and the player standing on it; `lift` raises it that many blocks, out of reach of the townsfolk. */
     arena(half, lift = 0) {
       const g = c.game;
       const w = g.world;
@@ -112,7 +111,7 @@ function installHelpers() {
       window.addEventListener('contextmenu', (e) => window.__ctx.push(e.defaultPrevented));
     });
     await t.step(30);
-    const arena = await t.eval(() => window.__t.arena(14));
+    const arena = await t.eval(() => window.__t.arena(28, 40)); // Out of reach: next to a villager, A on the pad means talking.
     await t.eval(() => {
       window.__client.input.yaw = 0;
       window.__client.game.player.yaw = 0;
@@ -280,11 +279,14 @@ function installHelpers() {
       return peak;
     }, frames);
     check((await roll()) === 0, 'the camera is level at rest');
-    await t.eval(() => window.__client.render.getLayer('camera').shake(0.9));
-    const apiShake = await rollPeak(6);
+    // The shake is noise that fades within a second: a few slow frames can all fall near its zero, so take the peak of three.
+    let apiShake = 0;
+    for (let i = 0; i < 3; i++) {
+      await t.eval(() => window.__client.render.getLayer('camera').shake(0.9));
+      apiShake = Math.max(apiShake, await rollPeak(6));
+    }
     await t.wait(1200);
     check(apiShake > 0.004 && (await roll()) === 0, `CameraApi.shake() shakes the view and the trauma decays (peak roll ${apiShake.toFixed(4)} rad)`);
-    // The shake is noise that fades within a second: a few slow frames can all fall near its zero, so take the peak of three hits.
     let hitShake = 0;
     for (let i = 0; i < 3; i++) {
       await t.eval(() => {
@@ -344,12 +346,22 @@ function installHelpers() {
       window.__pad.axes[2] = 0;
       window.__pad.buttons[0] = { pressed: true, touched: true, value: 1 };
     });
-    let padPeak = -Infinity;
-    for (let i = 0; i < 8; i++) {
-      await t.wait(70);
-      padPeak = Math.max(padPeak, (await state()).y);
-    }
-    check(padPeak > g2.y + 0.5, 'A jumps');
+    // The pad is read once per rendered frame: watch every frame until the jump shows.
+    const padJump = await t.eval(async (y) => {
+      const start = performance.now();
+      const g = window.__client.game;
+      let peak = -Infinity;
+      let longest = 0;
+      let last = start;
+      while (last - start < 5000 && peak <= y + 0.5) {
+        const now = await new Promise((r) => requestAnimationFrame(() => r(performance.now())));
+        longest = Math.max(longest, now - last);
+        last = now;
+        peak = Math.max(peak, g.player.pos.y);
+      }
+      return { rise: peak - y, after: Math.round(last - start), longest: Math.round(longest), focus: g.focus?.kind ?? null };
+    }, g2.y);
+    check(padJump.rise > 0.5, `A jumps ${JSON.stringify(padJump)}`);
     await t.eval(() => {
       window.__pad.buttons[0] = { pressed: false, touched: false, value: 0 };
       window.__pad.buttons[9] = { pressed: true, touched: true, value: 1 };
