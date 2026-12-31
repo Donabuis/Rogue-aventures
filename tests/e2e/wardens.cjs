@@ -65,10 +65,21 @@ const { launch } = require('./harness.cjs');
 
     // Walk up to the altar and press the real interact key.
     await t.eval((p) => window.__dbg.teleport(p.x, p.y, p.z), at(2.6));
+    await lookAt(lair.altar, -0.3);
+    await t.wait(1200);
     let focused = false;
     for (let i = 0; i < 12 && !focused; i++) {
-      await lookAt(lair.altar, -0.25 - 0.06 * i);
-      await t.wait(500);
+      // The camera looks over the shoulder, so correct by what the crosshair ray misses.
+      await t.eval((a) => {
+        const c = window.__client;
+        const { aimOrigin: o, aimDir: d } = c.game.input;
+        const x = a.x - o.x;
+        const y = a.y - 0.5 - o.y;
+        const z = a.z - o.z;
+        c.input.yaw += Math.atan2(-x, -z) - Math.atan2(-d.x, -d.z);
+        c.input.pitch += Math.atan2(y, Math.hypot(x, z)) - Math.asin(d.y);
+      }, lair.altar);
+      await t.wait(700);
       focused = await t.eval(() => window.__client.game.focus && window.__client.game.focus.kind === 'boss_altar');
     }
     check(focused, 'the altar can be focused');
@@ -120,7 +131,7 @@ const { launch } = require('./harness.cjs');
         await t.page.mouse.up();
         await t.wait(260);
       }
-      if (i % 9 === 8) await t.page.keyboard.press('KeyC', { delay: 120 });
+      if (i % 9 === 8) await t.page.keyboard.press('ControlLeft', { delay: 120 });
     }
     const mid = await t.eval((z) => {
       const w = window.__client.game.wardens.activeWarden(z);
