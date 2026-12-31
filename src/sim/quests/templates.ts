@@ -151,7 +151,7 @@ export function createTemplates(book: LandBook): QuestTemplate[] {
       key: 'gen:discover',
       weight: { giver: 2, board: 2 },
       build(ctx) {
-        const spots = [...ctx.land.places.minor, ...ctx.land.places.dungeons];
+        const spots = [...ctx.land.places.minor.filter((p) => p.type !== 'camp'), ...ctx.land.places.dungeons];
         if (!spots.length) return null;
         const p = ctx.rng.pick(spots);
         return draft(ctx, 'discover', `find:${p.id}`, { place: p.name }, pay(ctx.level, 0.7, reputation(ctx, 8), extra(ctx)), {

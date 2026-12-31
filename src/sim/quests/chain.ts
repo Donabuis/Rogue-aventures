@@ -10,6 +10,7 @@ import type { Rarity } from '../items/types';
 import type { Poi } from '../world/types';
 import { HERBS, type LandBook, WOODS, areaOf, nearestFirst } from './land';
 import { type GearPick, gearReward, healthPotion, pay } from './rewards';
+import { numberWord } from './texts';
 import type { QuestDraft, QuestLand, QuestObjective, QuestRewards, QuestTurnIn } from './types';
 
 export const FIRST_LANDS_GOAL = 2;
@@ -267,12 +268,12 @@ function liberateGoal(goal: number): ChainStep {
   return {
     key: `${LIBERATE_PREFIX}${goal}`,
     intro: false,
-    chronicle: () => `${goal} lands now burn their beacons because of you.`,
+    chronicle: () => `${numberWord(goal)} lands now burn their beacons because of you.`,
     build(c) {
       const level = levelOf(c);
       return {
-        title: `${goal} Fires on the Hills`,
-        summary: `One beacon is a comfort. ${goal} are a road that anyone can walk by night. Find the lands that still sit in the dark, wake their Wardens, and see that the count reaches ${goal}.`,
+        title: `${numberWord(goal)} Fires on the Hills`,
+        summary: `One beacon is a comfort. ${numberWord(goal)} are a road that anyone can walk by night. Find the lands that still sit in the dark, wake their Wardens, and see that the count reaches ${numberWord(goal).toLowerCase()}.`,
         hint: 'In every land: clear one of its dungeons to wake the altar, then face the Warden in its lair.',
         objectives: [{ label: 'Lands freed', goal, spec: { type: 'liberate' }, ...nextLair(c) }],
         rewards: pay(level, 6 + round * 2, 0, gear(c, `liberate:${goal}:w`, 'weapon', level + 1, rarity), gear(c, `liberate:${goal}:a`, 'accessory', level + 1, rarity), { key: 'polished_gem', count: 2 + round }),

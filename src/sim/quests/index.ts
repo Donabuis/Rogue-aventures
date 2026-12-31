@@ -109,6 +109,8 @@ export function createQuestSystem(game: Game): System & QuestApi {
       return;
     }
     events.emit('quest:ready', { player, quest: q });
+    // An errand is finished by talking to the very person who settles it.
+    if (q.kind === 'errand') return;
     const where = q.turnIn.mode === 'npc' ? `See ${q.turnIn.label}.` : 'Hand it in at the notice board.';
     events.emit('ui:toast', { text: `${q.title}: done. ${where}`, kind: 'quest', icon: 'check' });
   }

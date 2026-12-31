@@ -101,7 +101,7 @@ export const WORDING: Record<WordingKey, Wording> = {
     titles: ['A Parcel for {town2}', 'Handle with Care', 'To {npc}', 'The Long Delivery', 'Sealed and Signed For', 'Across the Border'],
     summaries: [
       'This parcel belongs with {npc} in {town2}. Do not shake it, and do not ask.',
-      'I would trust the road to {town2} to nobody slower than you. Give this to {npc}.',
+      'The last messenger to {town2} stopped for a nap and was robbed of his boots. Bring this to {npc}, and keep yours on.',
       '{npc} in {town2} has waited a month for this. Please make it a month and a day at most.',
       'It is only a small box, but {town2} is a long way. {npc} will pay you on arrival.',
       'Take this to {npc} in {town2}. If it hums on the way, walk faster.',
@@ -140,3 +140,6 @@ export const roleName = (role: string): string => ROLE_NAMES[role] ?? role;
 
 const STATION_NAMES: Record<string, string> = { alchemy: 'alchemy table', cooking: 'cooking pot' };
 export const stationName = (station: string): string => STATION_NAMES[station] ?? station;
+
+const NUMBER_WORDS: Record<number, string> = { 2: 'Two', 4: 'Four', 8: 'Eight', 16: 'Sixteen' };
+export const numberWord = (n: number): string => NUMBER_WORDS[n] ?? String(n);

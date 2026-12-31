@@ -50,6 +50,7 @@ export class LandBook {
   private readonly gen: WorldGenerator;
   private readonly lands = new Map<string, QuestLand | null>();
   private readonly around = new Map<string, QuestLand[]>();
+  private homeLand: QuestLand | null | undefined;
 
   constructor(game: Game) {
     this.gen = game.world.generator;
@@ -75,8 +76,11 @@ export class LandBook {
 
   /** The land new characters start in. */
   home(): QuestLand | null {
-    const spawn = this.gen.findSpawn();
-    return this.land(this.gen.zoneAt(spawn.x, spawn.z).id);
+    if (this.homeLand === undefined) {
+      const spawn = this.gen.findSpawn();
+      this.homeLand = this.land(this.gen.zoneAt(spawn.x, spawn.z).id);
+    }
+    return this.homeLand;
   }
 
   /** The lands around one, nearest settlement first. */
