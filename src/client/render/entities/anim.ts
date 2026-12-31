@@ -953,7 +953,7 @@ function quadLegs(p: Float32Array, r: Int16Array, a: AnimInput): void {
   const fold = (0.75 + 0.5 * g) * pace * (k.gait === 3 ? 0.55 : 1);
   quadKnees(
     p, r,
-    fold * Math.max(0, lerp(Math.cos(ph + 0.4), Math.cos(ph + 0.4), g)), fold * Math.max(0, lerp(-Math.cos(ph + 0.4), Math.cos(ph - 0.05), g)),
+    fold * Math.max(0, Math.cos(ph + 0.4)), fold * Math.max(0, lerp(-Math.cos(ph + 0.4), Math.cos(ph - 0.05), g)),
     fold * 0.85 * Math.max(0, lerp(-Math.cos(ph + 0.4), Math.cos(ph + PI * 0.7 + 0.4), g)), fold * 0.85 * Math.max(0, lerp(Math.cos(ph + 0.4), Math.cos(ph + PI * 0.7 - 0.05), g)),
   );
   // The trunk rolls over the planted legs, the spine flexes in the gallop and the head counters it.

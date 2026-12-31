@@ -302,7 +302,7 @@ function addHeadgear(m: ModelBuilder, o: Outfit): void {
 
 // ------------------------------------------------------------------------------------------- torso
 
-function addTorsoBase(m: ModelBuilder, o: Outfit, d: BodyDims): void {
+function addTorsoBase(m: ModelBuilder, d: BodyDims): void {
   const { W } = d;
   m.part('torso', null, 0, HIP - 0.4, 0);
   m.box('secondary', 0, 8.6, 0, W - 0.3, 2.4, 4.6, 0.92);
@@ -629,7 +629,7 @@ function buildHumanoidDef(key: string, outfit: string, hair: number, build: numb
   if (worn.feet) addWornFeet(m, worn.feet, d);
   else addFeet(m, o, d);
 
-  addTorsoBase(m, o, d);
+  addTorsoBase(m, d);
   if (worn.chest) addWornChest(m, worn.chest, d);
   else addChest(m, o, d);
   addNeckAndBack(m, worn.chest ? { ...o, scarf: worn.chest.family === 'cloth' ? null : o.scarf } : o, d);

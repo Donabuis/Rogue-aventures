@@ -11,7 +11,6 @@ import * as THREE from 'three';
 
 const OPACITY_STEPS = 10;
 const FLASH_STEPS = 3;
-export const RANK_COUNT = 4;
 
 /** Aura colour and rim strength by rank: normal, elite, champion, boss. */
 export const RANK_COLORS: readonly number[] = [0x000000, 0xffc83a, 0xb45cff, 0xff4a2a];
