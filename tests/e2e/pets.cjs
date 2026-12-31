@@ -233,7 +233,7 @@ const state = (t) => t.eval(() => {
 
     // --- the window
     await t.page.keyboard.down('KeyF');
-    await t.wait(1500);
+    for (let i = 0; i < 40 && !(await t.eval(() => window.__client.ui.isOpen('companions'))); i++) await t.wait(250);
     await t.page.keyboard.up('KeyF');
     await t.wait(400);
     check(await t.eval(() => window.__client.ui.isOpen('companions')), 'holding the pet key opens the companions window');
