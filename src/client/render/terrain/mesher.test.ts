@@ -182,7 +182,8 @@ describe('chunk mesher', () => {
         expect(v.z, d.key).toBeLessThanOrEqual(9);
         expect(v.y, d.key).toBeGreaterThanOrEqual(1);
         expect(v.y, d.key).toBeLessThanOrEqual(2);
-        expect(v.ao, d.key).toBe(3);
+        // No baked occlusion: 3 is fully open, FINE_BITS marks the shapes that vanish close by.
+        expect([FINE_BITS, 3], d.key).toContain(v.ao);
         expect(v.sky, d.key).toBe(aquatic ? LIGHT_SCALE - 4 : LIGHT_SCALE);
       }
       // Vegetation is lit like the ground under it; fixtures have real normals and outward winding.
