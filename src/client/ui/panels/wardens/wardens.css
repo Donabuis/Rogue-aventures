@@ -1,0 +1,45 @@
+/* Warden windows: summoning, boon choice, the elder's word and the journal tab. */
+.ra-wd-portrait, .ra-wd-boon, .ra-wd-rung {
+  --ra-px: 0 calc(var(--ra-b) * -1) 0 0 var(--ra-edge), 0 var(--ra-b) 0 0 var(--ra-edge), calc(var(--ra-b) * -1) 0 0 0 var(--ra-edge),
+    var(--ra-b) 0 0 0 var(--ra-edge);
+}
+.ra-wd-summon { display: flex; flex-direction: column; gap: calc(var(--u) * 14); padding: calc(var(--u) * 2); }
+.ra-wd-hero { display: flex; gap: calc(var(--u) * 18); align-items: center; }
+.ra-wd-portrait { flex: none; width: calc(var(--u) * 116); height: calc(var(--u) * 116); display: flex; align-items: center; justify-content: center; --ra-edge: var(--glow); background: radial-gradient(circle, color-mix(in srgb, var(--glow) 38%, transparent), var(--ra-slate-950) 72%); }
+.ra-wd-herotext { min-width: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 4); }
+.ra-wd-name { font: 800 calc(var(--u) * 26)/1.1 var(--ra-font-display); letter-spacing: 0.04em; }
+.ra-wd-title { margin-bottom: calc(var(--u) * 4); font: 700 calc(var(--u) * 13)/1.2 var(--ra-font-display); letter-spacing: 0.1em; color: var(--ra-ember-hi); }
+.ra-wd-levels { display: flex; align-items: center; gap: calc(var(--u) * 16); padding: calc(var(--u) * 10) calc(var(--u) * 16); background: var(--ra-slate-800); }
+.ra-wd-level { flex: none; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 3); min-width: calc(var(--u) * 58); }
+.ra-wd-levelcap { font: 700 calc(var(--u) * 10.5)/1 var(--ra-font); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ra-parch-dim); }
+.ra-wd-levelnum { font: 800 calc(var(--u) * 30)/1 var(--ra-font-display); font-variant-numeric: tabular-nums; }
+.ra-wd-read { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 3); text-align: center; }
+.ra-wd-readlabel { font: 800 calc(var(--u) * 16)/1.1 var(--ra-font-display); }
+
+.ra-window[data-panel='warden-boon'] .ra-window-close { display: none; }
+.ra-wd-boonintro { max-width: calc(var(--u) * 600); margin: 0 auto calc(var(--u) * 16); font-size: calc(var(--u) * 13.5); }
+.ra-wd-boons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(var(--u) * 16); padding: calc(var(--u) * 3); }
+.ra-wd-boon { appearance: none; border: 0; position: relative; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 10); padding: calc(var(--u) * 26) calc(var(--u) * 16) calc(var(--u) * 16); background: linear-gradient(var(--ra-slate-700), var(--ra-slate-900)); color: var(--ra-parch); text-align: center; cursor: pointer; pointer-events: auto; transition: transform 0.12s ease-out; }
+.ra-wd-boon:hover, .ra-wd-boon:focus-visible { --ra-edge: var(--ra-ember); background: linear-gradient(#3a3040, var(--ra-slate-800)); transform: translateY(calc(var(--u) * -4)); outline: none; }
+.ra-wd-boonkey { position: absolute; left: calc(var(--u) * 10); top: calc(var(--u) * 10); }
+.ra-wd-boonicon { filter: drop-shadow(0 0 calc(var(--u) * 12) rgba(255, 139, 61, 0.55)); }
+.ra-wd-boonname { font: 800 calc(var(--u) * 17)/1.2 var(--ra-font-display); }
+.ra-wd-booneffect { font: 700 calc(var(--u) * 14.5)/1.35 var(--ra-font); color: var(--ra-good); }
+.ra-wd-boontext { flex: 1; font: 500 calc(var(--u) * 12.5)/1.45 var(--ra-font); color: var(--ra-parch-dim); }
+.ra-wd-boonheld { align-self: stretch; padding-top: calc(var(--u) * 9); box-shadow: inset 0 calc(var(--u) * 1) 0 0 var(--ra-slate-500); font: 600 calc(var(--u) * 11.5)/1.35 var(--ra-font); color: var(--ra-ember-hi); }
+
+.ra-wd-unlock { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 8); margin-top: calc(var(--u) * 16); font-size: calc(var(--u) * 13); color: var(--ra-parch); }
+
+.ra-wd-word { display: flex; align-items: flex-start; gap: calc(var(--u) * 16); margin-bottom: calc(var(--u) * 12); }
+.ra-wd-quote { margin: 0; font: 500 calc(var(--u) * 15)/1.55 var(--ra-font); }
+
+.ra-wd-ladder { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: calc(var(--u) * 10); padding: calc(var(--u) * 2); }
+.ra-wd-rung { display: flex; align-items: center; gap: calc(var(--u) * 9); padding: calc(var(--u) * 7) calc(var(--u) * 9); background: var(--ra-slate-900); --ra-edge: var(--ra-slate-600); }
+.ra-wd-rung .ra-jr-name { font-size: calc(var(--u) * 12.5); }
+.ra-wd-done { background: var(--ra-slate-700); --ra-edge: var(--ra-ember-lo); }
+
+.ra-compact .ra-wd-hero { flex-direction: column; text-align: center; }
+.ra-compact .ra-wd-levels { gap: calc(var(--u) * 8); padding: calc(var(--u) * 8); }
+.ra-compact .ra-wd-boons { grid-template-columns: minmax(0, 1fr); gap: calc(var(--u) * 12); }
+.ra-compact .ra-wd-boon { padding: calc(var(--u) * 14); gap: calc(var(--u) * 5); }
+.ra-compact .ra-wd-ladder { grid-template-columns: repeat(2, minmax(0, 1fr)); }
