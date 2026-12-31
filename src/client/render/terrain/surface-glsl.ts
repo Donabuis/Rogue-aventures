@@ -259,7 +259,7 @@ void terrainSurface(vec3 cell, float time) {
       tint(sCol * vec3(1.12, 0.97, 0.8), step(0.6, r) * 0.6 * sBold);
       // Long streaks of grain and the odd knot.
       float g = h1(vec2(floor((t.x + r * 40.0) / (5.0 + 6.0 * h1(vec2(t.y, 2.0)))), t.y));
-      fine(g > 0.8 ? 0.86 : 0.97 + 0.06 * g);
+      fine(g > 0.82 ? 0.91 : 0.97 + 0.06 * g);
       vec2 k = vec2(x - 12.0 - floor(r * 24.0), l - 2.0);
       fine(r > 0.45 && abs(k.x) < 1.6 && abs(k.y) < 0.6 ? 0.72 : 1.0);
       fine(1.0 + 0.1 * step(l, 4.5) * step(3.5, l));
@@ -279,7 +279,7 @@ void terrainSurface(vec3 cell, float time) {
       bold(0.93 + 0.12 * patchy(t, 5.0));
       float dash = h1(vec2(floor((t.x + floor(h1(vec2(t.y, 1.0)) * 6.0)) / 5.0), t.y));
       tint(vec3(0.05, 0.045, 0.04), step(0.87, dash) * sFine * 0.85);
-      tint(vec3(0.05, 0.045, 0.04), step(0.93, h1(floor(t / vec2(6.0, 4.0)))) * 0.7 * sBold);
+      tint(vec3(0.05, 0.045, 0.04), step(0.95, h1(floor(t / vec2(6.0, 3.0)))) * 0.45 * sBold);
       fine(0.96 + 0.08 * h1(t));
       break;
     }
@@ -370,14 +370,17 @@ void terrainSurface(vec3 cell, float time) {
     ${c(SC.LEAVES)} { foliage(t, 0.1); break; }
     ${c(SC.LEAVES_MIXED)} { foliage(t, 0.36); break; }
     ${c(SC.LEAVES_NEEDLE)} {
-      float col = floor(t.x / 4.0);
-      float y = t.y + abs(t.x - col * 4.0 - 1.5) * 1.0 + col * 2.0;
-      float r = h1(vec2(col, floor(y / 3.0)));
-      bold(0.78 + 0.5 * patchy(t, 7.0));
-      bold(0.84 + 0.32 * r);
-      tint(sSec, step(0.88, r) * sBold * 0.8);
-      float l = mod(floor(y), 3.0);
-      fine(l < 0.5 ? 0.52 : l > 1.5 ? 1.16 : 1.0);
+      // Shaggy tiers of hanging needles: every column of texels ends at its own height.
+      float y = t.y + floor(h1(vec2(t.x, 1.0)) * 4.0) + floor(h1(vec2(floor(t.x / 4.0), 2.0)) * 6.0);
+      float tier = floor(y / 6.0);
+      float l = y - tier * 6.0;
+      float r = h1(vec2(t.x, tier));
+      float clump = h1(vec2(floor(t.x / 4.0), tier));
+      bold(0.8 + 0.4 * patchy(t, 7.0));
+      bold(0.84 + 0.3 * clump);
+      tint(sSec, step(0.86, clump) * sBold * 0.7);
+      fine(0.76 + 0.44 * r);
+      fine(l < 0.5 ? 0.5 : l < 1.5 ? 0.78 : l > 4.5 ? 1.2 : 1.0);
       break;
     }
     ${c(SC.LEAVES_FROND)} {
@@ -404,7 +407,7 @@ void terrainSurface(vec3 cell, float time) {
       float l = y - layer * 8.0;
       float strand = h1(vec2(t.x, layer));
       bold(0.86 + 0.2 * h1(vec2(floor(t.x / 3.0), layer)));
-      fine(0.74 + 0.5 * strand);
+      fine(0.64 + 0.66 * strand);
       tint(sCol * vec3(1.12, 1.0, 0.72), step(0.75, strand) * sFine * 0.8);
       bold(l < 1.5 ? 0.62 : l < 2.5 ? 0.84 : l > 6.5 ? 1.12 : 1.0);
       break;

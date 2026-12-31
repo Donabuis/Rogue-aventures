@@ -77,7 +77,7 @@ void terrainWater(vec3 cell, float time) {
     q = vec2(${k(-352)}, ${k(160)});
     wSlope += q * cos(dot(p, q) + time * 2.6) * 0.02;
     // Far away the ripples are smaller than a pixel and only blur into bands, so they calm down.
-    wSlope *= 0.4 + 0.6 * sBold;
+    wSlope *= 0.25 + 0.75 * sBold;
     sCol *= 1.0 + dot(wSlope, vec2(1.4, 1.8));
 
     float shallows = 1.0 - smoothstep(0.8, 3.2, wDepth);
@@ -119,7 +119,8 @@ if (vTerrainMisc.y > 0.5) {
   float tFacing = saturate(dot(normal, tView));
   if (faceDirection < 0.0 && abs(vSurfaceAxis.y) > 0.5) {
     // From below: a bright window overhead, a dim mirror of the deep around it.
-    float tWindow = smoothstep(0.5, 0.78, tFacing + 0.9 * wSlope.x);
+    float tWindow = smoothstep(0.5, 0.78, tFacing + 0.9 * wSlope.x + (wGrain.x - 0.5) * 0.08 * sFine);
+    tWindow = floor(tWindow * 5.0 + 0.5) / 5.0;
     vec3 tDeep = vec3(0.03, 0.17, 0.27);
     outgoingLight = mix(tDeep, uWaterSky * 1.05, tWindow) * (0.12 + 0.88 * tSkyLight) + outgoingLight * 0.15;
     diffuseColor.a = mix(0.92, 0.55, tWindow);

@@ -568,10 +568,10 @@ function bush(hex: number): void {
     const a = i * 2.4 + span(-0.2, 0.2);
     const r = ring === 0 ? w * 1.02 : ring === 1 ? w * 0.92 : uw * 0.7;
     const y = ring === 0 ? span(0.02, 0.12) : ring === 1 ? h * span(0.5, 0.75) : h + 0.06;
-    const out3 = ring === 2 ? 0.1 : 0.13;
+    const push = ring === 2 ? 0.1 : 0.13;
     paint(hex, 0.68 * shade, span(0.98, 1.3) * shade);
     if (i % 3 === 0) tone(1.12, 1.04, 0.8);
-    blade(0.5 + Math.cos(a) * r, y, 0.5 + Math.sin(a) * r, a + 1.57, 0.1, span(0.13, 0.2), Math.cos(a) * out3, Math.sin(a) * out3, 0.55);
+    blade(0.5 + Math.cos(a) * r, y, 0.5 + Math.sin(a) * r, a + 1.57, 0.1, span(0.13, 0.2), Math.cos(a) * push, Math.sin(a) * push, 0.55);
   }
   for (let i = 0; i < 4; i++) {
     const side = w + 0.05;
@@ -1128,11 +1128,13 @@ export function emitPlant(
 }
 
 /**
- * A sprig on the open face `dir` (+X, -X, +Y, -Y, +Z, -Z) of the leaf cube at (x, y, z): two or three leaves that
+ * A sprig on the open face `dir` (+X, -X, +Y, -Y, +Z, -Z) of the leaf cube at (x, y, z): a few leaves that
  * break up the straight outline of a tree crown. `base` and `tips` hold rgb triples; the sprig uses the one at `at`.
+ * Conifers get `needles`: more and thinner leaves.
  */
 export function emitSprig(
-  detail: Builder, dir: number, x: number, y: number, z: number, hash: number, tips: Uint8Array, base: Uint8Array, at: number, sky: number, blk: number,
+  detail: Builder, dir: number, x: number, y: number, z: number, hash: number, tips: Uint8Array, base: Uint8Array, at: number,
+  needles: boolean, sky: number, blk: number,
 ): void {
   out = detail;
   out.reserve(PLANT_MAX_VERTS, PLANT_MAX_INDICES);
@@ -1146,47 +1148,34 @@ export function emitSprig(
   const px = x + (dx === 0 ? u : dx > 0 ? 0.97 : 0.03);
   const pz = z + (dz === 0 ? (up ? v : u) : dz > 0 ? 0.97 : 0.03);
   const py = y + (up ? 0.97 : v);
-  const count = 2 + (hash & 1);
+  const count = (needles ? 5 : 3) + (hash & 1);
   const turn = rnd() * 6.28;
   const pack = (9 << FLEX_SHIFT) | 3;
   for (let i = 0; i < count; i++) {
     const a = turn + (i / count) * 6.28 + span(-0.4, 0.4);
     // Leaves fan out from the face: along it by `side`, away from it by `reach`.
-    const side = Math.cos(a) * span(0.16, 0.3);
-    const rise = Math.sin(a) * span(0.12, 0.26);
-    const reach = span(0.12, 0.26);
+    const side = Math.cos(a) * span(0.2, 0.36);
+    const rise = Math.sin(a) * span(0.16, 0.32);
+    const reach = span(0.16, 0.34);
     const tx = up ? side : dx !== 0 ? dx * reach : side;
     const tz = up ? rise : dz !== 0 ? dz * reach : side;
     const ty = up ? reach : rise;
     const l = Math.hypot(tx, tz) || 1;
-    const w = span(0.08, 0.13);
+    const w = needles ? 0.04 : span(0.1, 0.16);
     const wx = (-tz / l) * w;
     const wz = (tx / l) * w;
     const tone = span(0.86, 1.12);
     const mix = rnd() < 0.3 ? 0.6 : 0.12;
     const at3 = (k: number, m: number): number => Math.min(255, ((base[at + k] as number) * (1 - mix) + (tips[at + k] as number) * mix) * m * tone);
-    const leaf = (qx: number, qy: number, qz: number, half: number, m: number, h: number): void => {
+    // One end of a leaf: two vertices, in the order given by `order` so that the four of a leaf run around it.
+    const leaf = (qx: number, qy: number, qz: number, width: number, m: number, h: number, order: number): void => {
+      const half = width * order;
       out.vertex(qx - wx * half, qy, qz - wz * half, 0, 127, 0, at3(0, m), at3(1, m), at3(2, m), h, sky, blk, pack, 0);
       out.vertex(qx + wx * half, qy, qz + wz * half, 0, 127, 0, at3(0, m), at3(1, m), at3(2, m), h, sky, blk, pack, 0);
     };
     const v0 = out.nv;
-    leaf(px, py, pz, 0.7, 0.72, 0);
-    leaf(px + tx * 0.6, py + ty * 0.62 + 0.02, pz + tz * 0.6, 1, 0.98, 8);
-    leaf(px + tx, py + ty, pz + tz, 0.35, 1.14, 14);
-    strip(v0);
-    strip(v0 + 2);
+    leaf(px, py, pz, 1, 0.76, 0, 1);
+    leaf(px + tx, py + ty, pz + tz, 0.55, 1.14, 14, -1);
+    out.quad(v0, false);
   }
-}
-
-/** Joins two consecutive vertex pairs into a quad. */
-function strip(v: number): void {
-  const idx = out.idx;
-  const i = out.ni;
-  idx[i] = v;
-  idx[i + 1] = v + 1;
-  idx[i + 2] = v + 3;
-  idx[i + 3] = v;
-  idx[i + 4] = v + 3;
-  idx[i + 5] = v + 2;
-  out.ni = i + 6;
 }

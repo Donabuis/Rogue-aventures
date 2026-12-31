@@ -23,7 +23,7 @@ import {
   AROUND_SAME_BELOW, AROUND_SAME_NX, AROUND_SAME_NZ, AROUND_SAME_PX, AROUND_SAME_PZ, emitPlant, emitSprig, plantPulses, plantShape,
 } from './plants';
 import { emitProp, isBulky, propShape } from './props';
-import { FACE_BOTTOM, FACE_SIDE, FACE_TOP, surfaceOf } from './surface';
+import { FACE_BOTTOM, FACE_SIDE, FACE_TOP, SC, surfaceOf } from './surface';
 
 /** Blocks of neighbour data used on each side: the reach of the brightest light plus one sample cell. */
 export const LIGHT_PAD = 15;
@@ -148,7 +148,7 @@ const T_OPAQUE = new Uint8Array(256);
 const T_AO = new Uint8Array(256);
 /** Blocks that grow in water: their cells count as water when there is water beside or above them. */
 const T_AQUATIC = new Uint8Array(256);
-/** Leaf cubes, whose open faces grow sprigs. */
+/** Leaf cubes, whose open faces grow sprigs: 1 for broad leaves, 2 for needles. */
 const T_LEAVES = new Uint8Array(256);
 /** Panes that glow at night when there is a room behind them. */
 const T_WINDOW = new Uint8Array(256);
@@ -193,7 +193,6 @@ export function rebuildMeshTables(): void {
     T_OPAQUE[id] = opaque ? 1 : 0;
     T_AO[id] = opaque || (prop && isBulky(prop)) ? 1 : 0;
     T_AQUATIC[id] = shape === SHAPE_CROSS && (id === B.SEAWEED || id === B.CORAL_FAN) ? 1 : 0;
-    T_LEAVES[id] = shape === SHAPE_CUBE && leaves ? 1 : 0;
     T_WINDOW[id] = shape === SHAPE_CUBE && d.translucent && d.emissive === 0 ? 1 : 0;
     T_LIQUID[id] = shape === SHAPE_LIQUID ? 1 : 0;
     T_TRANS[id] = opaque ? (leaves ? TRANS_LEAVES : 0) : shape === SHAPE_LIQUID || T_AQUATIC[id] ? TRANS_LIQUID : TRANS_CLEAR;
@@ -213,6 +212,7 @@ export function rebuildMeshTables(): void {
     T_CLASS[id * 3 + FACE_SIDE] = surface.cls[FACE_SIDE];
     T_CLASS[id * 3 + FACE_TOP] = surface.cls[FACE_TOP];
     T_CLASS[id * 3 + FACE_BOTTOM] = surface.cls[FACE_BOTTOM];
+    T_LEAVES[id] = shape !== SHAPE_CUBE || !leaves ? 0 : surface.cls[FACE_BOTTOM] === SC.LEAVES_NEEDLE ? 2 : 1;
     setColor(C_SIDE, id, surface.color[FACE_SIDE]);
     setColor(C_TOP, id, surface.color[FACE_TOP]);
     setColor(C_BOTTOM, id, surface.color[FACE_BOTTOM]);
@@ -614,8 +614,8 @@ function growSprig(id: number, dir: number, s: number, a: number, b: number, y0:
   const y = y0 + (axis === 1 ? s : b);
   const z = axis === 0 ? a : axis === 1 ? b : s;
   const hash = hash3(SPRIG_SEED + dir, chunkX + x, y, chunkZ + z);
-  if ((hash & 7) > (dir === DIR_PY ? 3 : 2)) return;
-  emitSprig(detailOut, dir, x, y, z, hash, S_SIDE, C_SIDE, id * 3, (SKY[f] as number) * 4, (BLK[f] as number) * 4);
+  if ((hash & 7) > (dir === DIR_PY ? 4 : 3)) return;
+  emitSprig(detailOut, dir, x, y, z, hash, S_SIDE, C_SIDE, id * 3, T_LEAVES[id] === 2, (SKY[f] as number) * 4, (BLK[f] as number) * 4);
 }
 
 const qx = new Float32Array(4);
