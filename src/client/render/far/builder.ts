@@ -1,0 +1,262 @@
+import { type CellSource, KIND_LAND, KIND_LAVA, KIND_WATER } from './cells';
+import { scaleRgb } from './palette';
+
+/**
+ * Builds the geometry of one level of the distant landscape as a list of quads ("instances"), four
+ * Int16 and four Uint8 per quad:
+ *   cells: x, y, z in blocks (x and z relative to the level origin) and the height of a side face;
+ *   tints: sRGB colour and a code = face | glow | width.
+ * A top face is a square at height y with its minimum corner at (x, z). A side face stands on the
+ * cell edge with its bottom at y. The quad is as wide as the level's cell unless the code carries a
+ * width (narrow features such as spires). The vertex shader expands each quad from this.
+ */
+export const FACE_TOP = 0;
+export const FACE_EAST = 1;
+export const FACE_WEST = 2;
+export const FACE_SOUTH = 3;
+export const FACE_NORTH = 4;
+/** Self-lit (lava). */
+export const CODE_GLOW = 8;
+export const CODE_WIDTH_SHIFT = 4;
+export const INSTANCE_BYTES = 12;
+
+/** A side face taller than this many cell sizes above its foot shows bare rock instead of an earthy slope. */
+const ROCK_STEP = 0.9;
+
+export interface BuildRequest {
+  /** Echoed in the result so stale results can be told apart. */
+  id: number;
+  level: number;
+  cell: number;
+  /** Half-extent and hole half-extent in cells (see LevelSpec). */
+  half: number;
+  hole: number;
+  /** Level origin in blocks: a multiple of twice the cell size. */
+  originX: number;
+  originZ: number;
+  /** Cells whose centre is further than this from the origin are left out. */
+  range: number;
+  /** A coarser level surrounds this one: add the faces that close the step up to its cells along the outer edge. */
+  outer: boolean;
+}
+
+export interface BuiltLevel {
+  id: number;
+  level: number;
+  originX: number;
+  originZ: number;
+  /** Number of quads. */
+  count: number;
+  cells: Int16Array;
+  tints: Uint8Array;
+  /** Time spent building, and generator columns sampled for it (the rest came from the cache). */
+  ms: number;
+  samples: number;
+}
+
+/** Width in blocks of a spire standing on a cell of the given size: thin, but wide enough to survive the distance. */
+export const spireWidth = (cell: number): number => (cell <= 4 ? 2 : cell <= 8 ? 3 : cell <= 16 ? 4 : 6);
+
+const ABSENT = 255;
+
+/**
+ * Resumable level build: `start` a request, then call `step` until it returns the result. A worker
+ * steps without a deadline; the main-thread fallback gives each frame a few milliseconds.
+ */
+export class LevelBuilder {
+  private req: BuildRequest | null = null;
+  private row = 0;
+  private emitting = false;
+  private elapsed = 0;
+  private samples0 = 0;
+  private n = 0;
+  private count = 0;
+
+  private kind = new Uint8Array(0);
+  private y = new Int16Array(0);
+  private ground = new Int16Array(0);
+  private top = new Uint32Array(0);
+  private side = new Uint32Array(0);
+  private rock = new Uint32Array(0);
+  private spire = new Uint8Array(0);
+  private spireColor = new Uint32Array(0);
+
+  private cells = new Int16Array(4 * 4096);
+  private tints = new Uint8Array(4 * 4096);
+
+  constructor(private readonly source: CellSource) {}
+
+  get busy(): boolean {
+    return this.req !== null;
+  }
+
+  start(req: BuildRequest): void {
+    const n = req.half * 2;
+    if (this.kind.length < n * n) {
+      this.kind = new Uint8Array(n * n);
+      this.y = new Int16Array(n * n);
+      this.ground = new Int16Array(n * n);
+      this.top = new Uint32Array(n * n);
+      this.side = new Uint32Array(n * n);
+      this.rock = new Uint32Array(n * n);
+      this.spire = new Uint8Array(n * n);
+      this.spireColor = new Uint32Array(n * n);
+    }
+    this.req = req;
+    this.n = n;
+    this.row = 0;
+    this.emitting = false;
+    this.elapsed = 0;
+    this.count = 0;
+    this.samples0 = this.source.samples;
+  }
+
+  cancel(): void {
+    this.req = null;
+  }
+
+  /** Work until the level is finished or `deadline` (a performance.now() time) has passed. */
+  step(deadline: number): BuiltLevel | null {
+    const req = this.req;
+    if (!req) return null;
+    const t0 = performance.now();
+    const n = this.n;
+    for (;;) {
+      if (this.row === n) {
+        if (this.emitting) break;
+        this.emitting = true;
+        this.row = 0;
+      }
+      if (this.emitting) this.emitRow(req, this.row);
+      else this.deriveRow(req, this.row);
+      this.row++;
+      if (performance.now() >= deadline && !(this.emitting && this.row === n)) {
+        this.elapsed += performance.now() - t0;
+        return null;
+      }
+    }
+    this.elapsed += performance.now() - t0;
+    this.req = null;
+    return {
+      id: req.id, level: req.level, originX: req.originX, originZ: req.originZ, count: this.count,
+      cells: this.cells.slice(0, this.count * 4), tints: this.tints.slice(0, this.count * 4),
+      ms: this.elapsed, samples: this.source.samples - this.samples0,
+    };
+  }
+
+  private deriveRow(req: BuildRequest, j: number): void {
+    const { cell, half, hole } = req;
+    const n = this.n;
+    const src = this.source;
+    const cx0 = req.originX / cell - half;
+    const cz = req.originZ / cell - half + j;
+    const dz = (j - half + 0.5) * cell;
+    const inHoleRow = j >= half - hole && j < half + hole;
+    const rangeSq = req.range * req.range;
+    for (let i = 0, k = j * n; i < n; i++, k++) {
+      const dx = (i - half + 0.5) * cell;
+      if ((inHoleRow && i >= half - hole && i < half + hole) || dx * dx + dz * dz > rangeSq) {
+        this.kind[k] = ABSENT;
+        continue;
+      }
+      src.cell(cell, cx0 + i, cz);
+      this.kind[k] = src.kind;
+      this.y[k] = src.y;
+      this.ground[k] = src.ground;
+      this.top[k] = src.top;
+      this.side[k] = src.side;
+      this.rock[k] = src.rock;
+      this.spire[k] = src.spire;
+      this.spireColor[k] = src.spireColor;
+    }
+  }
+
+  private emitRow(req: BuildRequest, j: number): void {
+    const { cell, half } = req;
+    const n = this.n;
+    const kind = this.kind;
+    const y = this.y;
+    const z0 = (j - half) * cell;
+    for (let i = 0, k = j * n; i < n; i++, k++) {
+      const kd = kind[k] as number;
+      if (kd === ABSENT) continue;
+      const x0 = (i - half) * cell;
+      const e = y[k] as number;
+      if (kd !== KIND_WATER) this.push(x0, e, z0, 0, this.top[k] as number, kd === KIND_LAVA ? FACE_TOP | CODE_GLOW : FACE_TOP);
+
+      // Side faces down to each lower neighbour; the higher cell of a pair owns the face between them.
+      if (i + 1 < n) this.wall(k, k + 1, x0 + cell, z0, FACE_EAST, cell);
+      if (i > 0) this.wall(k, k - 1, x0, z0, FACE_WEST, cell);
+      if (j + 1 < n) this.wall(k, k + n, x0, z0 + cell, FACE_SOUTH, cell);
+      if (j > 0) this.wall(k, k - n, x0, z0, FACE_NORTH, cell);
+
+      if (req.outer) {
+        // Along the outer edge the neighbour is a cell of the next coarser level. Where that cell stands
+        // higher, the step is closed from here, because the coarser level is cut off exactly at this edge.
+        const cx = req.originX / cell - half + i;
+        const cz = req.originZ / cell - half + j;
+        if (i === 0) this.outerWall(e, cell, cx - 1, cz, x0, z0, FACE_EAST);
+        if (i === n - 1) this.outerWall(e, cell, cx + 1, cz, x0 + cell, z0, FACE_WEST);
+        if (j === 0) this.outerWall(e, cell, cx, cz - 1, x0, z0, FACE_SOUTH);
+        if (j === n - 1) this.outerWall(e, cell, cx, cz + 1, x0, z0 + cell, FACE_NORTH);
+      }
+
+      const spire = this.spire[k] as number;
+      if (spire > 0 && kd === KIND_LAND) {
+        const w = spireWidth(cell);
+        const sx = x0 + ((cell - w) >> 1);
+        const sz = z0 + ((cell - w) >> 1);
+        const color = this.spireColor[k] as number;
+        const flank = scaleRgb(color, 0.78);
+        const wide = w << CODE_WIDTH_SHIFT;
+        this.push(sx, e + spire, sz, 0, color, FACE_TOP | wide);
+        this.push(sx + w, e, sz, spire, flank, FACE_EAST | wide);
+        this.push(sx, e, sz, spire, flank, FACE_WEST | wide);
+        this.push(sx, e, sz + w, spire, scaleRgb(color, 0.9), FACE_SOUTH | wide);
+        this.push(sx, e, sz, spire, scaleRgb(color, 0.9), FACE_NORTH | wide);
+      }
+    }
+  }
+
+  /** The face of cell `a` towards its neighbour `b`, if `a` stands higher. (x, z) is the minimum corner of the shared edge. */
+  private wall(a: number, b: number, x: number, z: number, face: number, cell: number): void {
+    if (this.kind[b] === ABSENT) return;
+    const foot = this.y[b] as number;
+    const height = (this.y[a] as number) - foot;
+    if (height <= 0) return;
+    const color = (this.ground[a] as number) - foot > ROCK_STEP * cell ? (this.rock[a] as number) : (this.side[a] as number);
+    this.push(x, foot, z, height, color, face);
+  }
+
+  /** The inward face of the coarser cell containing fine cell (cx, cz), from this cell's height `e` up to its own. */
+  private outerWall(e: number, cell: number, cx: number, cz: number, x: number, z: number, face: number): void {
+    const src = this.source;
+    src.cell(cell * 2, Math.floor(cx / 2), Math.floor(cz / 2));
+    const height = src.y - e;
+    if (height <= 0) return;
+    this.push(x, e, z, height, src.ground - e > ROCK_STEP * cell * 2 ? src.rock : src.side, face);
+  }
+
+  private push(x: number, y: number, z: number, h: number, color: number, code: number): void {
+    let o = this.count * 4;
+    if (o === this.cells.length) {
+      const cells = new Int16Array(o * 2);
+      cells.set(this.cells);
+      this.cells = cells;
+      const tints = new Uint8Array(o * 2);
+      tints.set(this.tints);
+      this.tints = tints;
+    }
+    const cells = this.cells;
+    const tints = this.tints;
+    cells[o] = x;
+    cells[o + 1] = y;
+    cells[o + 2] = z;
+    cells[o + 3] = h;
+    tints[o++] = (color >> 16) & 255;
+    tints[o++] = (color >> 8) & 255;
+    tints[o++] = color & 255;
+    tints[o] = code;
+    this.count++;
+  }
+}
