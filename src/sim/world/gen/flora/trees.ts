@@ -329,14 +329,14 @@ export class TreeArt {
     } else {
       const form = d.next();
       if (form < 0.4) {
-        h = d.int(8, 12);
+        h = d.int(9, 13);
         from = d.int(2, 3);
-        widest = d.range(2.6, 3.2);
+        widest = d.range(2.9, 3.5);
         pitch = 3;
       } else if (form < 0.78) {
-        h = d.int(7, 11);
+        h = d.int(8, 12);
         from = d.int(1, 2);
-        widest = d.range(2.2, 2.8);
+        widest = d.range(2.4, 3.1);
         pitch = 2;
       } else {
         h = d.int(10, 14);
@@ -354,7 +354,7 @@ export class TreeArt {
     const skew = size === MATURE && d.chance(0.2) ? d.int(0, 3) : -1;
     for (let i = from; i < h; i += pitch) {
       const t = (i - from) / span;
-      const r = widest * (1 - t) + 0.9 * t;
+      const r = Math.max(1, widest * (1 - t) + 0.9 * t);
       // The lower skirts sit on the leaning part of the trunk; follow it roughly.
       const k = h > 1 ? i / (h - 1) : 0;
       let cx = x + (tx - x) * k * k;
@@ -643,7 +643,7 @@ export class TreeArt {
         for (let s = 1; s <= len; s++) c.leaf(x + DIR_X[k] * s, y + h - (s === 2 ? 1 : 0), z + DIR_Z[k] * s, leaf);
       }
     } else {
-      c.blob(x, y + h, z, d.range(1.8, 2.5), d.range(1.4, 1.8), -1, leaf);
+      c.blob(x, y + h, z, d.range(1.8, 2.5), d.range(1.4, 1.8), -1, this.foliage());
     }
   }
 
@@ -668,7 +668,7 @@ export class TreeArt {
     this.roots(x, y, z, d.int(2, 4), 3, log);
     const r = d.range(3.3, 4.3);
     c.blob(tx, y + h, tz, r, d.range(2.1, 2.6), -1, leaf);
-    if (d.chance(0.6)) c.blob(tx + d.range(-1.5, 1.5), y + h + 2, tz + d.range(-1.5, 1.5), r - 1.3, 1.6, -1, leaf);
+    if (d.chance(0.6)) c.blob(tx + d.range(-1.5, 1.5), y + h + 2, tz + d.range(-1.5, 1.5), r - 1.3, 1.6, -1, this.foliage());
     const boughs = d.int(0, 2);
     for (let k = 0; k < boughs; k++) {
       this.limb(x, y + Math.floor(h * d.range(0.5, 0.75)), z, d.next() * TAU, d.range(2, 3), 1, d.range(2, 2.6), 1.5, log);
@@ -688,7 +688,7 @@ export class TreeArt {
     const top = y + h;
     const r = d.range(5.6, 6.6);
     c.blob(cx, top, cz, r, 3.2, -2, leaf);
-    c.blob(cx + d.range(-2, 2), top + 3, cz + d.range(-2, 2), r - 2.2, 2.2, -1, leaf);
+    c.blob(cx + d.range(-2, 2), top + 3, cz + d.range(-2, 2), r - 2.2, 2.2, -1, this.foliage());
     const boughs = d.int(3, 4);
     const a0 = d.next() * TAU;
     for (let k = 0; k < boughs; k++) {

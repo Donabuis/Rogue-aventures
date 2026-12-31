@@ -37,6 +37,8 @@ const CLEARING_INNER = 26;
 const CLEARING_OUTER = 46;
 /** How far above the ground a crown still counts as shading it. */
 const CANOPY_REACH = 11;
+/** Clear height kept above roads and building plots; higher boughs may arch over them. */
+const HEADROOM = 5;
 /** Water within this distance of the sea is treated as sea: shells on its beaches, no lily pads. */
 const SEASIDE = 30;
 
@@ -189,7 +191,7 @@ export class Flora {
       case Bi.FOREST: {
         // Dense cores, glades ringed by saplings, birch groves, and stands in blossom or autumn colour.
         const glade = this.nGlade.noise2(tx / 46, tz / 46);
-        density = (0.46 + 0.3 * patch) * (1 - 0.95 * ss(0.36, 0.6, glade));
+        density = (0.64 + 0.3 * patch) * (1 - 0.95 * ss(0.34, 0.56, glade));
         const birches = this.nKind.noise2(tx / 64, tz / 64) > 0.28;
         species = birches ? (pick < 0.86 ? T_BIRCH : T_OAK) : pick < 0.84 ? T_OAK : pick < 0.97 ? T_BIRCH : T_SNAG;
         young = 0.18 + 0.5 * ss(0.08, 0.36, glade);
@@ -203,18 +205,22 @@ export class Flora {
           leaf2 = B.AUTUMN_LEAVES;
           blend = 0.25 + 0.6 * turn;
           if (tint < turn * 0.75) leaf = B.AUTUMN_LEAVES;
+        } else {
+          // Lighter boughs here and there keep a green canopy from being one flat tone.
+          leaf2 = B.BIRCH_LEAVES;
+          blend = 0.14;
         }
         break;
       }
       case Bi.PINEWOOD: {
         const glade = this.nGlade.noise2(tx / 52, tz / 52);
-        density = (0.42 + 0.3 * patch) * (1 - 0.7 * ss(112, 124, ground)) * (1 - 0.9 * ss(0.4, 0.62, glade));
+        density = (0.6 + 0.32 * patch) * (1 - 0.7 * ss(112, 124, ground)) * (1 - 0.94 * ss(0.36, 0.58, glade));
         species = pick < 0.06 ? T_SNAG : pick < 0.1 && ground < 98 ? T_BIRCH : T_PINE;
-        young = 0.2 + 0.45 * ss(0.12, 0.4, glade);
+        young = 0.16 + 0.5 * ss(0.1, 0.36, glade);
         break;
       }
       case Bi.TUNDRA:
-        density = 0.03 + 0.2 * ss(0.18, 0.32, patch);
+        density = 0.035 + 0.3 * ss(0.12, 0.3, patch);
         species = pick < 0.16 ? T_SNAG : T_PINE;
         young = 0.35;
         old = 0.3;
@@ -231,7 +237,7 @@ export class Flora {
           species = T_PALM;
           young = 0.25;
         } else {
-          density = 0.04;
+          density = 0.06;
           species = pick < 0.1 ? T_SNAG : T_CACTUS;
           maxSlope = 3;
           young = 0.3;
@@ -247,19 +253,21 @@ export class Flora {
         const glade = this.nGlade.noise2(tx / 40, tz / 40);
         density = 0.8 * (1 - 0.85 * ss(0.42, 0.62, glade));
         species = pick < 0.06 ? T_PALM : pick < 0.09 ? T_SNAG : T_JUNGLE;
-        leaf = B.JUNGLE_LEAVES;
+        leaf = tint < 0.14 ? B.OAK_LEAVES : B.JUNGLE_LEAVES;
+        leaf2 = tint < 0.14 ? B.JUNGLE_LEAVES : B.OAK_LEAVES;
+        blend = 0.3;
         young = 0.52;
         old = 0.6;
         break;
       }
       case Bi.BOG:
-        density = 0.16 + 0.1 * patch;
+        density = 0.24 + 0.12 * patch;
         species = pick < 0.34 ? T_SNAG : pick < 0.56 ? T_CYPRESS : T_WILLOW;
         young = 0.2;
         old = 0.45;
         break;
       case Bi.ASHLANDS:
-        density = 0.06;
+        density = 0.07 + 0.13 * ss(0.15, 0.4, patch);
         species = T_CHARRED;
         maxSlope = 3;
         young = 0.25;
@@ -397,7 +405,7 @@ export class Flora {
     } else {
       switch (surf) {
         case Bi.MEADOW:
-          density = 0.1;
+          density = 0.15;
           if (pick < 0.42) {
             kind = F_BUSH;
             main = whim < 0.18 ? B.BLOSSOM_LEAVES : B.OAK_LEAVES;
@@ -486,7 +494,7 @@ export class Flora {
           }
           break;
         case Bi.DESERT:
-          density = 0.13;
+          density = 0.18;
           maxSlope = 3;
           if (ground <= SL + 2) {
             kind = F_BUSH;
@@ -507,7 +515,7 @@ export class Flora {
           }
           break;
         case Bi.SAVANNA:
-          density = 0.14;
+          density = 0.18;
           if (pick < 0.3) {
             main = B.SANDSTONE;
             alt = B.STONE;
@@ -572,9 +580,9 @@ export class Flora {
           }
           break;
         case Bi.ASHLANDS:
-          density = 0.24;
+          density = 0.34;
           maxSlope = 3;
-          if (pick < 0.38) {
+          if (pick < 0.44) {
             kind = F_PILLARS;
             main = B.BASALT;
             alt = B.OBSIDIAN;
@@ -583,7 +591,7 @@ export class Flora {
           } else if (pick < 0.8) {
             kind = F_LOG;
             main = B.ASHEN_LOG;
-          } else if (pick < 0.9) {
+          } else if (pick < 0.85) {
             kind = F_BONES;
           } else {
             main = B.BASALT;
@@ -649,6 +657,10 @@ export class Flora {
     this.grid = grid;
     const canvas = this.canvas;
     canvas.begin(blocks, grid.x0, grid.z0);
+    for (let col = 0; col < CHUNK_SIZE * CHUNK_SIZE; col++) {
+      const gi = (col & 31) + GRID_MARGIN + ((col >> 5) + GRID_MARGIN) * GRID_SIZE;
+      canvas.lowest[col] = grid.built[gi] ? grid.ground[gi] + HEADROOM : 0;
+    }
     const x0 = grid.x0;
     const z0 = grid.z0;
     const cx0 = Math.floor((x0 - ELDER_MARGIN) / CELL);
@@ -766,11 +778,11 @@ export class Flora {
     if (r < t) return pickFrom(c.rare, pick);
     if (c.accentDensity > 0) {
       const drift = this.nGrove.noise2(x / 21 - 71.3, z / 21 + 15.9);
-      const accent = c.accentDensity * (ACCENT_FLOOR + (1 - ACCENT_FLOOR) * ss(0.42, 0.72, drift));
+      const accent = c.accentDensity * (ACCENT_FLOOR + (1 - ACCENT_FLOOR) * ss(0.3, 0.6, drift));
       if (r < t + accent) {
         // Most flowers of a drift are of the kind a slowly varying field picks, so drifts read as colour patches.
         const local = this.nGrove.noise2(x / 67 + 5.5, z / 67 - 33.1) * 1.9 + 0.5;
-        const kind = ((hash32(h ^ 0x2545f491) >>> 8) & 255) < 190 ? local - Math.floor(local) : pick;
+        const kind = ((hash32(h ^ 0x2545f491) >>> 8) & 255) < 238 ? local - Math.floor(local) : pick;
         return pickFrom(c.accent, kind);
       }
       t += accent;

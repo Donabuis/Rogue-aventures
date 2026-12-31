@@ -1,4 +1,4 @@
-import { CHUNK_SIZE, WORLD_HEIGHT } from '../../../../core/constants';
+import { CHUNK_AREA, CHUNK_SIZE, WORLD_HEIGHT } from '../../../../core/constants';
 import { hash3, hash32 } from '../../../../core/rng';
 import { B, BLOCK_DEFS } from '../../../../content/blocks';
 
@@ -59,6 +59,9 @@ export class Canvas {
   /** Seeds the ragged edges of the shape being drawn. */
   seed = 0;
 
+  /** Per column (x | z << 5): nothing is drawn below this y. Keeps growth off roads and building plots while crowns may still arch over them. */
+  readonly lowest = new Int16Array(CHUNK_AREA);
+
   begin(blocks: Uint8Array, x0: number, z0: number): void {
     this.blocks = blocks;
     this.x0 = x0;
@@ -85,7 +88,9 @@ export class Canvas {
     const lx = x - this.x0;
     const lz = z - this.z0;
     if (((lx | lz) & ~31) !== 0 || y < 1 || y >= WORLD_HEIGHT) return;
-    const i = lx | (lz << 5) | (y << 10);
+    const col = lx | (lz << 5);
+    if (y < this.lowest[col]) return;
+    const i = col | (y << 10);
     if (this.blocks[i] === B.AIR) this.blocks[i] = id;
   }
 
@@ -94,7 +99,9 @@ export class Canvas {
     const lx = x - this.x0;
     const lz = z - this.z0;
     if (((lx | lz) & ~31) !== 0 || y < 2 || y >= WORLD_HEIGHT) return;
-    const i = lx | (lz << 5) | (y << 10);
+    const col = lx | (lz << 5);
+    if (y < this.lowest[col]) return;
+    const i = col | (y << 10);
     if (SOFT[this.blocks[i]] && !LIQUID[this.blocks[i - 1024]]) this.blocks[i] = id;
   }
 
@@ -103,7 +110,9 @@ export class Canvas {
     const lx = x - this.x0;
     const lz = z - this.z0;
     if (((lx | lz) & ~31) !== 0 || y < 2 || y >= WORLD_HEIGHT) return;
-    const i = lx | (lz << 5) | (y << 10);
+    const col = lx | (lz << 5);
+    if (y < this.lowest[col]) return;
+    const i = col | (y << 10);
     if (this.blocks[i] === B.AIR && CUBE[this.blocks[i - 1024]]) this.blocks[i] = id;
   }
 
@@ -112,7 +121,9 @@ export class Canvas {
     const lx = x - this.x0;
     const lz = z - this.z0;
     if (((lx | lz) & ~31) !== 0 || y < 1 || y >= WORLD_HEIGHT - 1) return;
-    const i = lx | (lz << 5) | (y << 10);
+    const col = lx | (lz << 5);
+    if (y < this.lowest[col]) return;
+    const i = col | (y << 10);
     if (this.blocks[i] === B.AIR && CUBE[this.blocks[i + 1024]]) this.blocks[i] = id;
   }
 
@@ -149,7 +160,7 @@ export class Canvas {
     if (((lx | lz) & ~31) !== 0 || yTop < 8 || yTop >= WORLD_HEIGHT) return;
     const col = lx | (lz << 5);
     const blocks = this.blocks;
-    if (!SOFT[blocks[col | (yTop << 10)]]) return;
+    if (!SOFT[blocks[col | (yTop << 10)]] || yTop < this.lowest[col]) return;
     let y = yTop;
     while (y > yTop - 6 && SOFT[blocks[col | ((y - 1) << 10)]]) y--;
     const under = blocks[col | ((y - 1) << 10)];
@@ -220,17 +231,16 @@ export class Canvas {
     }
   }
 
-  /** A climbing plant hanging down from (x, y, z) until it reaches `length` or meets anything. Returns the length hung. */
-  drape(x: number, y: number, z: number, length: number, id: number): number {
+  /** A climbing plant hanging down from (x, y, z) until it reaches `length` or meets anything. */
+  drape(x: number, y: number, z: number, length: number, id: number): void {
     const lx = x - this.x0;
     const lz = z - this.z0;
-    if (((lx | lz) & ~31) !== 0) return 0;
+    if (((lx | lz) & ~31) !== 0) return;
     const col = lx | (lz << 5);
     for (let i = 0; i < length; i++) {
       const yy = y - i;
-      if (yy < 1 || yy >= WORLD_HEIGHT || this.blocks[col | (yy << 10)] !== B.AIR) return i;
+      if (yy < Math.max(1, this.lowest[col]) || yy >= WORLD_HEIGHT || this.blocks[col | (yy << 10)] !== B.AIR) return;
       this.blocks[col | (yy << 10)] = id;
     }
-    return length;
   }
 }

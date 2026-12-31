@@ -118,6 +118,10 @@ export class FeatureArt {
    */
   private boulder(x: number, base: number, z: number, size: number, main: number, alt: number, lift: number, tall = false): void {
     const d = this.d;
+    if (size === 0 && !tall) {
+      this.rubble(x, base, z, main, alt);
+      return;
+    }
     const lobes = size === 0 ? 1 : size === 1 ? d.int(1, 2) : d.int(2, 3);
     const a0 = d.next() * TAU;
     for (let k = 0; k < lobes; k++) {
@@ -127,6 +131,19 @@ export class FeatureArt {
       const off = k === 0 ? 0 : r * 0.85;
       const shrink = k === 0 ? 1 : 0.8;
       this.c.blob(x + Math.cos(a) * off, base + lift + (k === 0 ? 0 : -0.4), z + Math.sin(a) * off, r * shrink, ry * shrink, -ry, k === 1 ? alt : main, true);
+    }
+  }
+
+  /** The smallest rocks: a stub with two or three lower stones leaning on it, never a lone cube. */
+  private rubble(x: number, base: number, z: number, main: number, alt: number): void {
+    const d = this.d;
+    const c = this.c;
+    c.root(x, base + d.int(1, 2), z, main);
+    const first = d.int(0, 7);
+    const stones = d.int(2, 3);
+    for (let k = 0; k < stones; k++) {
+      const dir = (first + k * 3) & 7;
+      c.root(x + DIR_X[dir], base + 1, z + DIR_Z[dir], d.chance(0.35) ? alt : main);
     }
   }
 
@@ -187,15 +204,16 @@ export class FeatureArt {
     if (growth !== 0) this.scatter(x, base + 1, z, 2.2, d.int(2, 4), growth);
   }
 
-  /** Dry scrub: a dead stick or two with brambles packed around it. */
+  /** Dry scrub: a crooked dead shrub with a broken arm, and brambles packed around it. */
   private thicket(x: number, base: number, z: number, wood: number, growth: number): void {
     const d = this.d;
     const c = this.c;
-    c.column(x, base + 1, z, d.int(1, 2), wood);
-    if (d.chance(0.5)) {
-      const dir = d.int(0, 3);
-      c.root(x + DIR_X[dir], base + 1, z + DIR_Z[dir], wood);
-    }
+    const h = d.int(2, 3);
+    const dir = d.int(0, 3);
+    c.column(x, base + 1, z, h, wood);
+    c.solid(x + DIR_X[dir], base + h, z + DIR_Z[dir], wood);
+    if (d.chance(0.5)) c.solid(x + DIR_X[dir], base + h + 1, z + DIR_Z[dir], wood);
+    if (d.chance(0.5)) c.root(x + DIR_X[dir ^ 1], base + 1, z + DIR_Z[dir ^ 1], wood);
     this.scatter(x, base, z, 2.4, d.int(4, 7), growth);
   }
 
@@ -203,7 +221,7 @@ export class FeatureArt {
   private bones(x: number, base: number, z: number, size: number): void {
     const d = this.d;
     const c = this.c;
-    const ribs = size === 0 ? 2 : d.int(2, 4);
+    const ribs = size === 0 ? 2 : d.int(2, 3);
     const dir = d.int(0, 1) * 2;
     const dx = DIR_X[dir];
     const dz = DIR_Z[dir];

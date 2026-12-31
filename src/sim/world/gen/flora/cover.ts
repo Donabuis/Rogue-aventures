@@ -74,10 +74,10 @@ function cover(spec: CoverSpec): Cover {
 }
 
 export const C_MEADOW = cover({
-  fill: [0.34, [[B.TALL_GRASS, 1]]],
+  fill: [0.44, [[B.TALL_GRASS, 1]]],
   carpet: [0.55, [[B.CLOVER, 1]]],
-  accent: [0.24, [[B.FLOWER_RED, 6], [B.FLOWER_YELLOW, 8], [B.FLOWER_BLUE, 5], [B.FLOWER_WHITE, 5], [B.LAVENDER, 6], [B.DAWNCUP, 5]]],
-  rare: [0.006, [[B.SUNLEAF, 1.6], [B.FLAX, 1.6], [B.WHEAT, 1.6], [B.BERRY_BUSH, 1], [B.PUMPKIN, 0.25], [B.SMALL_ROCK, 0.8]]],
+  accent: [0.34, [[B.FLOWER_RED, 6], [B.FLOWER_YELLOW, 8], [B.FLOWER_BLUE, 5], [B.FLOWER_WHITE, 5], [B.LAVENDER, 6], [B.DAWNCUP, 5]]],
+  rare: [0.006, [[B.SUNLEAF, 1.6], [B.FLAX, 1.6], [B.WHEAT, 1.6], [B.BERRY_BUSH, 1], [B.PUMPKIN, 0.12], [B.SMALL_ROCK, 0.8]]],
 });
 export const C_MEADOW_SHADE = cover({
   fill: [0.22, [[B.TALL_GRASS, 3], [B.FERN, 2]]],
@@ -88,11 +88,11 @@ export const C_FOREST = cover({
   fill: [0.34, [[B.TALL_GRASS, 40], [B.FERN, 22]]],
   carpet: [0.5, [[B.CLOVER, 1]]],
   accent: [0.2, [[B.FLOWER_WHITE, 3], [B.FLOWER_BLUE, 2], [B.LAVENDER, 2], [B.DAWNCUP, 1.5]]],
-  rare: [0.008, [[B.BERRY_BUSH, 3], [B.MOONPETAL, 0.3], [B.PUMPKIN, 0.3], [B.THORNBUSH, 0.6], [B.FLAX, 1]]],
+  rare: [0.008, [[B.BERRY_BUSH, 3], [B.MOONPETAL, 0.3], [B.PUMPKIN, 0.1], [B.THORNBUSH, 0.6], [B.FLAX, 1]]],
 });
 export const C_FOREST_SHADE = cover({
-  fill: [0.27, [[B.FERN, 34], [B.TALL_GRASS, 14]]],
-  rare: [0.022, [[B.MUSHROOM_RED, 5], [B.BERRY_BUSH, 2], [B.MOONPETAL, 0.3], [B.PUMPKIN, 0.3], [B.THORNBUSH, 0.6]]],
+  fill: [0.34, [[B.FERN, 34], [B.TALL_GRASS, 14]]],
+  rare: [0.022, [[B.MUSHROOM_RED, 5], [B.BERRY_BUSH, 2], [B.MOONPETAL, 0.3], [B.PUMPKIN, 0.1], [B.THORNBUSH, 0.6]]],
   litter: [0.12, [[B.FALLEN_LEAVES, 5], [B.TWIGS, 3]]],
 });
 /** Under autumn crowns the floor is thick with fallen leaves. */
