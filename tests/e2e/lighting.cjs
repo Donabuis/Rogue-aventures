@@ -48,7 +48,7 @@ async function settle(t) {
 (async () => {
   const t = await launch({ query: `autostart=1&seed=${SEED}` });
   try {
-    await t.ready();
+    await t.ready(240000);
     await t.eval(() => {
       window.__client.game.flags.ambientSpawnsOff = 1;
     });

@@ -197,7 +197,7 @@ export function createShadowRig(renderer: THREE.WebGLRenderer, light: THREE.Dire
       light.target.position.copy(centre);
       shadowSoftness(lightDir.y, tier.mapSize / (2 * tier.radius), soft);
       light.shadow.radius = soft.radius * (1 + 0.6 * overcast);
-      light.shadow.intensity = 1 - 0.75 * overcast;
+      light.shadow.intensity = 1 - 0.62 * overcast;
       light.shadow.normalBias = soft.normalBias;
       light.shadow.bias = soft.bias;
     },

@@ -143,11 +143,12 @@ export function skyColors(dayTime: number, skyTint: number, fogColor: number, ou
   mixHex(out.glow, 0xff8226, 0xfff0cc, smooth(0, 0.5, elevation));
   out.glowAmount = smooth(-0.2, 0.05, elevation) * (0.35 + 0.65 * dusk);
 
-  // Opposite the sun: a deeper blue by day, the rose band of twilight at dusk, nothing at night.
+  // Opposite the sun: a deeper blue by day, a rose band that comes in well before sunset, nothing at night.
+  const rose = smooth(-0.25, 0, elevation) * (1 - smooth(0.05, 0.5, elevation));
   mixRgb(out.anti, out.horizon, out.zenith, 0.45);
-  setHex(tA, 0xb98ac4);
-  mixRgb(out.anti, out.anti, tA, dusk * 0.8);
-  out.antiAmount = (0.3 + 0.5 * dusk) * smooth(-0.3, 0, elevation);
+  setHex(tA, 0xd896bc);
+  mixRgb(out.anti, out.anti, tA, rose * 0.85);
+  out.antiAmount = (0.3 + 0.55 * rose) * smooth(-0.3, 0, elevation);
 
   // Mist gathers overnight, is thickest as the sun comes up and burns off by mid-morning.
   out.mist = 0.04 + 0.26 * (1 - day) + dusk * (dayTime < 0.5 ? 0.68 : 0.22);
@@ -207,7 +208,7 @@ export function applyWeatherToSky(sky: SkyColors, dim: number, tint: Rgb, tintAm
   tintColor(sky.zenith, tint, level, tintAmount * 0.7);
   tintColor(sky.horizon, tint, level, tintAmount);
   sky.lightIntensity *= 1 - dim * 0.8;
-  sky.ambientIntensity *= 1 - dim * 0.4;
+  sky.ambientIntensity *= 1 - dim * 0.52;
   sky.glowAmount *= 1 - dim;
   dimColor(sky.anti, dim * 0.75, 1 - dim * 0.5);
   tintColor(sky.anti, tint, level, tintAmount);
