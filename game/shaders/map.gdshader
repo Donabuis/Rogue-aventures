@@ -1,34 +1,30 @@
 shader_type canvas_item;
 render_mode unshaded;
 
-// The whole political map is drawn by this shader from two small textures, so the map costs the
+// The whole political map is drawn by this shader from one small texture, so the map costs the
 // same at any zoom and an ownership change is a single texture upload.
 //
-//   cells    one texel per map cell: R = terrain (0 sea, 1 lowland, 2 woodland, 3 mountain,
-//            4 river, 5 desert), G/B = owner id (low/high byte), A = province id (low byte)
-//   palette  256x256 lookup: ink colour of nation id (x = id & 255, y = id >> 8)
+// The texture (the one passed to the draw call) holds, top to bottom:
+//   rows 0 .. H-1      one texel per map cell: R = terrain (0 sea, 1 lowland, 2 woodland,
+//                      3 mountain, 4 river, 5 desert), G/B = owner id (low/high byte),
+//                      A = province id (low byte)
+//   next P rows        nation inks: the colour of nation id sits at (id % W, H + id / W)
+//   last row           header texel 0: R = P, G = layer (0 political, 1 terrain, 2 provinces),
+//                      B/A = selected nation id (low/high byte)
+// Values that change every frame ride on the draw call's modulate colour:
+//   R = screen pixels per cell / 256, G = clock (seconds / 64, fractional part), B = night (0..1)
+//
+// Nothing comes from material parameters: some mobile GL drivers deliver those as zeros.
 //
 // Borders and coasts are not cell-aligned: every pixel blends its four nearest cells, which turns
 // staircases into straight diagonals and rounds corners.
 
-uniform sampler2D cells : filter_nearest, repeat_disable;
-uniform sampler2D palette : filter_nearest, repeat_disable;
-uniform vec2 map_size = vec2(192.0, 126.0);
-uniform float px_per_cell = 4.0;
-uniform float clock = 0.0;
-uniform float night = 0.0;
-uniform int selected = 0;
-uniform int layer = 0; // 0 political, 1 terrain, 2 provinces
-
 varying vec2 cell_pos;
+varying vec4 frame_params;
 
 void vertex() {
-	cell_pos = UV * map_size;
-}
-
-ivec4 cell_at(ivec2 c) {
-	c = clamp(c, ivec2(0), ivec2(map_size) - ivec2(1));
-	return ivec4(texelFetch(cells, c, 0) * 255.0 + 0.5);
+	cell_pos = UV / TEXTURE_PIXEL_SIZE;
+	frame_params = COLOR;
 }
 
 float hash(vec2 p) {
@@ -44,8 +40,10 @@ float noise(vec2 p) {
 	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 
-vec3 ink_of(int owner) {
-	return texelFetch(palette, ivec2(owner & 255, owner >> 8), 0).rgb;
+// One map cell as four integers (terrain, owner low byte, owner high byte, province).
+ivec4 cell_at(sampler2D tex, ivec2 c, ivec2 map) {
+	c = clamp(c, ivec2(0), map - ivec2(1));
+	return ivec4(texelFetch(tex, c, 0) * 255.0 + 0.5);
 }
 
 // Score of one corner's value among the four corners: the summed weight of every corner that shares it.
@@ -54,17 +52,28 @@ float share(int v, int a, int b, int c, float wv, float wa, float wb, float wc) 
 }
 
 void fragment() {
+	// Layout of the texture and the per-frame values (see the notes at the top).
+	ivec2 tex_size = textureSize(TEXTURE, 0);
+	ivec4 header = ivec4(texelFetch(TEXTURE, ivec2(0, tex_size.y - 1), 0) * 255.0 + 0.5);
+	int palette_rows = header.r;
+	int layer = header.g;
+	int selected = header.b + header.a * 256;
+	ivec2 map = ivec2(tex_size.x, tex_size.y - 1 - palette_rows);
+	float px_per_cell = frame_params.r * 256.0;
+	float clock = frame_params.g * 64.0;
+	float night = frame_params.b;
+
 	vec2 p = cell_pos;
 	float px = 1.0 / max(px_per_cell, 0.001); // one screen pixel, in cells
 	vec2 q = p - 0.5;
 	ivec2 base = ivec2(floor(q));
 	vec2 f = q - vec2(base);
 
-	ivec4 c00 = cell_at(base);
-	ivec4 c10 = cell_at(base + ivec2(1, 0));
-	ivec4 c01 = cell_at(base + ivec2(0, 1));
-	ivec4 c11 = cell_at(base + ivec2(1, 1));
-	ivec4 here = cell_at(ivec2(floor(p)));
+	ivec4 c00 = cell_at(TEXTURE, base, map);
+	ivec4 c10 = cell_at(TEXTURE, base + ivec2(1, 0), map);
+	ivec4 c01 = cell_at(TEXTURE, base + ivec2(0, 1), map);
+	ivec4 c11 = cell_at(TEXTURE, base + ivec2(1, 1), map);
+	ivec4 here = cell_at(TEXTURE, ivec2(floor(p)), map);
 
 	float l00 = c00.r > 0 ? 1.0 : 0.0;
 	float l10 = c10.r > 0 ? 1.0 : 0.0;
@@ -131,7 +140,7 @@ void fragment() {
 	sea += vec3(0.035) * smoothstep(0.86, 1.0, swell) * (1.0 - shore) * smoothstep(3.0, 7.0, px_per_cell);
 
 	// ------------------------------------------------------------------ land
-	vec3 ink = owner == 0 ? vec3(0.855, 0.792, 0.647) : ink_of(owner);
+	vec3 ink = owner == 0 ? vec3(0.855, 0.792, 0.647) : texelFetch(TEXTURE, ivec2(owner % map.x, map.y + owner / map.x), 0).rgb;
 	int terrain = here.r;
 	vec2 cell = floor(p);
 	vec2 g = fract(p);

@@ -65,8 +65,11 @@ public partial class Simulation : Node
             _seasonInFlight = false;
             Failed?.Invoke(Describe(e));
         });
+        var boot = Stopwatch.StartNew();
         _thread.Post(host =>
         {
+            GD.Print($"[atlas] rules ready in {boot.ElapsedMilliseconds} ms (kernels: {string.Join(", ", host.AppliedPatches)})");
+            GD.Print($"[atlas] runtime {System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}, compiled code: {System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeCompiled}, cpu check: {CpuCheck():F0} ms");
             var catalogue = Json.Parse<Catalogue>(host.Catalogue());
             _mainThread.Enqueue(() =>
             {
@@ -75,6 +78,22 @@ public partial class Simulation : Node
                 CatalogueReady?.Invoke();
             });
         });
+    }
+
+    /// <summary>A fixed piece of arithmetic, timed: tells a compiled runtime from an interpreted one in the log.</summary>
+    private static double CpuCheck()
+    {
+        var watch = Stopwatch.StartNew();
+        uint x = 2463534242;
+        ulong sum = 0;
+        for (int i = 0; i < 4_000_000; i++)
+        {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            sum += x;
+        }
+        return sum == 0 ? -1 : watch.Elapsed.TotalMilliseconds;
     }
 
     private static string Describe(Exception e)
@@ -169,7 +188,9 @@ public partial class Simulation : Node
         Playing = false;
         _thread!.Post(host =>
         {
+            var opening = Stopwatch.StartNew();
             var header = Json.Parse<WorldHeader>(start(host));
+            GD.Print($"[atlas] world {header.MapName} {header.W}x{header.H} opened in {opening.ElapsedMilliseconds} ms");
             var terrain = host.CopyCells<byte>("terrain");
             var owner = host.CopyCells<ushort>("owner");
             var region = host.CopyCells<ushort>("region");
@@ -283,6 +304,7 @@ public partial class Simulation : Node
                 _eventsSeen = frame.Events;
                 LastSeasonMs = cost;
                 AverageSeasonMs = AverageSeasonMs <= 0 ? cost : AverageSeasonMs * 0.9 + cost * 0.1;
+                if (frame.Tick % 16 == 0) GD.Print($"[atlas] year {frame.Year}: a season takes about {AverageSeasonMs:F0} ms");
                 _seasonInFlight = false;
                 SeasonEnded?.Invoke(added);
             });

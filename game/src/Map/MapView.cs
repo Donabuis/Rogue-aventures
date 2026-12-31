@@ -15,12 +15,12 @@ public partial class MapView : Control
 
     private Simulation _sim = null!;
     private ShaderMaterial _material = null!;
+    // One texture carries the cells, the nation inks and a header row (layout in map.gdshader).
     private Image? _cellImage;
     private ImageTexture? _cellTexture;
-    private Image? _paletteImage;
-    private ImageTexture? _paletteTexture;
     private byte[] _cellBytes = Array.Empty<byte>();
-    private readonly byte[] _paletteBytes = new byte[256 * 256 * 4];
+    private int _paletteRows = 1;
+    private float _night;
     private int _w, _h;
     private bool _wrap;
 
@@ -78,12 +78,10 @@ public partial class MapView : Control
         _w = header.W;
         _h = header.H;
         _wrap = header.WrapX;
-        _cellBytes = new byte[_w * _h * 4];
+        _cellBytes = Array.Empty<byte>();
         _cellImage = null;
         _cellTexture = null;
         SelectedNation = 0;
-        _material.SetShaderParameter("selected", 0);
-        _material.SetShaderParameter("map_size", new Vector2(_w, _h));
         Refresh();
         _zoom = Mathf.Clamp(CoverZoom(), MinZoom(), MaxZoom);
         _center = StartFocus();
@@ -105,12 +103,24 @@ public partial class MapView : Control
     /// <summary>Uploads terrain, ownership and nation inks, and recomputes label anchors.</summary>
     public void Refresh()
     {
-        if (_sim.Header == null || _sim.Frame == null || _cellBytes.Length != _w * _h * 4) return;
+        if (_sim.Header == null || _sim.Frame == null || _w == 0) return;
         var terrain = _sim.Terrain;
         var owner = _sim.Owner;
         var region = _sim.Region;
         int n = _w * _h;
         if (terrain.Length != n || owner.Length != n) return;
+
+        int maxId = 0;
+        foreach (var nation in _sim.Frame.Nations) maxId = Math.Max(maxId, nation.Id);
+        int paletteRows = Math.Clamp((maxId + _w) / _w, 1, 255);
+        int rows = _h + paletteRows + 1;
+        if (_cellBytes.Length != _w * rows * 4)
+        {
+            // The texture grows when enough new nations appear to need another ink row.
+            _cellBytes = new byte[_w * rows * 4];
+            _cellImage = null;
+            _paletteRows = paletteRows;
+        }
         for (int i = 0, o = 0; i < n; i++, o += 4)
         {
             ushort who = owner[i];
@@ -119,42 +129,47 @@ public partial class MapView : Control
             _cellBytes[o + 2] = (byte)(who >> 8);
             _cellBytes[o + 3] = region.Length == n ? (byte)region[i] : (byte)0;
         }
-        if (_cellImage == null)
-        {
-            _cellImage = Image.CreateFromData(_w, _h, false, Image.Format.Rgba8, _cellBytes);
-            _cellTexture = ImageTexture.CreateFromImage(_cellImage);
-            _material.SetShaderParameter("cells", _cellTexture);
-        }
-        else
-        {
-            _cellImage.SetData(_w, _h, false, Image.Format.Rgba8, _cellBytes);
-            _cellTexture!.Update(_cellImage);
-        }
-
-        Array.Clear(_paletteBytes);
+        int inks = n * 4;
+        Array.Clear(_cellBytes, inks, _cellBytes.Length - inks);
         foreach (var nation in _sim.Frame.Nations)
         {
-            if (nation.Id <= 0 || nation.Id > 65535 || nation.Ink.Length < 3) continue;
-            int at = ((nation.Id >> 8) * 256 + (nation.Id & 255)) * 4;
-            _paletteBytes[at] = (byte)nation.Ink[0];
-            _paletteBytes[at + 1] = (byte)nation.Ink[1];
-            _paletteBytes[at + 2] = (byte)nation.Ink[2];
-            _paletteBytes[at + 3] = 255;
+            if (nation.Id <= 0 || nation.Id >= _paletteRows * _w || nation.Ink.Length < 3) continue;
+            int at = inks + nation.Id * 4;
+            _cellBytes[at] = (byte)nation.Ink[0];
+            _cellBytes[at + 1] = (byte)nation.Ink[1];
+            _cellBytes[at + 2] = (byte)nation.Ink[2];
+            _cellBytes[at + 3] = 255;
         }
-        if (_paletteImage == null)
-        {
-            _paletteImage = Image.CreateFromData(256, 256, false, Image.Format.Rgba8, _paletteBytes);
-            _paletteTexture = ImageTexture.CreateFromImage(_paletteImage);
-            _material.SetShaderParameter("palette", _paletteTexture);
-        }
-        else
-        {
-            _paletteImage.SetData(256, 256, false, Image.Format.Rgba8, _paletteBytes);
-            _paletteTexture!.Update(_paletteImage);
-        }
+        WriteHeader();
+        Upload();
         ComputeShapes(owner);
         QueueRedraw();
         CameraChanged?.Invoke();
+    }
+
+    private void WriteHeader()
+    {
+        int at = _w * (_h + _paletteRows) * 4;
+        if (at + 4 > _cellBytes.Length) return;
+        _cellBytes[at] = (byte)_paletteRows;
+        _cellBytes[at + 1] = (byte)Layer;
+        _cellBytes[at + 2] = (byte)SelectedNation;
+        _cellBytes[at + 3] = (byte)(SelectedNation >> 8);
+    }
+
+    private void Upload()
+    {
+        int rows = _h + _paletteRows + 1;
+        if (_cellImage == null)
+        {
+            _cellImage = Image.CreateFromData(_w, rows, false, Image.Format.Rgba8, _cellBytes);
+            _cellTexture = ImageTexture.CreateFromImage(_cellImage);
+        }
+        else
+        {
+            _cellImage.SetData(_w, rows, false, Image.Format.Rgba8, _cellBytes);
+            _cellTexture!.Update(_cellImage);
+        }
     }
 
     /// <summary>One pass over the cells: area, centre of mass and the owned cell nearest to it, per nation.</summary>
@@ -222,8 +237,6 @@ public partial class MapView : Control
 
     private void PushCamera()
     {
-        float device = GetViewportRect().Size.X > 0 ? GetWindow().Size.X / GetViewportRect().Size.X : 1f;
-        _material.SetShaderParameter("px_per_cell", _zoom * Mathf.Max(device, 0.25f));
         QueueRedraw();
         CameraChanged?.Invoke();
     }
@@ -300,31 +313,39 @@ public partial class MapView : Control
 
     public void Select(int nation)
     {
+        if (SelectedNation == nation) return;
         SelectedNation = nation;
-        _material.SetShaderParameter("selected", nation);
-        QueueRedraw();
+        PushHeader();
         CameraChanged?.Invoke();
+    }
+
+    private void PushHeader()
+    {
+        if (_cellImage == null) return;
+        WriteHeader();
+        Upload();
+        QueueRedraw();
     }
 
     public void SetNight(bool on)
     {
         Night = on;
         var tween = CreateTween();
-        float from = on ? 0f : 1f;
-        tween.TweenMethod(Callable.From<float>(v => _material.SetShaderParameter("night", v)), from, 1f - from, 0.45f);
+        tween.TweenMethod(Callable.From<float>(v => _night = v), _night, on ? 1f : 0f, 0.45f);
     }
 
     public void SetLayer(int layer)
     {
         Layer = layer;
-        _material.SetShaderParameter("layer", layer);
+        PushHeader();
     }
 
     // ------------------------------------------------------------------ frame loop and drawing
     public override void _Process(double delta)
     {
         if (_w == 0) return;
-        _material.SetShaderParameter("clock", (float)(Time.GetTicksMsec() / 1000.0));
+        // The sea moves and the night fades in: both ride on the draw call, so redraw every frame.
+        QueueRedraw();
         if (_touches.Count == 0 && _velocity.LengthSquared() > 4f)
         {
             _center -= _velocity * (float)delta / _zoom;
@@ -339,12 +360,17 @@ public partial class MapView : Control
         if (_cellTexture == null) return;
         var origin = Size / 2f - _center * _zoom;
         DrawSetTransform(origin, 0f, new Vector2(_zoom, _zoom));
-        var rect = new Rect2(0, 0, _w, _h);
-        DrawTextureRect(_cellTexture, rect, false);
+        // Per-frame values for the shader travel in the modulate colour (see map.gdshader).
+        float device = GetViewportRect().Size.X > 0 ? GetWindow().Size.X / GetViewportRect().Size.X : 1f;
+        float pixelsPerCell = _zoom * Mathf.Max(device, 0.25f);
+        float clock = (float)(Time.GetTicksMsec() / 1000.0 % 64.0) / 64f;
+        var frame = new Color(Mathf.Min(pixelsPerCell / 256f, 1f), clock, _night, 1f);
+        var cells = new Rect2(0, 0, _w, _h);
+        DrawTextureRectRegion(_cellTexture, cells, cells, frame);
         if (_wrap)
         {
-            DrawTextureRect(_cellTexture, new Rect2(-_w, 0, _w, _h), false);
-            DrawTextureRect(_cellTexture, new Rect2(_w, 0, _w, _h), false);
+            DrawTextureRectRegion(_cellTexture, new Rect2(-_w, 0, _w, _h), cells, frame);
+            DrawTextureRectRegion(_cellTexture, new Rect2(_w, 0, _w, _h), cells, frame);
         }
     }
 
