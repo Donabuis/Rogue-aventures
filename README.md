@@ -54,14 +54,16 @@ godot --path game --fixed-fps 60 -- 'start={"mapId":"europe"}' seasons=20 shot=/
 
 ## Status
 
-Working: title screen, quick start on Europe with a camera that follows the news, the four prebuilt worlds, generated worlds
+Working: title screen, quick start on Europe with a camera that follows the news, the 15 guided
+stories that ship as saved worlds, the four prebuilt worlds, generated worlds
 (continents / islands / one landmass, four sizes, custom seed), the three campaigns (take command or
 watch), live map with pan / pinch / double-tap zoom, night atlas, political / terrain / province
 layers, nation sheets with flags, places, wars, history, event wire, speed control, single-season
-step, quick save, autosave and resume (saves use the original campaign save format).
+step, taking command of a nation with war / peace / alliance / training orders, quick save, autosave
+and resume (saves use the original campaign save format).
 
-Not ported yet: the guided story bookmarks, First towns and Blank world (town placement), player
-orders and god tools on the map, the charter studio and campaign planner, the chamber / archive /
+Not ported yet: the stories that the web edition generates on the fly, First towns and Blank world
+(town placement), front orders and god tools on the map, the charter studio and campaign planner, the chamber / archive /
 house book, replay and film export, sound and music, the Smart Mode director and adaptive clock,
 Grand Conquest, the Columbia Gorge scenario and LAN play.
 

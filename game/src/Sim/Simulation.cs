@@ -92,6 +92,50 @@ public partial class Simulation : Node
 
     public void LoadSave(string saveJson) => OpenWith(host => host.Load(saveJson));
 
+    /// <summary>Opens a shipped story: a gzip-wrapped record from res://stories.</summary>
+    public void OpenStory(string file)
+    {
+        string wrapper = FileAccess.GetFileAsString("res://stories/" + file);
+        OpenWith(host => host.OpenStory(Unwrap(wrapper)));
+    }
+
+    /// <summary>Unwraps the "common-atlas-save-gzip" container: base64 of gzip of the JSON record.</summary>
+    public static string Unwrap(string wrapperJson)
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(wrapperJson);
+        var root = doc.RootElement;
+        if (!root.TryGetProperty("format", out var format) || format.GetString() != "common-atlas-save-gzip") return wrapperJson;
+        byte[] packed = Convert.FromBase64String(root.GetProperty("data").GetString() ?? "");
+        using var input = new System.IO.MemoryStream(packed);
+        using var gzip = new System.IO.Compression.GZipStream(input, System.IO.Compression.CompressionMode.Decompress);
+        using var reader = new System.IO.StreamReader(gzip, System.Text.Encoding.UTF8);
+        return reader.ReadToEnd();
+    }
+
+    /// <summary>Sends a player order to the rules and refreshes the published state.</summary>
+    public void Command(string type, Dictionary<string, object?> args, Action<CommandResult>? reply = null)
+    {
+        int seen = _eventsSeen;
+        _thread!.Post(host =>
+        {
+            var result = Json.Parse<CommandResult>(host.Act(type, Json.Write(args)));
+            var owner = host.CopyCells<ushort>("owner");
+            var terrain = host.CopyCells<byte>("terrain");
+            var frame = Json.Parse<FrameData>(host.Frame());
+            var added = Json.Parse<List<EventInfo>>(host.EventsSince(seen));
+            _mainThread.Enqueue(() =>
+            {
+                Owner = owner;
+                Terrain = terrain;
+                Frame = frame;
+                Events.AddRange(added);
+                _eventsSeen = frame.Events;
+                reply?.Invoke(result);
+                SeasonEnded?.Invoke(added);
+            });
+        });
+    }
+
     private void OpenWith(Func<RulesHost, string> start)
     {
         Playing = false;

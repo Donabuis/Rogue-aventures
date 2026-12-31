@@ -31,12 +31,7 @@ public partial class GameScreen : Control
     /// <summary>When on, the camera glides to each headline as it happens (until the player takes the map).</summary>
     public bool FollowNews { get; set; }
 
-    public void Bind(Simulation sim)
-    {
-        _sim = sim;
-        sim.WorldOpened += OnWorldOpened;
-        sim.SeasonEnded += OnSeason;
-    }
+    public void Bind(Simulation sim) => _sim = sim;
 
     public override void _Ready()
     {
@@ -53,6 +48,9 @@ public partial class GameScreen : Control
         _overlay.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(_overlay);
         _overlay.Bind(_sim, _map);
+        // Subscribed after the map so the map has the new world before this screen points at it.
+        _sim.WorldOpened += OnWorldOpened;
+        _sim.SeasonEnded += OnSeason;
 
         var column = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
         column.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -251,6 +249,11 @@ public partial class GameScreen : Control
         _wireEvent = _sim.Events.LastOrDefault(e => e.Text.Length > 0);
         ShowWire();
         UpdateHud();
+        // Stories and campaigns open on their own place and people.
+        var focus = _sim.Header.Focus;
+        int nation = focus?.Nation ?? _sim.Frame?.Player ?? 0;
+        if (focus != null && focus.Cell >= 0) _map.FlyTo(_map.CellCentre(focus.Cell), 9f, 0.01f);
+        else if (nation != 0 && _map.Shapes.TryGetValue(nation, out var shape)) _map.FlyTo(shape.Anchor, 7f, 0.01f);
     }
 
     private void OnSeason(List<EventInfo> added)
@@ -494,6 +497,8 @@ public partial class GameScreen : Control
         Stat("Morale", Math.Round(nation.Ce) + "%");
         _sheet.Body.AddChild(stats);
 
+        AddOrders(frame, nation);
+
         var wars = frame.Wars.Where(w => w.A == id || w.B == id).ToList();
         if (wars.Count > 0)
         {
@@ -526,6 +531,49 @@ public partial class GameScreen : Control
                 _sheet.AddRow(city.Name, city.Id == nation.Capital ? "capital" : city.Core == id ? "core city" : "occupied", "", null, () => _map.FocusCell(cell, 11f));
             }
         }
+    }
+
+    /// <summary>The orders available on a nation's sheet: take command, or diplomacy with the player's nation.</summary>
+    private void AddOrders(FrameData frame, NationInfo nation)
+    {
+        int id = nation.Id;
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 6);
+        void Order(string text, Look.Tone tone, string type, Dictionary<string, object?> args)
+        {
+            var button = Look.Action(text, tone, 12);
+            button.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            button.Pressed += () => _sim.Command(type, args, result =>
+            {
+                Toast(result.Message);
+                if (result.Ok && IsInstanceValid(this)) OpenNation(id, false);
+            });
+            row.AddChild(button);
+        }
+        if (frame.Player == 0)
+        {
+            if (!nation.IsTown) Order("Take command", Look.Tone.Primary, "possess", new() { ["nation"] = id });
+        }
+        else if (frame.Player == id)
+        {
+            Order("Train the army · 20 gold", Look.Tone.Quiet, "upgrade", new());
+            Order("Stand down", Look.Tone.Quiet, "possess", new() { ["nation"] = 0 });
+        }
+        else
+        {
+            bool atWar = frame.Wars.Any(w => (w.A == id && w.B == frame.Player) || (w.B == id && w.A == frame.Player));
+            bool allied = frame.Alliances.Any(p => (p.A == id && p.B == frame.Player) || (p.B == id && p.A == frame.Player));
+            if (atWar) Order("Offer peace", Look.Tone.Primary, "peace", new() { ["nation"] = id });
+            else
+            {
+                Order("Declare war", Look.Tone.Warm, "war", new() { ["nation"] = id });
+                Order(allied ? "End alliance" : "Propose alliance", Look.Tone.Quiet, "ally", new() { ["nation"] = id });
+            }
+        }
+        if (row.GetChildCount() > 0) _sheet.Body.AddChild(row);
+        else row.QueueFree();
+        if (frame.Player == id)
+            _sheet.AddText("You command this nation. Open another nation to deal with it.", 12, Look.Muted);
     }
 
     private static string Capitalise(string text) => text.Length == 0 ? "" : char.ToUpperInvariant(text[0]) + text.Substring(1);

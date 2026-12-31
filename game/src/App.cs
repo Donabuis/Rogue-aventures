@@ -41,6 +41,13 @@ public partial class App : Control
             _sim.Open(options);
         };
         _title.ResumeRequested += Resume;
+        _title.StoryRequested += file =>
+        {
+            _smartStart = false;
+            _resumeView = "{}";
+            _title.ShowStatus("Opening the story…");
+            _sim.OpenStory(file);
+        };
         _game.LeaveRequested += ShowTitle;
         _sim.WorldOpened += OnWorldOpened;
         _sim.Failed += message =>

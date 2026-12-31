@@ -21,6 +21,30 @@ public sealed class WorldHeader
     public string Scenario { get; set; } = "";
     public List<RegionInfo> Regions { get; set; } = new();
     public string Credit { get; set; } = "";
+    /// <summary>Where a story or save wants the camera: a nation id and a cell (-1 for none).</summary>
+    public FocusInfo? Focus { get; set; }
+}
+
+public sealed class FocusInfo
+{
+    public int Nation { get; set; }
+    public int Cell { get; set; } = -1;
+}
+
+public sealed class StoryInfo
+{
+    public string Title { get; set; } = "";
+    public string Parties { get; set; } = "";
+    public string Blurb { get; set; } = "";
+    public string Kind { get; set; } = "";
+    public string Action { get; set; } = "";
+    public string File { get; set; } = "";
+}
+
+public sealed class CommandResult
+{
+    public bool Ok { get; set; }
+    public string Message { get; set; } = "";
 }
 
 public sealed class RegionInfo

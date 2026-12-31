@@ -95,6 +95,9 @@ public sealed class RulesHost
 
     public string Load(string saveJson) => Text(Call("load", saveJson));
 
+    /// <summary>Opens a shipped story bookmark (the unwrapped JSON record).</summary>
+    public string OpenStory(string recordJson) => Text(Call("openStory", recordJson));
+
     public string Save(string viewJson = "") => Text(Call("save", viewJson));
 
     /// <summary>Advances the world by whole seasons and returns the new tick.</summary>

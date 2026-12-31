@@ -76,6 +76,41 @@ export function load(saveJson) {
   return json({ ...JSON.parse(header()), view: e.view || {} });
 }
 
+// Opens one of the shipped story bookmarks (the unwrapped record: world, replay and the
+// story's own pointers). Mirrors the page: restore, charters, living history, then point
+// the client at the story's place and people.
+export function openStory(recordJson) {
+  const { world: saved, replay, ...meta } = JSON.parse(recordJson);
+  const world = initStudio(restore(saved));
+  startHistory(world);
+  w = world;
+  moves = [];
+  const journey = meta.market || meta.union || meta.journey;
+  const nation =
+    meta.chart?.owner ||
+    journey?.owner ||
+    meta.bid?.owner ||
+    meta.political ||
+    meta.cultural?.owner ||
+    meta.homecoming?.owner ||
+    meta.knowledge?.recipient ||
+    meta.chapter?.owner ||
+    meta.meeting?.a ||
+    world.owner[meta.province?.cell] ||
+    world.nations[0].id;
+  let cell =
+    meta.chart?.cell ??
+    journey?.cell ??
+    meta.cultural?.cell ??
+    meta.homecoming?.cell ??
+    meta.knowledge?.cell ??
+    meta.chapter?.cell ??
+    meta.province?.cell ??
+    -1;
+  if (meta.meeting && !meta.bid) cell = world.events[meta.meeting.last - 1]?.cell ?? cell;
+  return json({ ...JSON.parse(header()), focus: { nation: nation || 0, cell: cell ?? -1 } });
+}
+
 export function save(viewJson) {
   return json({
     format: "common-atlas-save",

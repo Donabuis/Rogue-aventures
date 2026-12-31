@@ -20,6 +20,8 @@ public partial class TitleScreen : Control
     public event Action<Dictionary<string, object?>, bool>? StartRequested;
     /// <summary>Resume the save at this path.</summary>
     public event Action<string>? ResumeRequested;
+    /// <summary>Open the shipped story with this file name.</summary>
+    public event Action<string>? StoryRequested;
 
     public void Bind(Simulation sim)
     {
@@ -182,6 +184,7 @@ public partial class TitleScreen : Control
             Row("Continue", "Return to the world you left", () => ResumeRequested?.Invoke("user://autosave.json"), true);
         var europe = catalogue.Worlds.Find(w => w.Id == "europe");
         Row("Watch Europe", "New world · the camera follows the news", () => Start(new() { ["mapId"] = "europe", ["seed"] = europe?.Seed ?? "Atlas" }, true), !FileAccess.FileExists("user://autosave.json"));
+        Row("Choose a story", "Royal courts, treaties and long roads home", OpenStories);
         Row("Prebuilt world", "Europe, Earth and island realms", OpenWorlds);
         Row("Established nations", "Generate a map with 8–48 nations", OpenGenerated);
         Row("Campaigns", "Take a council through a charter", OpenCampaigns);
@@ -197,6 +200,35 @@ public partial class TitleScreen : Control
 
     /// <summary>Starts a world as if the player had chosen it (used by scripted runs).</summary>
     public void EmitStart(Dictionary<string, object?> options, bool smart = false) => Start(options, smart);
+
+    private void OpenStories()
+    {
+        _sheet.Open("Choose a story");
+        List<StoryInfo> stories;
+        try
+        {
+            stories = CommonAtlas.Sim.Json.Parse<List<StoryInfo>>(FileAccess.GetFileAsString("res://stories/index.json"));
+        }
+        catch (JsonException)
+        {
+            stories = new List<StoryInfo>();
+        }
+        if (stories.Count == 0) _sheet.AddText("No stories are installed.", 14, Look.Muted);
+        foreach (var story in stories)
+        {
+            var entry = story;
+            _sheet.AddHeading(story.Parties);
+            _sheet.AddText(story.Title, 20, Look.Cream, Look.Display);
+            _sheet.AddText(story.Blurb, 12, Look.Muted);
+            var open = Look.Action(story.Action, Look.Tone.Quiet, 13);
+            open.Pressed += () =>
+            {
+                _sheet.Close();
+                StoryRequested?.Invoke(entry.File);
+            };
+            _sheet.Body.AddChild(open);
+        }
+    }
 
     private void OpenWorlds()
     {

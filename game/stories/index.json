@@ -1,0 +1,137 @@
+[
+ {
+  "title": "The long road home",
+  "parties": "Swabia League",
+  "blurb": "Forty-three years after losing New Stuttgart, Swabia has returned from extinction. Advance one season to watch its founding seat change hands.",
+  "icon": "tower",
+  "kind": "homecoming",
+  "action": "Watch the return",
+  "file": "road-home.json"
+ },
+ {
+  "title": "Six rulers at Zagreb",
+  "parties": "Italian League & Yugoslavia",
+  "blurb": "A war outlives three governments. During it, Hungary becomes the Kingdom of Yugoslavia and Ladin earns the name Unifier. Read both courts without turning coincidence into cause.",
+  "icon": "book",
+  "kind": "chapter",
+  "action": "Read the chapter",
+  "file": "zagreb.json"
+ },
+ {
+  "title": "The third crossing",
+  "parties": "England & Denmark",
+  "blurb": "Twice the envoys returned without a treaty. Decades later, two courts reopen the same question. Read the refusals, then watch the new hearing.",
+  "icon": "letter",
+  "kind": "returning",
+  "action": "Reopen the talks",
+  "file": "third-crossing.json"
+ },
+ {
+  "title": "Across the North Sea",
+  "parties": "England & Denmark",
+  "blurb": "England needs Copenhagen. Denmark needs York. Two ships have met between their shores. Read the letters, then advance to autumn for the verdict.",
+  "icon": "ship",
+  "kind": "passage",
+  "action": "Watch the crossing",
+  "file": "sea-meeting.json"
+ },
+ {
+  "title": "The Sicilian compact",
+  "parties": "Castile & Sicily",
+  "blurb": "Two courts spent decades funding a 52-cell sea road, rejecting terms and returning to the table. Their compact now joins the required shores. Advance one year to see whether their borders can support one charter.",
+  "icon": "ship",
+  "kind": "aragon",
+  "action": "Watch the proclamation",
+  "file": "aragon-crossing.json"
+ },
+ {
+  "title": "The price of peace",
+  "parties": "Piedmont & Italian League",
+  "blurb": "Piedmont paid for a decade of peace at Turin. That promise has run its course and a new demand is on the table. Read the agreement, then advance one season.",
+  "icon": "letter",
+  "kind": "turin",
+  "action": "Watch the talks",
+  "file": "turin-peace.json"
+ },
+ {
+  "title": "A council says no",
+  "parties": "Piedmont & Austria",
+  "blurb": "Piedmont wants Innsbruck in the Helvetic League. Austria just lost ground in a war. Read the reply and follow both councils as the offer cools.",
+  "icon": "letter",
+  "kind": "innsbruck",
+  "action": "Read the refusal",
+  "file": "innsbruck-reply.json"
+ },
+ {
+  "title": "After Bordeaux",
+  "parties": "France & Castile",
+  "blurb": "Castile took Bordeaux from France. A new queen now rules in Paris. Advance one season to see how the king who took the city answers her proposal.",
+  "icon": "book",
+  "kind": "bordeaux",
+  "action": "Watch the reply",
+  "file": "bordeaux-talks.json"
+ },
+ {
+  "title": "The fifth offer",
+  "parties": "Zapadoslavia & Low Countries",
+  "blurb": "Four times the Low Countries refused to join the Hanseatic League. Twenty-eight years have passed since the last letter. Two new leaders now face the same question.",
+  "icon": "letter",
+  "kind": "hanse",
+  "action": "Watch the decision",
+  "file": "hanse-talks.json"
+ },
+ {
+  "title": "The empress’s legacy",
+  "parties": "North Sea Empire & Saxon–Polish Union",
+  "blurb": "Empress Sornerun secured Stettin in Year 95. She died in Year 113. The city is occupied again. Compare her treaty with the next settlement.",
+  "icon": "book",
+  "kind": "stettin",
+  "action": "Follow Stettin",
+  "file": "stettin.json"
+ },
+ {
+  "title": "Two accounts of Dresden",
+  "parties": "Prussia & Austria",
+  "blurb": "Austria regained Dresden once. Now the Prussian flag flies over the city again. Advance one season and compare how the two courts remember Queen Landemar.",
+  "icon": "book",
+  "kind": "dresden",
+  "action": "Watch the settlement",
+  "file": "dresden.json"
+ },
+ {
+  "title": "The road to Prague",
+  "parties": "Poland & Austria",
+  "blurb": "Austria let a Polish envoy through to hear Bavaria’s account of Munich. Seven years later, new leaders face a dispute over Prague. Will they use the same road?",
+  "icon": "letter",
+  "kind": "prague",
+  "action": "Watch the decision at Prague",
+  "file": "prague.json"
+ },
+ {
+  "title": "A place at the table",
+  "parties": "Dijon & Paris",
+  "blurb": "Families from Dijon brought the Bridge Feast to Paris. Ten years later, the market road may reopen. Will the feast travel home?",
+  "icon": "letter",
+  "kind": "feast",
+  "action": "Follow the feast",
+  "file": "dijon.json"
+ },
+ {
+  "title": "The last market day",
+  "parties": "Bavaria & Italian League",
+  "blurb": "Venice and Milan have traded for three years. The pact that opened their road expires this spring. Will both courts still stand together?",
+  "icon": "letter",
+  "kind": "market",
+  "action": "Watch the pact review",
+  "file": "venice.json"
+ },
+ {
+  "title": "Four disputed tiles",
+  "parties": "Turin & Milan",
+  "blurb": "Turin and Milan want a common treasury. In Swabia and Tyrol, the borders on their treaties disagree with the flags on the ground. Advance one season to see whether the vote can go ahead.",
+  "icon": "ballot",
+  "kind": "turin-vote",
+  "action": "Watch the Turin vote",
+  "file": "turin-vote.json"
+ }
+]
