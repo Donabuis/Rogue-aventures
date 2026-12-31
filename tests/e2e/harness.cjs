@@ -45,19 +45,19 @@ function serve() {
 /** Settings for tests that are not about the picture. */
 const FAST = { quality: 'low', viewDistance: 5 };
 
+/** Give the pages of a browser context user settings to start with. Whatever the game saves later wins, also after a reload. */
+const startWith = (context, settings) => context.addInitScript((values) => {
+  const key = 'rogue-aventures:settings';
+  try {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(values));
+  } catch {}
+}, settings);
+
 async function launch(opts = {}) {
   const { server, url } = await serve();
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: opts.viewport || { width: 1280, height: 720 }, deviceScaleFactor: 1 });
-  if (opts.settings) {
-    // Only a starting point: whatever the page saves later wins, also after a reload.
-    await context.addInitScript((settings) => {
-      const key = 'rogue-aventures:settings';
-      try {
-        if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(settings));
-      } catch {}
-    }, opts.settings);
-  }
+  if (opts.settings) await startWith(context, opts.settings);
   const page = await context.newPage();
   const errors = [];
   page.on('console', (m) => {
@@ -102,4 +102,4 @@ async function launch(opts = {}) {
   return t;
 }
 
-module.exports = { launch, OUT, FAST };
+module.exports = { launch, startWith, OUT, FAST };

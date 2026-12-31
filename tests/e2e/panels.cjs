@@ -207,8 +207,8 @@ const windowProblems = (t) => t.eval(() => {
     check((await t.eval(() => document.querySelectorAll('.ra-inv-stat').length)) >= 20, 'stats sheet lists the final stats');
     await click(t, '[data-act="sort"]');
     check((await player(t, () => window.__client.game.player.inventory.slots[0] !== null)), 'sort packs the items to the front');
-    await press(t, 'Tab');
-    check(!(await isOpen(t, 'inventory')), 'Tab closes the inventory');
+    await press(t, 'KeyI');
+    check(!(await isOpen(t, 'inventory')), 'I closes the inventory');
 
     // --- skills ----------------------------------------------------------------------------------------
     await press(t, 'KeyK');

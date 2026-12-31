@@ -5,7 +5,7 @@
  * Run after `npm run build`.
  */
 const path = require('path');
-const { launch, OUT } = require('./harness.cjs');
+const { launch, FAST, OUT } = require('./harness.cjs');
 
 const STONE = 2;
 

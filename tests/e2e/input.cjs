@@ -4,7 +4,7 @@
  * Run after `npm run build`. Screenshots: tests/e2e/out/input-*.png
  */
 const path = require('path');
-const { launch, OUT } = require('./harness.cjs');
+const { launch, startWith, FAST, OUT } = require('./harness.cjs');
 
 /** Helpers installed in the page as window.__t. */
 function installHelpers() {
@@ -283,11 +283,16 @@ function installHelpers() {
     const apiShake = await rollPeak(6);
     await t.wait(1200);
     check(apiShake > 0.004 && (await roll()) === 0, `CameraApi.shake() shakes the view and the trauma decays (peak roll ${apiShake.toFixed(4)} rad)`);
-    await t.eval(() => {
-      const g = window.__client.game;
-      g.combat.dealDamage(null, g.player, { amount: g.player.stats.final.maxHp * 0.3, type: 'true', canCrit: false });
-    });
-    const hitShake = await rollPeak(6);
+    // The shake is noise that fades within a second: a few slow frames can all fall near its zero, so take the peak of three hits.
+    let hitShake = 0;
+    for (let i = 0; i < 3; i++) {
+      await t.eval(() => {
+        const g = window.__client.game;
+        g.player.vitals.hp = g.player.stats.final.maxHp;
+        g.combat.dealDamage(null, g.player, { amount: g.player.stats.final.maxHp * 0.3, type: 'true', canCrit: false });
+      });
+      hitShake = Math.max(hitShake, await rollPeak(6));
+    }
     check(hitShake > 0.002, `a hit for 30% of the player's health shakes the camera (peak roll ${hitShake.toFixed(4)} rad)`);
     await t.wait(1200);
     await t.eval(() => {
@@ -518,6 +523,7 @@ function installHelpers() {
     // --- pointer lock refused (as in a sandboxed frame): drag-to-look, without asking again on every click ---
     {
       const context = await t.browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+      await startWith(context, FAST);
       await context.addInitScript(() => {
         window.__lockRequests = 0;
         HTMLCanvasElement.prototype.requestPointerLock = function () {
@@ -568,6 +574,7 @@ function installHelpers() {
 
     // --- touch: a phone-sized context with a touch screen ---
     const context = await t.browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+    await startWith(context, FAST);
     const page = await context.newPage();
     const touchErrors = [];
     page.on('pageerror', (e) => touchErrors.push(String(e.stack || e)));
