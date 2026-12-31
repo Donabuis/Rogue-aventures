@@ -1,6 +1,7 @@
 import type { Vec3 } from '../../core/math';
 import type { SfxName } from '../../core/event-types';
 import type { Game } from '../../core/game';
+import type { StingerKey } from './music/compose';
 import type { MusicState } from './music/director';
 import type { MoodKey } from './music/styles';
 import type { Threat } from './scene';
@@ -34,6 +35,8 @@ export interface AudioStats {
     night: boolean;
     /** Bars played since the audio module was created. */
     bars: number;
+    /** The short musical answer to a big moment that is playing now, if any. */
+    stinger: StingerKey | null;
   };
   /** Target level of every ambience bed that is not silent. */
   ambience: Record<string, number>;

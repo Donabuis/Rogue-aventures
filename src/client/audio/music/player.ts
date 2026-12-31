@@ -26,7 +26,7 @@ export class MusicPlayer {
   private bedSend: GainNode;
   private strips: Record<MusicLayer, Strip> | null = null;
   private piece = 0;
-  private stinger: { priority: number; until: number } = { priority: 0, until: 0 };
+  private stinger: { key: StingerKey; until: number } | null = null;
 
   constructor(
     private readonly ctx: BaseAudioContext, private readonly bank: NoiseBank, private readonly rng: Rng, private readonly out: AudioNode, private readonly send: AudioNode,
@@ -63,11 +63,12 @@ export class MusicPlayer {
   }
 
   /** Play a short musical answer over the lowered music. A running one only yields to something bigger. */
-  playStinger(key: StingerKey): boolean {
+  playStinger(key: StingerKey): void {
     const now = this.ctx.currentTime;
     const def = STINGERS[key];
-    if (now < this.stinger.until && def.priority <= this.stinger.priority) return false;
-    this.stinger = { priority: def.priority, until: now + def.seconds };
+    const running = this.runningStinger(now);
+    if (running && def.priority <= STINGERS[running].priority) return;
+    this.stinger = { key, until: now + def.seconds };
     const strip = this.ctx.createGain();
     strip.gain.value = STINGER_GAIN;
     strip.connect(this.out);
@@ -80,7 +81,10 @@ export class MusicPlayer {
       node.gain.setTargetAtTime(DUCKED, now, 0.12);
       node.gain.setTargetAtTime(1, now + def.seconds * 0.7, 0.9);
     }
-    return true;
+  }
+
+  runningStinger(now: number): StingerKey | null {
+    return this.stinger && now < this.stinger.until ? this.stinger.key : null;
   }
 
   private createStrips(): Record<MusicLayer, Strip> {

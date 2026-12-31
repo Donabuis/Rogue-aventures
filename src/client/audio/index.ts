@@ -5,7 +5,6 @@ import type { Client } from '../app';
 import type { BusLevels } from './bus';
 import { AudioEngine, CENTRED, type Placement } from './engine';
 import { attenuation, panFor, volumeCurve } from './maths';
-import type { MusicState } from './music/director';
 import type { StingerKey } from './music/compose';
 import { SceneProbe } from './probe';
 import { type Scene, createScene } from './scene';
@@ -237,7 +236,10 @@ export function createAudio(client: Client): AudioApi {
       const now = levels();
       return {
         running: ctx?.state === 'running', voices: engine?.voices.voices.length ?? 0, maxVoices: MAX_VOICES,
-        music: { state: director?.state ?? ('off' satisfies MusicState), mood: director?.mood ?? null, night: director?.night ?? false, bars: director?.bars ?? 0 },
+        music: {
+          state: director?.state ?? 'off', mood: director?.mood ?? null, night: director?.night ?? false,
+          bars: director?.bars ?? 0, stinger: engine && ctx ? engine.music.runningStinger(ctx.currentTime) : null,
+        },
         ambience, buses: { ...now, ambience: now.ambience * now.effects }, cueLog: log.list(),
       };
     },

@@ -119,6 +119,20 @@ const CUES = (
     const after = await until((s) => s.music.state === 'explore' || s.music.state === 'rest', 40000);
     check(after.music.state === 'explore' || after.music.state === 'rest', `music calms down after the fight (${after.music.state})`);
 
+    const stingers = await t.eval(() => {
+      const { game, audio } = window.__client;
+      const { player } = game;
+      const heard = [];
+      game.events.emit('player:levelUp', { player, level: 2 });
+      heard.push(audio.stats().music.stinger);
+      game.events.emit('land:liberated', { player, zoneId: game.world.generator.zoneAt(player.pos.x, player.pos.z).id });
+      heard.push(audio.stats().music.stinger);
+      game.events.emit('player:levelUp', { player, level: 3 });
+      heard.push(audio.stats().music.stinger);
+      return heard;
+    });
+    check(stingers.join() === 'levelup,liberated,liberated', `big moments get a stinger, bigger ones win: ${stingers}`);
+
     // Ambience follows the weather.
     await t.eval(() => window.__client.render.getLayer('atmosphere').setWeather('storm', true));
     const storm = await until((s) => s.ambience.rain > 0.5 && s.ambience.downpour > 0.5, 15000);
