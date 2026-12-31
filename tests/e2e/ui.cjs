@@ -106,7 +106,9 @@ async function titleAndGame() {
     check(problems.length === 0, `desktop HUD layout${problems.length ? ': ' + problems.join('; ') : ''}`);
     console.log('screenshot', await t.shot('ui-hud'));
 
-    // Notifications, statuses, cooldowns, a boss and the damage vignette.
+    // Notifications, statuses, cooldowns, a boss and the damage vignette. The greetings of a new game (the land's
+    // name, the first quest) have to pass first.
+    await t.page.waitForFunction(() => !document.querySelector('.ra-toast') && document.querySelector('.ra-banner').hidden, null, { timeout: 60000 });
     await t.eval(() => {
       const c = window.__client;
       const g = c.game;
@@ -133,7 +135,10 @@ async function titleAndGame() {
         combat: { team: 'hostile', targetId: null, cooldowns: {}, action: null, iframes: 0, stagger: 0, poise: 100, blocking: false, combatTimer: 0, combo: 0, comboTimer: 0, statuses: [], lastHitBy: null },
         creature: { level: 9, rank: 'boss', spawnId: null, ownerId: null, petXp: 0, petName: null, idleTime: 0 },
       });
-      g.entities.create('npc', 'villager', { x: p.pos.x + 0.6, y: p.pos.y, z: p.pos.z }, {
+      // Right before the player's eyes, so that she comes before the townsfolk who happen to stand around.
+      const { aimDir } = g.input;
+      const ahead = 1.2 / Math.hypot(aimDir.x, aimDir.z);
+      g.entities.create('npc', 'villager', { x: p.pos.x + aimDir.x * ahead, y: p.pos.y, z: p.pos.z + aimDir.z * ahead }, {
         name: 'Mirelle', interact: { kind: 'talk', prompt: 'Talk to Mirelle', range: 4 },
       });
       c.settings.showFps = true;

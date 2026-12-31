@@ -225,26 +225,10 @@ const B = { AIR: 0, CHEST: 135, SEALED_DOOR: 141, BEACON: 156 };
     check((await story()) === 'main:skill', 'creatures beaten outside the town count');
     await press('KeyK');
     check(await isOpen('skills'), 'the skills window opens');
+    await t.wait(500);
+    await page.click('[data-node="van_cleave"]');
+    await until(() => Object.keys(window.__client.game.player.player.skills).length > 0, null, 10000);
     await closeAll();
-    await t.eval(() => {
-      const g = window.__client.game;
-      const p = g.player;
-      // The first node that can be learned; asking for one that cannot changes nothing.
-      for (const node of ['vanguard_hardened', ...[...document.querySelectorAll('[data-node]')].map((e) => e.dataset.node)]) g.progression.unlockSkill(p, node);
-    });
-    if ((await story()) === 'main:skill') {
-      await press('KeyK');
-      await page.waitForSelector('.ra-sk-node', { timeout: 10000 });
-      const nodes = page.locator('.ra-sk-node');
-      for (let i = 0; i < (await nodes.count()) && (await story()) === 'main:skill'; i++) {
-        await nodes.nth(i).click();
-        await t.wait(200);
-        const learn = page.locator('[data-panel="skills"] .ra-btn-primary:not([disabled])');
-        if (await learn.count()) await learn.first().click();
-        await t.wait(200);
-      }
-      await closeAll();
-    }
     check((await story()) === 'main:craft', 'a skill point is spent');
     const bench = town.markers.find((m) => m.type === 'station' && m.key === 'workbench');
     await goTo({ x: bench.x, y: bench.y, z: bench.z });

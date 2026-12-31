@@ -11,14 +11,15 @@ function installHelpers() {
   const c = window.__client;
   window.__t = {
     /** A level stone-like platform with open air above it, centred on the player, and the player standing on it. */
-    arena(half) {
+    /** A flat, empty square under the player; `lift` raises it that many blocks, out of reach of the townsfolk. */
+    arena(half, lift = 0) {
       const g = c.game;
       const w = g.world;
       const p = g.player;
       const cx = Math.floor(p.pos.x);
       const cz = Math.floor(p.pos.z);
-      const y0 = Math.floor(p.pos.y) - 1;
-      const ground = w.getBlock(cx, y0, cz) || 1;
+      const y0 = Math.floor(p.pos.y) - 1 + lift;
+      const ground = w.getBlock(cx, y0 - lift, cz) || 1;
       for (let z = -half; z <= half; z++) {
         for (let x = -half; x <= half; x++) {
           if (w.getBlock(cx + x, y0, cz + z) !== ground) w.setBlock(cx + x, y0, cz + z, ground, { transient: true });
@@ -596,7 +597,7 @@ function installHelpers() {
       g.flags.ambientSpawnsOff = 1;
       g.spawner.clearCreatures();
       window.__dbg.setTime(0.5);
-      window.__t.arena(10);
+      window.__t.arena(28, 40);
       window.__client.input.yaw = 0;
     });
     await page.waitForTimeout(2500);
