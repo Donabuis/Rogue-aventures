@@ -179,7 +179,7 @@ sGlow = vTerrainLight.w;
       diffuseColor.a *= sAlpha;
     } else {
       // Windows of rooms light up as the day fades (the mesher marks the panes that have a room behind them).
-      sGlow *= 1.0 - smoothstep(0.12, 0.5, uTerrainDay);
+      sGlow *= 1.0 - smoothstep(0.2, 0.75, uTerrainDay);
       terrainSurface(vTerrainCell, uTerrainTime);
       diffuseColor.a = min(1.0, diffuseColor.a * vTerrainMisc.w * sAlpha);
     }

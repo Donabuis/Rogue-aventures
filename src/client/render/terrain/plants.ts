@@ -1148,7 +1148,7 @@ export function emitSprig(
   const px = x + (dx === 0 ? u : dx > 0 ? 0.97 : 0.03);
   const pz = z + (dz === 0 ? (up ? v : u) : dz > 0 ? 0.97 : 0.03);
   const py = y + (up ? 0.97 : v);
-  const count = (needles ? 5 : 3) + (hash & 1);
+  const count = (needles ? 4 : 3) + (hash & 8 ? 1 : 0);
   const turn = rnd() * 6.28;
   const pack = (9 << FLEX_SHIFT) | 3;
   for (let i = 0; i < count; i++) {

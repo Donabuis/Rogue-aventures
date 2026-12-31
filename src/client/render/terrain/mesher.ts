@@ -614,8 +614,10 @@ function growSprig(id: number, dir: number, s: number, a: number, b: number, y0:
   const y = y0 + (axis === 1 ? s : b);
   const z = axis === 0 ? a : axis === 1 ? b : s;
   const hash = hash3(SPRIG_SEED + dir, chunkX + x, y, chunkZ + z);
-  if ((hash & 7) > (dir === DIR_PY ? 4 : 3)) return;
-  emitSprig(detailOut, dir, x, y, z, hash, S_SIDE, C_SIDE, id * 3, T_LEAVES[id] === 2, (SKY[f] as number) * 4, (BLK[f] as number) * 4);
+  const needles = T_LEAVES[id] === 2;
+  // Conifers have many small tiers with far more open faces, so they grow fewer sprigs per face.
+  if ((hash & 7) > (dir === DIR_PY ? 4 : 3) - (needles ? 2 : 0)) return;
+  emitSprig(detailOut, dir, x, y, z, hash, S_SIDE, C_SIDE, id * 3, needles, (SKY[f] as number) * 4, (BLK[f] as number) * 4);
 }
 
 const qx = new Float32Array(4);

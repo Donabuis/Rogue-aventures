@@ -458,7 +458,7 @@ void terrainSurface(vec3 cell, float time) {
       sGlow = emit * (0.82 + 0.3 * h1(b)) * (1.0 - frame);
       tint(sGlow > 0.02 ? mix(sCol, vec3(1.0, 0.52, 0.16), min(1.0, sGlow * 1.4)) : sCol, 1.0);
       sHot = 1.25;
-      tint(vec3(1.05, 1.1, 1.15), min(glint, 1.0) * sFine * 0.6 * (1.0 - sGlow));
+      tint(vec3(1.05, 1.1, 1.15), min(glint, 1.0) * sFine * 0.42 * (1.0 - sGlow));
       tint(sSec * (0.85 + 0.3 * h1(t)), frame);
       sAlpha = mix(1.0 + 0.5 * min(glint, 1.0) * sFine + 1.5 * sGlow, 10.0, frame);
       break;
