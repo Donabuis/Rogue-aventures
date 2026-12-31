@@ -1,6 +1,7 @@
 import { CHUNK_SIZE, SEA_LEVEL } from '../../../core/constants';
 import { type CellSource, KIND_LAND, KIND_LAVA, KIND_WATER } from './cells';
-import { scaleRgb } from './palette';
+import type { Landmark } from './landmarks';
+import type { CellBox } from './palette';
 
 /**
  * Builds the geometry of one level of the distant landscape as a list of quads ("instances"), four
@@ -11,7 +12,7 @@ import { scaleRgb } from './palette';
  *           ambient occlusion, and an unused byte that keeps the attribute aligned.
  * A top face is a square at height y with its minimum corner at (x, z). A side face stands on the
  * cell edge with its bottom at y. The quad is as wide as the level's cell unless the code carries a
- * width (narrow features such as spires). The vertex shader expands each quad from this.
+ * width (boxes standing on a cell). The vertex shader expands each quad from this.
  */
 export const FACE_TOP = 0;
 export const FACE_EAST = 1;
@@ -32,6 +33,12 @@ const FOOT_DEPTH = 2;
 /** Chunk-border skirts: where a level can border on detailed chunks, every chunk line gets a face this tall. */
 const SKIRT_HEIGHT = 4;
 const SKIRT_MAX_CELL = 8;
+/**
+ * A side face is only ever seen from the side it looks at, and the camera stays near the level's
+ * origin: faces looking away from it are left out beyond this distance (plus two cells).
+ */
+const FACING_MARGIN = 48;
+const BOX_FIELDS = 7;
 
 export interface BuildRequest {
   /** Echoed in the result so stale results can be told apart. */
@@ -46,6 +53,8 @@ export interface BuildRequest {
   originZ: number;
   /** Cells whose centre is further than this from the origin are left out. */
   range: number;
+  /** Within this many blocks of the origin the detailed chunks soon take over: nothing small is built there. */
+  plain: number;
   /** A coarser level surrounds this one: add the faces that close the step up to its cells along the outer edge. */
   outer: boolean;
 }
@@ -64,9 +73,6 @@ export interface BuiltLevel {
   ms: number;
   samples: number;
 }
-
-/** Width in blocks of a spire standing on a cell of the given size: thin, but wide enough to survive the distance. */
-export const spireWidth = (cell: number): number => (cell <= 4 ? 2 : cell <= 8 ? 3 : cell <= 16 ? 4 : 6);
 
 const ABSENT = 255;
 
@@ -89,9 +95,13 @@ export class LevelBuilder {
   private top = new Uint32Array(0);
   private side = new Uint32Array(0);
   private rock = new Uint32Array(0);
-  private spire = new Uint8Array(0);
-  private spireColor = new Uint32Array(0);
+  private boxCount = new Uint8Array(0);
   private horizon = new Uint16Array(0);
+  /** Boxes of all cells in row order, BOX_FIELDS numbers each. */
+  private boxes = new Int32Array(BOX_FIELDS * 1024);
+  private boxesKept = 0;
+  private boxesEmitted = 0;
+  private readonly landmarks: Landmark[] = [];
 
   private cells = new Int16Array(4 * 4096);
   private tints = new Uint8Array(4 * 4096);
@@ -115,8 +125,7 @@ export class LevelBuilder {
       this.top = new Uint32Array(n * n);
       this.side = new Uint32Array(n * n);
       this.rock = new Uint32Array(n * n);
-      this.spire = new Uint8Array(n * n);
-      this.spireColor = new Uint32Array(n * n);
+      this.boxCount = new Uint8Array(n * n);
       this.horizon = new Uint16Array(n * n);
     }
     this.req = req;
@@ -125,7 +134,11 @@ export class LevelBuilder {
     this.emitting = false;
     this.elapsed = 0;
     this.count = 0;
+    this.boxesKept = 0;
+    this.boxesEmitted = 0;
     this.samples0 = this.source.samples;
+    const reach = req.half * req.cell;
+    this.source.landmarksIn(req.originX - reach, req.originZ - reach, req.originX + reach, req.originZ + reach, this.landmarks);
   }
 
   cancel(): void {
@@ -152,6 +165,7 @@ export class LevelBuilder {
         return null;
       }
     }
+    this.emitLandmarks(req);
     this.elapsed += performance.now() - t0;
     this.req = null;
     return {
@@ -171,21 +185,23 @@ export class LevelBuilder {
     const dz = (j - half + 0.5) * cell;
     const inHoleRow = j >= half - hole && j < half + hole;
     const rangeSq = req.range * req.range;
+    const plainSq = req.plain * req.plain;
     for (let i = 0, k = j * n; i < n; i++, k++) {
       const dx = (i - half + 0.5) * cell;
       if ((inHoleRow && i >= half - hole && i < half + hole) || dx * dx + dz * dz > rangeSq) {
         this.kind[k] = ABSENT;
         continue;
       }
-      src.cell(cell, cx0 + i, cz);
+      src.cell(cell, cx0 + i, cz, this.cleared(req.originX + dx, req.originZ + dz));
       this.kind[k] = src.kind;
       this.y[k] = src.y;
       this.ground[k] = src.ground;
       this.top[k] = src.top;
       this.side[k] = src.side;
       this.rock[k] = src.rock;
-      this.spire[k] = src.spire;
-      this.spireColor[k] = src.spireColor;
+      const boxes = dx * dx + dz * dz < plainSq ? 0 : src.boxCount;
+      this.boxCount[k] = boxes;
+      for (let b = 0; b < boxes; b++) this.keepBox(src.boxes[b] as CellBox);
       this.horizon[k] = src.horizon(cell, cx0 + i, cz, src.y);
     }
   }
@@ -209,10 +225,15 @@ export class LevelBuilder {
       else this.push(x0, e, z0, 0, top, kd === KIND_LAVA ? FACE_TOP | CODE_GLOW : FACE_TOP, this.openness(i, j, k, cell));
 
       // Side faces down to each lower neighbour; the higher cell of a pair owns the face between them.
-      if (i + 1 < n) this.wall(k, k + 1, x0 + cell, z0, FACE_EAST, cell);
-      if (i > 0) this.wall(k, k - 1, x0, z0, FACE_WEST, cell);
-      if (j + 1 < n) this.wall(k, k + n, x0, z0 + cell, FACE_SOUTH, cell);
-      if (j > 0) this.wall(k, k - n, x0, z0, FACE_NORTH, cell);
+      const margin = FACING_MARGIN + 2 * cell;
+      const seeEast = x0 < margin;
+      const seeWest = x0 + cell > -margin;
+      const seeSouth = z0 < margin;
+      const seeNorth = z0 + cell > -margin;
+      if (seeEast && i + 1 < n) this.wall(k, k + 1, x0 + cell, z0, FACE_EAST, cell);
+      if (seeWest && i > 0) this.wall(k, k - 1, x0, z0, FACE_WEST, cell);
+      if (seeSouth && j + 1 < n) this.wall(k, k + n, x0, z0 + cell, FACE_SOUTH, cell);
+      if (seeNorth && j > 0) this.wall(k, k - n, x0, z0, FACE_NORTH, cell);
 
       if (cell <= SKIRT_MAX_CELL && kd === KIND_LAND) {
         // Facing the player, whose side of a chunk line may be detailed terrain a few blocks lower than this cell.
@@ -235,21 +256,67 @@ export class LevelBuilder {
         if (j === n - 1) this.outerWall(e, cell, cx, cz + 1, x0, z0 + cell, FACE_NORTH);
       }
 
-      const spire = this.spire[k] as number;
-      if (spire > 0 && kd === KIND_LAND) {
-        const w = spireWidth(cell);
-        const sx = x0 + ((cell - w) >> 1);
-        const sz = z0 + ((cell - w) >> 1);
-        const color = this.spireColor[k] as number;
-        const flank = scaleRgb(color, 0.78);
-        const wide = w << CODE_WIDTH_SHIFT;
-        this.push(sx, e + spire, sz, 0, color, FACE_TOP | wide);
-        this.push(sx + w, e, sz, spire, flank, FACE_EAST | wide);
-        this.push(sx, e, sz, spire, flank, FACE_WEST | wide);
-        this.push(sx, e, sz + w, spire, scaleRgb(color, 0.9), FACE_SOUTH | wide);
-        this.push(sx, e, sz, spire, scaleRgb(color, 0.9), FACE_NORTH | wide);
+      const ground = this.ground[k] as number;
+      for (let b = this.boxCount[k] as number; b > 0; b--) {
+        const boxes = this.boxes;
+        let o = this.boxesEmitted++ * BOX_FIELDS;
+        const w = boxes[o++] as number;
+        const bx = x0 + (boxes[o++] as number);
+        const bz = z0 + (boxes[o++] as number);
+        const foot = ground + (boxes[o++] as number);
+        const height = boxes[o++] as number;
+        const color = boxes[o++] as number;
+        const flank = boxes[o] as number;
+        this.pushBox(bx, foot, bz, w, height, color, flank, margin);
       }
     }
+  }
+
+  private cleared(x: number, z: number): boolean {
+    for (const m of this.landmarks) {
+      const dx = x - m.x;
+      const dz = z - m.z;
+      if (dx * dx + dz * dz < m.clearing * m.clearing) return true;
+    }
+    return false;
+  }
+
+  private emitLandmarks(req: BuildRequest): void {
+    const hole = req.hole * req.cell;
+    this.sunEast = this.sunWest = 0;
+    for (const m of this.landmarks) {
+      const dx = m.x - req.originX;
+      const dz = m.z - req.originZ;
+      const away = Math.hypot(dx, dz);
+      if (away < req.plain || away > req.range || (Math.abs(dx) < hole && Math.abs(dz) < hole)) continue;
+      for (const b of m.boxes) this.pushBox(b.x - req.originX, b.y, b.z - req.originZ, b.width, b.height, b.top, b.side, FACING_MARGIN + 2 * req.cell);
+    }
+  }
+
+  private pushBox(x: number, y: number, z: number, w: number, height: number, top: number, side: number, margin: number): void {
+    const wide = w << CODE_WIDTH_SHIFT;
+    this.push(x, y + height, z, 0, top, FACE_TOP | wide);
+    if (x < margin) this.push(x + w, y, z, height, side, FACE_EAST | wide);
+    if (x + w > -margin) this.push(x, y, z, height, side, FACE_WEST | wide);
+    if (z < margin) this.push(x, y, z + w, height, side, FACE_SOUTH | wide);
+    if (z + w > -margin) this.push(x, y, z, height, side, FACE_NORTH | wide);
+  }
+
+  private keepBox(b: CellBox): void {
+    let o = this.boxesKept++ * BOX_FIELDS;
+    if (o === this.boxes.length) {
+      const grown = new Int32Array(o * 2);
+      grown.set(this.boxes);
+      this.boxes = grown;
+    }
+    const boxes = this.boxes;
+    boxes[o++] = b.width;
+    boxes[o++] = b.dx;
+    boxes[o++] = b.dz;
+    boxes[o++] = b.base;
+    boxes[o++] = b.height;
+    boxes[o++] = b.top;
+    boxes[o] = b.side;
   }
 
   /** The face of cell `a` towards its neighbour `b`, if `a` stands higher. (x, z) is the minimum corner of the shared edge. */
@@ -289,7 +356,9 @@ export class LevelBuilder {
   /** The inward face of the coarser cell containing fine cell (cx, cz), from this cell's height `e` up to its own. */
   private outerWall(e: number, cell: number, cx: number, cz: number, x: number, z: number, face: number): void {
     const src = this.source;
-    src.cell(cell * 2, Math.floor(cx / 2), Math.floor(cz / 2));
+    const ox = Math.floor(cx / 2);
+    const oz = Math.floor(cz / 2);
+    src.cell(cell * 2, ox, oz, this.cleared((ox + 0.5) * cell * 2, (oz + 0.5) * cell * 2));
     const height = src.y - e;
     if (height <= 0) return;
     this.push(x, e, z, height, src.ground - e > ROCK_STEP * cell * 2 ? src.rock : src.side, face);

@@ -16,6 +16,8 @@ const BUILD_BUDGET_MS = 2;
 const UPLOAD_QUADS = 16384;
 /** Detailed chunks stay loaded this far beyond the view distance. */
 const COVERAGE_MARGIN = 3;
+/** Small shapes are built from this far inside the view range outwards. */
+const PLAIN_MARGIN = 48;
 
 /**
  * Far-terrain layer: a level-of-detail landscape from the world generator alone, from the edge of
@@ -70,7 +72,7 @@ export function createFarLayer(ctx: RenderContext): FarLayerApi {
   }
 
   /** Start building the finest missing level, or else the one furthest off centre for its cell size. */
-  function schedule(s: FarBuildService, l: FarLayout, x: number, z: number): void {
+  function schedule(s: FarBuildService, l: FarLayout, x: number, z: number, plain: number): void {
     if (s.busy || arrived) return;
     let pick = -1;
     let worst = RECENTRE_CELLS;
@@ -91,7 +93,8 @@ export function createFarLayer(ctx: RenderContext): FarLayerApi {
     wantedId = nextId++;
     s.build({
       id: wantedId, level: pick, cell: spec.cell, half: spec.half, hole: spec.hole,
-      originX: snapOrigin(x, spec.cell), originZ: snapOrigin(z, spec.cell), range: l.range, outer: pick < l.levels.length - 1,
+      originX: snapOrigin(x, spec.cell), originZ: snapOrigin(z, spec.cell), range: l.range,
+      plain, outer: pick < l.levels.length - 1,
     });
   }
 
@@ -166,7 +169,7 @@ export function createFarLayer(ctx: RenderContext): FarLayerApi {
       for (let i = 0; i < meshes.length && room > 0; i++) room -= (meshes[i] as LevelMesh).advance(room);
       peakUpload = Math.max(peakUpload, (UPLOAD_QUADS - room) * INSTANCE_BYTES);
       updateCuts(wanted);
-      schedule(service, wanted, x, z);
+      schedule(service, wanted, x, z, c.env.viewRange - PLAIN_MARGIN);
 
       const view = Math.round(c.client.settings.viewDistance) + COVERAGE_MARGIN;
       if (updateCoverage(coverage, Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE), view, dt, isMeshed)) materials.coverage.needsUpdate = true;

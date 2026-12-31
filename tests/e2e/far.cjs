@@ -13,14 +13,17 @@ const only = process.argv.slice(3);
 const SEED = 1337;
 const PEAK = { x: -40, z: -1160 };
 
-/** `search` picks the highest column within that many blocks of (x, z); `look` is the point the camera faces. */
+/**
+ * `lift` holds the player that many blocks above the ground, as if gliding.
+ * `search` picks the highest column within that many blocks of (x, z); `look` is the point the camera faces.
+ */
 const VIEWS = [
   { name: 'panorama-day', ...PEAK, search: 60, look: { x: 180, z: -500 }, time: 0.45, pitch: -0.16, zoom: 14 },
   { name: 'panorama-dusk', ...PEAK, search: 60, look: { x: -600, z: -260 }, time: 0.74, pitch: -0.14, zoom: 14 },
   { name: 'panorama-night', ...PEAK, search: 60, look: { x: 180, z: -500 }, time: 0.0, pitch: -0.16, zoom: 14 },
-  { name: 'coast', x: 700, z: -416, search: 140, look: { x: 1060, z: -404 }, time: 0.4, pitch: -0.2, zoom: 12 },
+  { name: 'coast', x: 700, z: -416, search: 0, lift: 60, look: { x: 1060, z: -404 }, time: 0.4, pitch: -0.2, zoom: 12 },
   { name: 'ground', x: 85, z: -730, search: 0, look: { x: 232, z: -1153 }, time: 0.5, pitch: 0.06, zoom: 7 },
-  { name: 'lands', x: -700, z: 880, search: 120, look: { x: -1295, z: 1011 }, time: 0.55, pitch: -0.18, zoom: 14 },
+  { name: 'lands', x: -700, z: 880, search: 120, look: { x: -1295, z: 1011 }, time: 0.55, pitch: -0.18, zoom: 14, lift: 25 },
   { name: 'loading', x: 1126, z: 606, search: 120, look: { x: 1455, z: 521 }, time: 0.45, pitch: -0.2, zoom: 14, loading: true },
 ];
 
@@ -73,7 +76,17 @@ const VIEWS = [
             if (h > best.h) best = { x: v.x + dx, z: v.z + dz, h };
           }
         }
-        window.__dbg.teleport(best.x + 0.5, best.h + 1, best.z + 0.5);
+        window.__dbg.teleport(best.x + 0.5, best.h + 1 + (v.lift || 0), best.z + 0.5);
+        const p = c.game.player;
+        const held = { x: p.pos.x, y: p.pos.y, z: p.pos.z };
+        clearInterval(window.__hold);
+        window.__hold = v.lift
+          ? setInterval(() => {
+              Object.assign(p.pos, held);
+              Object.assign(p.prevPos, held);
+              Object.assign(p.vel, { x: 0, y: 0, z: 0 });
+            }, 4)
+          : 0;
         window.__dbg.setTime(v.time);
         c.input.yaw = Math.atan2(-(v.look.x - best.x), -(v.look.z - best.z));
         c.input.pitch = v.pitch;
@@ -115,10 +128,10 @@ const VIEWS = [
         await frame();
         out.low = { range: c.render.ctx.env.farRange, triangles: layer.stats().triangles };
         c.settings.quality = 'medium';
-        await until(() => layer.stats().ready);
+        await until(() => c.render.ctx.env.farRange < 1000 && layer.stats().range < 1000 && layer.stats().ready);
         out.medium = { range: c.render.ctx.env.farRange, ...layer.stats() };
         c.settings.quality = 'high';
-        await until(() => layer.stats().ready);
+        await until(() => layer.stats().range > 1000 && layer.stats().ready);
         out.high = { range: c.render.ctx.env.farRange, ...layer.stats() };
         return out;
       });

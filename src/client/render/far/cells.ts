@@ -3,7 +3,8 @@ import { Noise } from '../../../core/noise';
 import { hash2, hash32 } from '../../../core/rng';
 import { Bi } from '../../../sim/world/biomes';
 import type { WorldGenerator } from '../../../sim/world/types';
-import { LAVA_COLOR, biomeIndex, newShade, rockColor, scaleRgb, shadeCell, waterColor } from './palette';
+import { type Landmark, landmarkOf } from './landmarks';
+import { type CellBox, LAVA_COLOR, biomeIndex, newShade, rockColor, scaleRgb, shadeCell, waterColor } from './palette';
 
 export const KIND_LAND = 0;
 export const KIND_WATER = 1;
@@ -46,14 +47,16 @@ export class CellSource {
   top = 0;
   side = 0;
   rock = 0;
-  spire = 0;
-  spireColor = 0;
+  boxCount = 0;
 
   /** Generator columns sampled since construction, for statistics. */
   samples = 0;
 
+  private readonly landmarks = new Map<string, Landmark | null>();
   private readonly caches = new Map<number, RawCache>();
   private readonly shade = newShade();
+  /** The boxes standing on the cell; the first `boxCount` are valid. Their feet are measured from `ground`. */
+  readonly boxes: readonly CellBox[] = this.shade.boxes;
   private readonly hashSeed: number;
   // The generator's own tree patch and grove fields (see Flora), so distant clearings and groves are where the real ones are.
   private readonly patch: Noise;
@@ -96,8 +99,21 @@ export class CellSource {
     return h;
   }
 
-  /** Evaluate one cell into the result fields. */
-  cell(size: number, cx: number, cz: number): void {
+  /** Landmarks whose centre lies in a rectangle. */
+  landmarksIn(minX: number, minZ: number, maxX: number, maxZ: number, out: Landmark[]): void {
+    out.length = 0;
+    for (const poi of this.gen.poisInArea(minX, minZ, maxX, maxZ)) {
+      let mark = this.landmarks.get(poi.id);
+      if (mark === undefined) {
+        mark = landmarkOf(this.gen, poi);
+        this.landmarks.set(poi.id, mark);
+      }
+      if (mark) out.push(mark);
+    }
+  }
+
+  /** Evaluate one cell into the result fields. Nothing grows on a `cleared` cell. */
+  cell(size: number, cx: number, cz: number, cleared = false): void {
     const c = this.cacheFor(size);
     const floor = SL - 1;
     const hE = Math.max(floor, this.raw(c, size, cx + 1, cz));
@@ -107,8 +123,7 @@ export class CellSource {
     const h = this.raw(c, size, cx, cz);
     const biome = this.rawBiome;
     const r = hash2(this.hashSeed ^ size, cx, cz);
-    this.spire = 0;
-    this.spireColor = 0;
+    this.boxCount = 0;
 
     if (h < floor) {
       const x = cx * size + (size >> 1);
@@ -133,15 +148,14 @@ export class CellSource {
     const x = cx * size + (size >> 1);
     const z = cz * size + (size >> 1);
     const shade = this.shade;
-    shadeCell(shade, biome, h, steepest / size, size, r, this.patch.noise2(x / 75, z / 75), this.grove.noise2(x / 170, z / 170));
+    shadeCell(shade, biome, h, steepest / size, size, r, this.patch.noise2(x / 75, z / 75), this.grove.noise2(x / 170, z / 170), cleared);
     this.kind = KIND_LAND;
     this.ground = h + 1;
     this.y = h + 1 + shade.raise;
     this.top = shade.top;
     this.side = shade.side;
     this.rock = rockColor(biome, h, r);
-    this.spire = shade.spire;
-    this.spireColor = shade.spireColor;
+    this.boxCount = shade.boxCount;
   }
 
   /**

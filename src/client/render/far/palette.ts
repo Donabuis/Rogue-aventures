@@ -66,19 +66,52 @@ const ss = (e0: number, e1: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 
+/** A small block shape standing on a cell: a crown, a mushroom cap, a crystal, a roof. */
+export interface CellBox {
+  /** Width in blocks, 1..15, and the corner's offset within the cell. */
+  width: number;
+  dx: number;
+  dz: number;
+  /** Foot above the terrain surface, and height. */
+  base: number;
+  height: number;
+  top: number;
+  side: number;
+}
+
 export interface CellShade {
   /** Colour of the cell's top face. */
   top: number;
   /** Colour of its low side faces: an earthy slope, or the flank of a canopy. Tall faces use `rockColor`. */
   side: number;
-  /** Blocks the top is lifted above the ground by what grows there: canopy, mushroom caps. */
+  /** Blocks the top is lifted above the ground by what grows there: a closed canopy. */
   raise: number;
-  /** Height in blocks of a narrow feature standing on the cell (a crystal spire), or 0. */
-  spire: number;
-  spireColor: number;
+  /** Shapes standing on the cell; only the first `boxCount` are valid. */
+  readonly boxes: CellBox[];
+  boxCount: number;
 }
 
-export const newShade = (): CellShade => ({ top: 0, side: 0, raise: 0, spire: 0, spireColor: 0 });
+export const MAX_BOXES = 3;
+
+export const newShade = (): CellShade => ({
+  top: 0, side: 0, raise: 0, boxCount: 0,
+  boxes: Array.from({ length: MAX_BOXES }, () => ({ width: 1, dx: 0, dz: 0, base: 0, height: 0, top: 0, side: 0 })),
+});
+
+/** Add a box of the given width, centred on (u, v) in 0..1 across the cell and kept inside it. */
+function addBox(out: CellShade, cell: number, width: number, u: number, v: number, base: number, height: number, color: number, flank: number): void {
+  const b = out.boxes[out.boxCount++] as CellBox;
+  b.width = Math.min(15, width);
+  b.dx = Math.round((cell - b.width) * u);
+  b.dz = Math.round((cell - b.width) * v);
+  b.base = base;
+  b.height = Math.max(1, Math.round(height));
+  b.top = color;
+  b.side = flank;
+}
+
+/** Width in blocks of a crystal spire on a cell of the given size: thin, but wide enough to survive the distance. */
+const spireWidth = (cell: number): number => (cell <= 4 ? 1 : cell <= 8 ? 3 : cell <= 16 ? 4 : 6);
 
 /** Exposed rock of a biome, for tall side faces. `r` is a per-cell hash; strata show as slate bands. */
 export function rockColor(biome: number, y: number, r: number): number {
@@ -111,8 +144,9 @@ export function steepGradient(cell: number): number {
  * @param r        per-cell 32-bit hash
  * @param patch    tree patch noise at the cell, -1..1 (the generator's own, so clearings line up)
  * @param grove    grove noise at the cell, -1..1 (blossom and autumn groves)
+ * @param cleared  nothing grows here (a settlement)
  */
-export function shadeCell(out: CellShade, biome: number, ground: number, gradient: number, cell: number, r: number, patch: number, grove: number): void {
+export function shadeCell(out: CellShade, biome: number, ground: number, gradient: number, cell: number, r: number, patch: number, grove: number, cleared = false): void {
   const r1 = (r & 0xffff) / 65536;
   const r2 = (r >>> 16) / 65536;
   // Coarse cells average what fine cells pick between.
@@ -130,8 +164,10 @@ export function shadeCell(out: CellShade, biome: number, ground: number, gradien
   let leaf: number = C.oak;
   let leafSide = 0;
   let bare = steep;
-  out.spire = 0;
-  out.spireColor = 0;
+  /** Crowns taper to a point (conifers) or are round; or they are caps on stems. */
+  let growth: 'round' | 'cone' | 'cap' = 'round';
+  out.raise = 0;
+  out.boxCount = 0;
 
   switch (biome) {
     case Bi.MEADOW:
@@ -151,8 +187,9 @@ export function shadeCell(out: CellShade, biome: number, ground: number, gradien
       else if (ground >= 113) color = C.snow;
       else if (ground >= 100) color = C.frostGrass;
       cover = (0.62 + 0.25 * patch) * (1 - 0.7 * ss(112, 124, ground));
-      low = 8;
-      high = 13;
+      growth = 'cone';
+      low = 9;
+      high = 15;
       leaf = snowy ? mixRgb(C.snowyPine, C.snowyPineSide, 0.25) : C.pine;
       leafSide = snowy ? C.snowyPineSide : 0;
       break;
@@ -161,8 +198,9 @@ export function shadeCell(out: CellShade, biome: number, ground: number, gradien
       color = ground < SL ? C.ice : C.snow;
       soil = mixRgb(C.snow, C.stone, 0.25);
       cover = ground < SL ? 0 : patch > 0.25 ? 0.2 : 0.03;
+      growth = 'cone';
       low = 8;
-      high = 12;
+      high = 13;
       leaf = mixRgb(C.snowyPine, C.snowyPineSide, 0.25);
       leafSide = C.snowyPineSide;
       break;
@@ -181,8 +219,9 @@ export function shadeCell(out: CellShade, biome: number, ground: number, gradien
         color = soil = C.gravel;
       }
       cover = 0.34 * (1 - ss(100, 122, ground)) * (0.6 + 0.4 * patch);
-      low = 8;
-      high = 13;
+      growth = 'cone';
+      low = 9;
+      high = 15;
       leaf = ground >= 100 ? mixRgb(C.snowyPine, C.snowyPineSide, 0.25) : C.pine;
       leafSide = ground >= 100 ? C.snowyPineSide : 0;
       break;
@@ -239,14 +278,18 @@ export function shadeCell(out: CellShade, biome: number, ground: number, gradien
       high = r2 < 0.12 ? 14 : 11;
       leaf = r2 < 0.6 ? C.capRed : C.capBlue;
       leafSide = mixRgb(leaf, C.stem, 0.3);
+      growth = 'cap';
       break;
     case Bi.SHARDLANDS:
       color = blend(C.shardstone, C.gravel, 0.1);
       soil = C.shardRock;
       // Spires are far thinner than a cell: they stand on it instead of lifting it.
-      if (!steep && ground >= SL && r1 < (patch > 0.3 ? 0.2 : 0.08) * Math.min(2.5, cell / 4)) {
-        out.spire = (r >>> 29) === 0 ? 14 + ((r >>> 20) & 7) : 6 + ((r >>> 20) & 7);
-        out.spireColor = r2 < 0.6 ? C.crystalViolet : C.crystalBlue;
+      if (!steep && !cleared && ground >= SL && r1 < (patch > 0.3 ? 0.2 : 0.08) * Math.min(2.5, cell / 4)) {
+        const tall = (r >>> 29) === 0 ? 14 + ((r >>> 20) & 7) : 6 + ((r >>> 20) & 7);
+        const crystal = r2 < 0.6 ? C.crystalViolet : C.crystalBlue;
+        const w = spireWidth(cell);
+        addBox(out, cell, w, 0.5, 0.5, 0, tall, crystal, scaleRgb(crystal, 0.8));
+        if (tall > 12) addBox(out, cell, w, 0.5 + w / (cell - w), 0.5, 0, tall * 0.55, scaleRgb(crystal, 0.92), scaleRgb(crystal, 0.72));
       }
       break;
     case Bi.OCEAN:
@@ -262,35 +305,53 @@ export function shadeCell(out: CellShade, biome: number, ground: number, gradien
   if (bare) {
     out.top = rockColor(biome, ground, r);
     out.side = out.top;
-    out.raise = 0;
     return;
   }
 
   // Slight variation per cell plus a slow drift, so wide plains are not one flat colour.
   const vary = 0.95 + r2 * 0.1 + patch * 0.03;
-  let topColor = scaleRgb(color, vary);
-  let sideColor = scaleRgb(mixRgb(color, soil, 0.45), vary * 0.86);
-  let raise = 0;
-  if (cover > 0 && ground >= SL - 1) {
-    const crown = low + (high - low) * (((r >>> 8) & 255) / 255);
-    const flank = leafSide !== 0 ? leafSide : scaleRgb(leaf, 0.72);
-    if (cell <= 8) {
-      // Single crowns: a cell is under one or it is not. An 8 block cell holds a tree more often than a 4 block one.
-      const chance = cell <= 4 ? cover : 1 - (1 - cover) * (1 - cover) * (1 - cover * 0.5);
-      if (r1 < chance) {
-        raise = Math.round(crown);
-        topColor = scaleRgb(leaf, 0.9 + r2 * 0.14);
-        sideColor = flank;
-      }
-    } else {
-      // A canopy seen from afar: lift and tint by the share of ground it hides, unevenly.
-      const share = Math.min(1, cover * 1.15);
-      raise = Math.round(share * crown * (0.75 + r1 * 0.5));
-      topColor = mixRgb(topColor, scaleRgb(leaf, 0.84 + r2 * 0.16), share);
-      sideColor = mixRgb(sideColor, flank, share);
-    }
+  out.top = scaleRgb(color, vary);
+  out.side = scaleRgb(mixRgb(color, soil, 0.45), vary * 0.86);
+  if (cleared || cover <= 0 || ground < SL - 1) return;
+
+  const crown = low + (high - low) * (((r >>> 8) & 255) / 255);
+  const flank = leafSide !== 0 ? leafSide : scaleRgb(leaf, 0.72);
+  const leafTop = scaleRgb(leaf, 0.88 + r2 * 0.2);
+  const u = ((r >>> 4) & 15) / 15;
+  const v = ((r >>> 12) & 15) / 15;
+  if (cell > 8) {
+    // A canopy seen from afar: lift and tint by the share of ground it hides, unevenly, with crowns sticking out.
+    const share = Math.min(1, cover * 1.15);
+    out.raise = Math.round(share * crown * (0.5 + r1 * 0.5));
+    out.top = mixRgb(out.top, scaleRgb(leaf, 0.8 + r2 * 0.18), share);
+    out.side = mixRgb(out.side, flank, share);
+    if (cover > 0.05 && r1 < 0.1 + 0.5 * cover) addBox(out, cell, cell >> 1, u, v, out.raise, crown * (0.3 + 0.35 * r2), leafTop, flank);
+    return;
   }
-  out.top = topColor;
-  out.side = sideColor;
-  out.raise = raise;
+  // Single crowns: a cell holds one or it does not. An 8 block cell holds a tree more often than a 4 block one.
+  if (r1 >= (cell <= 4 ? cover : 1 - (1 - cover) * (1 - cover) * (1 - cover * 0.5))) return;
+  if (growth === 'cap') {
+    const w = cell <= 4 ? 1 : 2;
+    const capW = cell <= 4 ? 4 : 5 + ((r >>> 20) & 3);
+    const at = capW === cell ? 0.5 : u;
+    const stem = capW === cell ? 0.5 : (Math.round((cell - capW) * u) + (capW - w) / 2) / (cell - w);
+    addBox(out, cell, w, stem, stem, 0, crown * 0.7, C.stem, scaleRgb(C.stem, 0.8));
+    addBox(out, cell, capW, at, at, Math.round(crown * 0.6), crown * 0.3, leafTop, flank);
+    addBox(out, cell, capW - 2, stem, stem, Math.round(crown * 0.6) + Math.max(1, Math.round(crown * 0.3)), 1, scaleRgb(leafTop, 1.08), flank);
+  } else if (cover >= 0.5) {
+    // Closed forest: the canopy itself is the surface, with the tips of single trees above it.
+    out.raise = Math.round(crown * 0.62);
+    out.top = scaleRgb(leaf, 0.76 + r2 * 0.18);
+    out.side = flank;
+    if (((r >>> 24) & 7) > 4) return;
+    const w = growth === 'cone' ? cell >> 1 : cell - 2 - (cell >> 3);
+    addBox(out, cell, w, u, v, out.raise, growth === 'cone' ? crown * 0.55 : crown * 0.28, leafTop, flank);
+  } else {
+    // A single tree on open ground.
+    const w = Math.min(cell, 4 + (cell >> 3) + ((r >>> 20) & 1));
+    const foot = growth === 'cone' ? 1 : Math.round(crown * 0.35);
+    const full = Math.round(crown * (growth === 'cone' ? 0.5 : 0.45));
+    addBox(out, cell, w, 0.5, 0.5, foot, full, scaleRgb(leafTop, 0.92), flank);
+    addBox(out, cell, Math.max(2, w - 2), 0.5, 0.5, foot + full, crown - full - foot, leafTop, flank);
+  }
 }
