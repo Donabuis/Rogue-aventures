@@ -1,10 +1,15 @@
 import * as THREE from 'three';
+import { AERIAL_SKY_GLSL, aerialUniform } from './aerial';
 
 /**
  * Clouds: flat sheets of square cells high above the world, cut out of blocky noise. Up to three
  * sheets are stacked, each a little larger and lighter than the one below, so a cloud reads as a
- * stepped slab with a dark underside and a bright rim. The sheets follow the camera; the pattern
- * is anchored to the world and drifts with the wind.
+ * stepped slab with a dark underside and a bright rim. Cells on the side of a cloud that faces the
+ * sun are lit, those on the far side shaded, and the sun's glow soaks into the cells around it, so
+ * clouds catch the colours of sunrise and sunset. Towards the horizon they sink into the haze of the
+ * sky. The sheets follow the camera; the pattern is anchored to the world and drifts with the wind.
+ *
+ * Colours are linear.
  */
 export interface CloudLayers {
   readonly group: THREE.Group;
@@ -15,9 +20,11 @@ export interface CloudLayers {
     uCover: { value: number };
     uTop: { value: THREE.Vector3 };
     uBottom: { value: THREE.Vector3 };
+    /** Colour the sun adds to the cells it lights (already scaled by its strength). */
     uGlow: { value: THREE.Vector3 };
-    uGlowAmount: { value: number };
+    /** Direction towards the light that shapes the clouds (the sun by day, the moon at night) and how strongly it does, 0..1. */
     uSunDir: { value: THREE.Vector3 };
+    uFacing: { value: number };
     uOpacity: { value: number };
     /** Height of the lowest sheet above the camera. */
     uLift: { value: number };
@@ -54,14 +61,16 @@ uniform float uCover;
 uniform vec3 uTop;
 uniform vec3 uBottom;
 uniform vec3 uGlow;
-uniform float uGlowAmount;
 uniform vec3 uSunDir;
+uniform float uFacing;
 uniform float uOpacity;
 uniform float uLayer;
 uniform float uGrow;
 uniform float uShade;
 varying vec2 vLocal;
 varying vec3 vView;
+
+${AERIAL_SKY_GLSL}
 
 float hash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
@@ -78,34 +87,53 @@ float noise(vec2 x, float period) {
   return mix(mix(hash(i), hash(vec2(j.x, i.y)), f.x), mix(hash(vec2(i.x, j.y)), hash(j), f.x), f.y);
 }
 
+float density(vec2 cell) {
+  cell = mod(cell, ${CLOUD_WRAP_CELLS.toFixed(1)}) + 0.5;
+  return 0.62 * noise(cell / 8.0, ${(CLOUD_WRAP_CELLS / 8).toFixed(1)})
+    + 0.30 * noise(cell / 4.0 + 37.0, ${(CLOUD_WRAP_CELLS / 4).toFixed(1)})
+    + 0.08 * hash(cell);
+}
+
 void main() {
   float dist = length(vLocal);
   float fade = 1.0 - smoothstep(${(RADIUS * 0.4).toFixed(1)}, ${(RADIUS * 0.95).toFixed(1)}, dist);
   if (fade <= 0.0) discard;
-  vec2 cell = mod(floor((vLocal + uOffset) / ${CLOUD_CELL.toFixed(1)}), ${CLOUD_WRAP_CELLS.toFixed(1)}) + 0.5;
-  float n = 0.62 * noise(cell / 8.0, ${(CLOUD_WRAP_CELLS / 8).toFixed(1)})
-    + 0.30 * noise(cell / 4.0 + 37.0, ${(CLOUD_WRAP_CELLS / 4).toFixed(1)})
-    + 0.08 * hash(cell);
+  vec2 cell = floor((vLocal + uOffset) / ${CLOUD_CELL.toFixed(1)});
+  float n = density(cell);
   float threshold = 0.76 - 0.56 * uCover - uGrow;
   if (n < threshold) discard;
-  vec3 col = mix(uBottom, uTop, uShade);
+  float depth = smoothstep(threshold, threshold + 0.2, n);
+  // The cloud thins out towards the sun on its lit side and thickens on its shaded side.
+  vec2 sunStep = uSunDir.xz / max(length(uSunDir.xz), 0.05);
+  float facing = clamp((n - density(cell + floor(sunStep * 2.0 + 0.5))) * 5.0, -1.0, 1.0) * uFacing;
+  float lit = clamp(uShade * 0.75 + 0.25 + facing * (0.3 + 0.25 * uShade), 0.0, 1.0);
+  vec3 col = mix(uBottom, uTop, lit);
   // Thick middles are darker from below.
-  col *= 1.0 - 0.22 * (1.0 - uShade) * smoothstep(threshold, threshold + 0.2, n);
-  float sunward = max(dot(normalize(vView), uSunDir), 0.0);
-  col += uGlow * uGlowAmount * 0.35 * pow(sunward, 6.0);
-  gl_FragColor = vec4(col, fade * uOpacity);
+  col *= 1.0 - 0.26 * (1.0 - uShade) * depth;
+  vec3 dir = normalize(vView);
+  float sunward = max(dot(dir, uSunDir), 0.0);
+  // Sunlight soaks through thin cells near the sun and edges every lit cell.
+  col += uGlow * (0.5 * pow(sunward, 5.0) * (1.0 - 0.6 * depth) + 0.3 * max(facing, 0.0) * (0.35 + 0.65 * sunward));
+  // Far clouds take the colour of the air in front of them.
+  float haze = smoothstep(${(RADIUS * 0.16).toFixed(1)}, ${(RADIUS * 0.8).toFixed(1)}, dist);
+  col = mix(col, aerialSky(dir), haze * 0.82);
+  // The sun burns through the cloud in front of it.
+  gl_FragColor = vec4(col, fade * uOpacity * (1.0 - 0.55 * uFacing * pow(sunward, 500.0)));
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
 }
 `;
 
 export function createCloudLayers(): CloudLayers {
-  const uniforms: CloudLayers['uniforms'] = {
+  const uniforms: CloudLayers['uniforms'] & { aerial: { value: Float32Array } } = {
+    aerial: aerialUniform,
     uOffset: { value: new THREE.Vector2() },
     uCover: { value: 0.3 },
     uTop: { value: new THREE.Vector3(1, 1, 1) },
     uBottom: { value: new THREE.Vector3(0.76, 0.8, 0.87) },
-    uGlow: { value: new THREE.Vector3(1, 0.9, 0.7) },
-    uGlowAmount: { value: 0 },
+    uGlow: { value: new THREE.Vector3(0, 0, 0) },
     uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+    uFacing: { value: 1 },
     uOpacity: { value: 1 },
     uLift: { value: 150 },
   };
