@@ -94,7 +94,8 @@ export function wornLook(equipment: Partial<Record<EquipSlot, ItemStack | null>>
   return { head, chest, legs, feet, ring, amulet };
 }
 
-const pieceSignature = (p: WornPiece | null): string => (p ? `${p.family[0]}${p.tier}${p.rarity}${p.tint >= 0 ? p.tint.toString(16) : ''}` : '-');
+/** Equal for two pieces exactly when they look the same. */
+export const pieceSignature = (p: WornPiece | null): string => (p ? `${p.family[0]}${p.tier}${p.rarity}${p.tint >= 0 ? p.tint.toString(16) : ''}` : '-');
 
 /**
  * A string that is equal for two looks exactly when they draw the same: the geometry cache key of

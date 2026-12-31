@@ -27,7 +27,7 @@ const TIERS = ['worn', 'copper', 'iron', 'silver', 'starmetal', 'sunstone', 'voi
   try {
     await t.ready();
 
-    // A flat, dry and open patch of ground for the stage: nothing solid above it that could hide the line-up or push the camera in.
+    // A flat, dry and open patch of ground for the stage: the flattest one near the spawn.
     const candidates = await t.eval(() => {
       const g = window.__client.game;
       const p = g.player.pos;
@@ -50,37 +50,17 @@ const TIERS = ['worn', 'copper', 'iron', 'silver', 'starmetal', 'sunstone', 'voi
       return list.sort((a, b) => a.score - b.score).slice(0, 12);
     });
     const terrainReady = () => t.page.waitForFunction(() => window.__client.terrain.isReady() && window.__client.terrain.stats().pending < 8, null, { timeout: 180000 }).catch(() => {});
-    let stage = null;
-    for (const cand of candidates) {
-      await t.eval((c) => window.__dbg.teleport(c.x, 90, c.z), cand);
-      await terrainReady();
-      const above = await t.eval((c) => {
-        const w = window.__client.game.world;
-        let n = 0;
-        for (let x = -14; x <= 14; x++) {
-          for (let z = -10; z <= 14; z++) {
-            const bx = Math.floor(c.x + x);
-            const bz = Math.floor(c.z + z);
-            const y = w.generator.surfaceHeight(bx, bz);
-            for (let dy = 3; dy <= 12; dy++) if (w.isSolid(bx, y + dy, bz)) n++;
-          }
-        }
-        return n;
-      }, cand);
-      console.log('candidate', JSON.stringify(cand), 'blocks overhead', above);
-      if (above === 0) {
-        stage = cand;
-        break;
-      }
-    }
-    if (!stage) throw new Error('no open, flat stage found');
-    // Tidy the stage: ruins and markers on it go, and the ground they replaced becomes the lawn around it again.
+    const stage = candidates[0];
+    if (!stage) throw new Error('no flat, dry stage found');
+    await t.eval((c) => window.__dbg.teleport(c.x, 90, c.z), stage);
+    await terrainReady();
+    // Clear the stage: trees, ruins and markers on it go, and the ground they replaced becomes the lawn around it again.
     await t.eval((c) => {
       const w = window.__client.game.world;
       const tops = new Map();
       const cols = [];
-      for (let x = -14; x <= 14; x++) {
-        for (let z = -10; z <= 14; z++) {
+      for (let x = -16; x <= 16; x++) {
+        for (let z = -12; z <= 16; z++) {
           const bx = Math.floor(c.x + x);
           const bz = Math.floor(c.z + z);
           const y = w.generator.surfaceHeight(bx, bz);
@@ -91,7 +71,7 @@ const TIERS = ['worn', 'copper', 'iron', 'silver', 'starmetal', 'sunstone', 'voi
       }
       const lawn = [...tops.entries()].sort((a, b) => b[1] - a[1])[0][0];
       for (const [bx, y, bz] of cols) {
-        for (let dy = 1; dy <= 3; dy++) if (w.isSolid(bx, y + dy, bz)) w.setBlock(bx, y + dy, bz, 0);
+        for (let dy = 1; dy <= 26; dy++) if (w.getBlock(bx, y + dy, bz) !== 0) w.setBlock(bx, y + dy, bz, 0);
         if (w.getBlock(bx, y, bz) !== lawn) w.setBlock(bx, y, bz, lawn);
       }
     }, stage);
