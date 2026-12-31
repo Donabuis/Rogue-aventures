@@ -5,7 +5,7 @@ import { blockIndex } from '../../../sim/world/chunk';
 import { createWorldGenerator } from '../../../sim/world/generator';
 import { loadContent } from '../../../content/load';
 import {
-  type ChunkMesh, DEPTH_SCALE, LIGHT_SCALE, LIQUID_DROP, type MeshPart, PACK_ALPHA_SHIFT, PACK_LIQUID, SHORE_SCALE, WAVE_GRID, meshChunk, topLayer,
+  type ChunkMesh, DEPTH_SCALE, LIGHT_SCALE, LIQUID_DROP, type MeshPart, PACK_ALPHA_SHIFT, PACK_LIQUID, SEAM_OVERLAP, SHORE_SCALE, WAVE_GRID, meshChunk, topLayer,
 } from './mesher';
 import { FINE_BITS, HEIGHT_SCALE, plantShape } from './plants';
 import { PROP_BLOCKS, propShape } from './props';
@@ -31,13 +31,15 @@ interface Vert {
   x: number; y: number; z: number; nx: number; ny: number; nz: number;
   sky: number; block: number; ao: number; liquid: boolean; alpha: number; glow: number;
 }
+/** Undo the overlap that closes cracks between faces, so the tests can speak in whole blocks. */
+const snap = (v: number): number => (Math.abs(v - Math.round(v)) < SEAM_OVERLAP * 1.05 ? Math.round(v) : v);
 function verts(p: MeshPart | null): Vert[] {
   const out: Vert[] = [];
   if (!p) return out;
   for (let i = 0; i < p.vertexCount; i++) {
     const packed = p.light[i * 4 + 2] as number;
     out.push({
-      x: p.positions[i * 3] as number, y: p.positions[i * 3 + 1] as number, z: p.positions[i * 3 + 2] as number,
+      x: snap(p.positions[i * 3] as number), y: snap(p.positions[i * 3 + 1] as number), z: snap(p.positions[i * 3 + 2] as number),
       nx: Math.sign(p.normals[i * 3] as number), ny: Math.sign(p.normals[i * 3 + 1] as number), nz: Math.sign(p.normals[i * 3 + 2] as number),
       sky: p.light[i * 4] as number, block: p.light[i * 4 + 1] as number, ao: packed & 3, liquid: (packed & PACK_LIQUID) !== 0,
       alpha: packed >> PACK_ALPHA_SHIFT, glow: p.light[i * 4 + 3] as number,
@@ -68,8 +70,9 @@ describe('chunk mesher', () => {
     expect(tris(p)).toBe(12);
     expect(p.vertexCount).toBe(24);
     expect(windingMatchesNormals(p)).toBe(true);
-    expect(p.minY).toBe(10);
-    expect(p.maxY).toBe(11);
+    // Each face reaches a hair over its edges, so faces that meet leave no crack.
+    expect(p.minY).toBeCloseTo(10 - SEAM_OVERLAP, 5);
+    expect(p.maxY).toBeCloseTo(11 + SEAM_OVERLAP, 5);
     for (const v of verts(p)) {
       expect(v.ao).toBe(3);
       expect(v.x === 5 || v.x === 6).toBe(true);

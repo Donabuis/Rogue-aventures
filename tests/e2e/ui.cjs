@@ -178,7 +178,8 @@ async function titleAndGame() {
       c.game.player.vitals.hp = 90;
       c.settings.showFps = false;
     });
-    await frames(t, 3);
+    // The read-out follows on the slow HUD tick, which takes a few frames on a software renderer.
+    await t.page.waitForFunction(() => !document.querySelector('.ra-fps')?.getClientRects().length, null, { timeout: 5000 }).catch(() => {});
     check(!(await visible(t, '.ra-fps')) && !(await t.eval(() => document.querySelector('.ra-lowhp').classList.contains('ra-on'))), 'glow and read-out switch off again');
 
     // Windows: pause, settings, rebinding, registered panels.
@@ -206,7 +207,7 @@ async function titleAndGame() {
       check(off.every((v) => v === false) && on.every((v) => v === true), `the "${label}" switch turns settings.${key} off and on, and persists`);
     }
     await t.page.click('.ra-tab:nth-child(2)');
-    await t.page.click('.ra-bind:nth-child(1) .ra-bind-key');
+    await t.page.click('.ra-bind:has(.ra-bind-label:text-is("Jump")) .ra-bind-key');
     await t.page.keyboard.press('KeyE');
     await frames(t, 1);
     check((await t.eval(() => window.__client.input.bindingsFor('jump')[0])) === 'KeyE', 'rebinding jump to E is stored');
@@ -246,7 +247,7 @@ async function titleAndGame() {
     // Death and respawn.
     await t.eval(() => {
       const g = window.__client.game;
-      g.combat.kill(g.player, g.entities.all().find((e) => e.creature) ?? null);
+      g.combat.kill(g.player, g.entities.all().find((e) => e.name === 'Cinder Warden') ?? null);
     });
     await t.step(2);
     await t.page.waitForTimeout(1300);

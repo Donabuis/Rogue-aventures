@@ -27,6 +27,8 @@ import { FACE_BOTTOM, FACE_SIDE, FACE_TOP, SC, surfaceOf } from './surface';
 
 /** Blocks of neighbour data used on each side: the reach of the brightest light plus one sample cell. */
 export const LIGHT_PAD = 15;
+/** Solid faces are drawn this much larger on every side, in blocks: too little to see, enough to close hairline cracks. */
+export const SEAM_OVERLAP = 0.002;
 /** How far a liquid surface sits below the top of its block. */
 export const LIQUID_DROP = 0.125;
 /** Light levels are stored per vertex as 0..LIGHT_SCALE (four times the 0..15 cell level). */
@@ -995,25 +997,29 @@ function sweep(dir: number, y0: number, y1: number): void {
         }
         faces -= w * h;
 
+        // Merged quads meet others halfway along their edges, where rounding would let the background show through.
+        const o = T_LIQUID[id] || T_BLEND[id] ? 0 : SEAM_OVERLAP;
+        const a0 = a - o;
+        const a1 = a + w + o;
         if (axis === 1) {
           const y = y0 + plane - (positive && T_LIQUID[id] ? LIQUID_DROP : 0);
-          qx[0] = a; qy[0] = y; qz[0] = b;
-          qx[1] = a + w; qy[1] = y; qz[1] = b;
-          qx[2] = a + w; qy[2] = y; qz[2] = b + h;
-          qx[3] = a; qy[3] = y; qz[3] = b + h;
+          qx[0] = a0; qy[0] = y; qz[0] = b - o;
+          qx[1] = a1; qy[1] = y; qz[1] = b - o;
+          qx[2] = a1; qy[2] = y; qz[2] = b + h + o;
+          qx[3] = a0; qy[3] = y; qz[3] = b + h + o;
         } else {
-          const yb0 = y0 + b;
-          const yb1 = y0 + b + h - (ka & KEY_SURFACE ? LIQUID_DROP : 0);
+          const yb0 = y0 + b - o;
+          const yb1 = y0 + b + h + o - (ka & KEY_SURFACE ? LIQUID_DROP : 0);
           if (axis === 0) {
-            qx[0] = plane; qy[0] = yb0; qz[0] = a;
-            qx[1] = plane; qy[1] = yb0; qz[1] = a + w;
-            qx[2] = plane; qy[2] = yb1; qz[2] = a + w;
-            qx[3] = plane; qy[3] = yb1; qz[3] = a;
+            qx[0] = plane; qy[0] = yb0; qz[0] = a0;
+            qx[1] = plane; qy[1] = yb0; qz[1] = a1;
+            qx[2] = plane; qy[2] = yb1; qz[2] = a1;
+            qx[3] = plane; qy[3] = yb1; qz[3] = a0;
           } else {
-            qx[0] = a; qy[0] = yb0; qz[0] = plane;
-            qx[1] = a + w; qy[1] = yb0; qz[1] = plane;
-            qx[2] = a + w; qy[2] = yb1; qz[2] = plane;
-            qx[3] = a; qy[3] = yb1; qz[3] = plane;
+            qx[0] = a0; qy[0] = yb0; qz[0] = plane;
+            qx[1] = a1; qy[1] = yb0; qz[1] = plane;
+            qx[2] = a1; qy[2] = yb1; qz[2] = plane;
+            qx[3] = a0; qy[3] = yb1; qz[3] = plane;
           }
         }
         emitQuad(id, dir, ka, ks, kb, kd, kf);
