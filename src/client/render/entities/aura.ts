@@ -153,7 +153,7 @@ export class AuraField {
       const cy = y + height + 0.24 + Math.sin(time * 1.7) * 0.05;
       const cx = x + Math.cos(a) * cr;
       const cz = z + Math.sin(a) * cr;
-      this.voxel(cx, cy + tall * s, cz, s, s * 2 * tall, -a, 0, color, 1.2 * opacity);
+      this.voxel(cx, cy + tall * s, cz, s, s * 2 * tall, -a, 0, color, 0.7 * opacity);
       this.voxel(cx, cy + tall * s * 2.3, cz, s * 0.5, s * 0.9, -a, 0, color, 2 * opacity);
     }
   }

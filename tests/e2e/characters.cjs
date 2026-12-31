@@ -224,7 +224,7 @@ const TIERS = ['worn', 'copper', 'iron', 'silver', 'starmetal', 'sunstone', 'voi
       }));
       return out;
     };
-    await shoot('armour', armourSpecs, front(8.6));
+    await shoot('armour', armourSpecs, front(9.8));
 
     // 4: weapon tiers. Front row: sword and shield of every tier. Back row: other weapon types and uniques.
     const others = [
