@@ -79,7 +79,8 @@ export function createBuildHud(client: Client, ui: UiApi): BuildHud {
   const plate = h('div', 'ra-build-plate');
   plate.hidden = true;
   const setPlate = textBinding(plate);
-  const night = h('div', 'ra-build-night', h('span', null, 'The night passes...'));
+  // Sleep covers the whole interface, so it is an element of its own above the rest.
+  const night = h('div', 'ra-ui ra-build-night', 'The night passes...');
   night.hidden = true;
   const setNight = styleBinding(night, 'opacity');
   const toggle = h('button', 'ra-build-toggle', icon('hammer', undefined, 24));
@@ -94,11 +95,11 @@ export function createBuildHud(client: Client, ui: UiApi): BuildHud {
     if (game && p && !ui.isBlocking()) game.building.setBuildMode(p, !game.building.isBuildMode(p));
   });
 
-  const root = h('div', 'ra-ui ra-build', bar, ring, plate, toggle, night);
+  const root = h('div', 'ra-ui ra-build', bar, ring, plate, toggle);
   // The page gives every child of #ui pointer events; only the bar and the button want them.
   root.style.pointerEvents = 'none';
   root.hidden = true;
-  client.uiRoot.append(root);
+  client.uiRoot.append(root, night);
 
   const shown = (el: HTMLElement, on: boolean): void => {
     if (el.hidden === on) el.hidden = !on;
@@ -182,6 +183,7 @@ export function createBuildHud(client: Client, ui: UiApi): BuildHud {
       unsubs = [];
       game = null;
       root.hidden = true;
+      night.hidden = true;
     },
     update(): void {
       const g = game;
@@ -191,6 +193,7 @@ export function createBuildHud(client: Client, ui: UiApi): BuildHud {
       if (!live || !g || !p) {
         // Whatever covered the game may have been the sign window.
         signAt = null;
+        shown(night, false);
         return;
       }
 
