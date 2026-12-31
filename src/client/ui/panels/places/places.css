@@ -18,7 +18,7 @@
 .ra-pl-entry .ra-pl-line { margin: calc(var(--u) * 3) 0 0; font: 500 calc(var(--u) * 13)/1.45 var(--ra-font); color: var(--ra-parch-dim); }
 
 /* --- HUD ---------------------------------------------------------------------------------------- */
-.ra-pl-hud { position: absolute; inset: 0; z-index: 9; pointer-events: none; color: var(--ra-parch); }
+.ra-pl-hud { position: absolute; inset: 0; z-index: 9; color: var(--ra-parch); }
 .ra-pl-hud[hidden] { display: none; }
 .ra-pl-hud * { box-sizing: border-box; }
 .ra-pl-tracker { position: absolute; left: calc(calc(var(--u) * 16) + env(safe-area-inset-left, 0px)); top: calc(calc(var(--u) * 132) + env(safe-area-inset-top, 0px)); display: flex; align-items: center; gap: calc(var(--u) * 10); min-width: calc(var(--u) * 210); max-width: calc(var(--u) * 300); padding: calc(var(--u) * 8) calc(var(--u) * 13) calc(var(--u) * 9) calc(var(--u) * 10); background: var(--ra-glass); box-shadow: inset calc(var(--u) * 3) 0 0 0 var(--ra-bad); opacity: 0; transform: translateX(calc(var(--u) * -14)); transition: opacity 0.35s, transform 0.35s; }

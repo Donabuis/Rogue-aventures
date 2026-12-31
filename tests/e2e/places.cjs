@@ -90,6 +90,7 @@ const { launch, FAST } = require('./harness.cjs');
     await until((id) => window.__client.game.places.tracked()?.poiId === id, camp.id);
     await t.wait(3000);
     check(await t.eval(() => /0 \/ \d+ defeated/.test(document.querySelector('.ra-pl-tracker.ra-on .ra-pl-count')?.textContent ?? '')), 'progress notice shown');
+    check(await t.eval(() => document.elementFromPoint(innerWidth / 2, innerHeight / 2) === window.__client.canvas), 'mouse clicks still reach the game');
     console.log('screenshot', await t.shot('places-camp'));
 
     const cleared = await t.eval((id) => {

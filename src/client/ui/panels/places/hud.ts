@@ -28,6 +28,8 @@ export function createPlacesHud(client: Client, ui: UiApi): PlacesHud {
   const channel = h('div', 'ra-pl-channel', channelText, h('div', 'ra-pl-bar', channelFill));
   const root = h('div', 'ra-pl-hud', tracker, channel);
   root.hidden = true;
+  // The page gives every child of #ui pointer events, which would take the clicks meant for the game.
+  root.style.pointerEvents = 'none';
   client.uiRoot.append(root);
 
   const showTracker = classBinding(tracker, 'ra-on');
