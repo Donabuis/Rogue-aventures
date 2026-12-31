@@ -1,0 +1,46 @@
+/* Companions: the window, the HUD frame under the player's bars and the trust meter under the crosshair. */
+.ra-pet-list { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 12); padding: calc(var(--u) * 2); }
+.ra-pet-card { --ra-edge: var(--ra-slate-600); --ra-px: 0 calc(var(--ra-b) * -1) 0 0 var(--ra-edge), 0 var(--ra-b) 0 0 var(--ra-edge), calc(var(--ra-b) * -1) 0 0 0 var(--ra-edge), var(--ra-b) 0 0 0 var(--ra-edge); box-shadow: var(--ra-px); min-width: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 8); padding: calc(var(--u) * 11) calc(var(--u) * 12); background: var(--ra-slate-800); }
+.ra-pet-card.ra-pet-out { --ra-edge: var(--ra-ember); }
+.ra-pet-top { display: flex; align-items: flex-start; gap: calc(var(--u) * 12); }
+.ra-pet-portrait { flex: none; display: flex; align-items: center; justify-content: center; width: calc(var(--u) * 54); height: calc(var(--u) * 54); background: var(--ra-slate-950); }
+.ra-pet-id { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 3); }
+.ra-pet-name { font: 800 calc(var(--u) * 16)/1.2 var(--ra-font-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ra-pet-meta { font: 700 calc(var(--u) * 10.5)/1.3 var(--ra-font); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ra-parch-dim); }
+.ra-pet-role { display: flex; align-items: center; gap: calc(var(--u) * 5); font: 700 calc(var(--u) * 12)/1.3 var(--ra-font); }
+.ra-pet-state { flex: none; padding: calc(var(--u) * 3) calc(var(--u) * 7); font: 800 calc(var(--u) * 10)/1.2 var(--ra-font); letter-spacing: 0.06em; text-transform: uppercase; font-variant-numeric: tabular-nums; color: var(--ra-parch-dim); background: var(--ra-slate-950); }
+.ra-pet-out .ra-pet-state { color: var(--ra-ember-ink); background: var(--ra-ember); }
+.ra-pet-recovering .ra-pet-state { color: #fff; background: var(--ra-hp-lo); }
+.ra-pet-xprow { display: flex; align-items: center; gap: calc(var(--u) * 9); font: 700 calc(var(--u) * 11)/1 var(--ra-font); font-variant-numeric: tabular-nums; color: var(--ra-parch-dim); }
+.ra-pet-xprow .ra-bar { flex: 1; }
+.ra-pet-text { font: 500 calc(var(--u) * 12)/1.4 var(--ra-font); color: var(--ra-parch-dim); }
+.ra-pet-actions { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 8); margin-top: auto; }
+.ra-pet-rename { display: flex; align-items: center; gap: calc(var(--u) * 8); }
+.ra-pet-rename .ra-input { flex: 1; min-width: 0; }
+.ra-pet-food { display: inline-flex; align-items: center; gap: calc(var(--u) * 5); }
+.ra-pet-empty { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 12); padding: calc(var(--u) * 28) calc(var(--u) * 24); text-align: center; }
+.ra-compact .ra-pet-list { grid-template-columns: minmax(0, 1fr); }
+
+.ra-pet-hud { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
+.ra-pet-frame { position: absolute; left: calc(calc(var(--u) * 14) + env(safe-area-inset-left, 0px)); top: calc(var(--u) * 92); width: calc(var(--u) * 214); display: flex; align-items: center; gap: calc(var(--u) * 9); padding: calc(var(--u) * 6) calc(var(--u) * 9) calc(var(--u) * 6) calc(var(--u) * 7); --ra-edge: var(--ra-slate-500); }
+.ra-pet-frame.ra-frame::before, .ra-pet-frame.ra-frame::after { display: none; }
+.ra-pet-frame .ra-pet-face { flex: none; display: flex; }
+.ra-pet-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 5); }
+.ra-pet-line { display: flex; align-items: baseline; gap: calc(var(--u) * 6); white-space: nowrap; text-shadow: var(--ra-text-shadow); }
+.ra-pet-line .ra-pet-name { font-size: calc(var(--u) * 13); }
+.ra-pet-level { margin-left: auto; font: 700 calc(var(--u) * 10.5)/1 var(--ra-font); color: var(--ra-parch-dim); }
+.ra-pet-frame .ra-bar { height: calc(var(--u) * 7); }
+.ra-pet-frame .ra-bar-fill { background: var(--ra-good); }
+.ra-pet-frame.ra-pet-hurt .ra-bar-fill { background: var(--ra-hp); }
+.ra-pet-frame.ra-pet-down { opacity: 0.85; }
+.ra-pet-frame.ra-pet-down .ra-pet-face { filter: grayscale(1) brightness(0.6); }
+.ra-pet-order { display: flex; align-items: center; gap: calc(var(--u) * 5); font: 700 calc(var(--u) * 10.5)/1 var(--ra-font); color: var(--ra-parch-dim); }
+.ra-pet-order .ra-key { font-size: calc(var(--u) * 9.5); }
+.ra-pet-order .ra-pet-ride { margin-left: auto; display: inline-flex; align-items: center; gap: calc(var(--u) * 5); color: var(--ra-ember-hi); }
+
+.ra-pet-trust { position: absolute; left: 50%; top: 63.5%; width: calc(var(--u) * 220); transform: translateX(-50%); display: flex; flex-direction: column; gap: calc(var(--u) * 6); padding: calc(var(--u) * 7) calc(var(--u) * 11) calc(var(--u) * 9); background: var(--ra-glass); }
+.ra-pet-trust.ra-frame::before, .ra-pet-trust.ra-frame::after { display: none; }
+.ra-pet-trust-head { display: flex; align-items: center; gap: calc(var(--u) * 6); font: 700 calc(var(--u) * 12)/1.1 var(--ra-font); text-shadow: var(--ra-text-shadow); white-space: nowrap; }
+.ra-pet-trust-note { margin-left: auto; color: var(--ra-parch-dim); font-variant-numeric: tabular-nums; }
+.ra-pet-trust .ra-bar { height: calc(var(--u) * 9); }
+.ra-pet-trust .ra-bar-fill { background: linear-gradient(to right, #d8567c, #ff9db6); transition: transform 0.35s ease-out; }
