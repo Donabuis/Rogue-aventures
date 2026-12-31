@@ -7,6 +7,8 @@ import { rolePortrait, standingBar } from './parts';
 
 export function dialogPanel(client: Client, ui: UiApi): PanelDef {
   let subs: Array<() => void> = [];
+  /** Context of the window as last built: talking to someone else while it is open builds it anew. */
+  let shown: PanelContext | null = null;
 
   function choose(ctx: PanelContext, id: string): void {
     const game = ctx.game;
@@ -40,7 +42,7 @@ export function dialogPanel(client: Client, ui: UiApi): PanelDef {
       if (!game) return;
       subs = [
         game.events.on('npc:dialog', ({ conversation }) => {
-          if (conversation) ctx.rerender();
+          if (conversation) shown?.rerender();
           else ui.closePanel('dialog');
         }),
         client.input.onKey((code) => {
@@ -51,6 +53,7 @@ export function dialogPanel(client: Client, ui: UiApi): PanelDef {
       ];
     },
     render(container, ctx): void {
+      shown = ctx;
       const game = ctx.game;
       const player = game?.player;
       const talk = game?.npcs.conversation();
@@ -68,6 +71,7 @@ export function dialogPanel(client: Client, ui: UiApi): PanelDef {
     onClose(): void {
       for (const off of subs) off();
       subs = [];
+      shown = null;
       client.game?.npcs.endConversation();
     },
   };
