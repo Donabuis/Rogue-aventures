@@ -113,6 +113,8 @@ const SECOND_BIOME = { x: 318, z: 61 };
     await t.eval(() => {
       window.__client.game.time.timeScale = 0;
       window.__dbg.setTime(0.45);
+      // A pack kills a level 1 player within seconds, and then nobody hunts them any more.
+      window.__client.game.player.combat.iframes = 3600;
     });
     await waitForTerrain();
 
