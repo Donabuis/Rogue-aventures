@@ -209,7 +209,7 @@ export class TreeArt {
         const ez = z + DIR_Z[dir] * spread * sign;
         const ey = y + s + d.int(3, 5);
         c.line(x, y + s, z, ex, ey, ez, log);
-        c.blob(ex, ey + 1, ez, d.range(2.3, 2.9), d.range(1.8, 2.3), -1, this.foliage());
+        c.blob(ex, ey + 1, ez, d.range(2.3, 2.9), d.range(2.1, 2.7), -1.4, this.foliage());
       }
       this.roots(x, y, z, d.int(1, 2), 1, log);
       return;
@@ -222,7 +222,7 @@ export class TreeArt {
       for (let k = 0; k < limbs; k++) {
         this.limb(x, y + h - 1, z, a0 + (k * TAU) / limbs + d.range(-0.4, 0.4), d.range(2.2, 3.3), d.int(1, 3), d.range(2.2, 2.9), d.range(1.6, 2.1), log);
       }
-      c.blob(x, y + h + 2, z, d.range(2.2, 2.8), 1.9, -1, this.foliage());
+      c.blob(x, y + h + 2, z, d.range(2.3, 2.9), d.range(2.2, 2.8), -1, this.foliage());
       this.roots(x, y, z, d.int(2, 3), 2, log);
       return;
     }
@@ -230,7 +230,7 @@ export class TreeArt {
     this.stem(x, y, z, h, d.chance(0.3) ? d.int(1, 2) : 0, d.int(0, 7), log);
     const tx = this.tx;
     const tz = this.tz;
-    c.blob(tx, y + h, tz, d.range(2.4, 3), d.range(1.9, 2.4), -1, this.foliage());
+    c.blob(tx, y + h, tz, d.range(2.4, 3), d.range(2.6, 3.3), -1, this.foliage());
     const lobes = d.int(2, 3);
     const a0 = d.next() * TAU;
     for (let k = 0; k < lobes; k++) {
@@ -256,7 +256,7 @@ export class TreeArt {
       const oz = Math.sin(a) > 0 ? 1 : 0;
       this.limb(x + ox, y + h - d.int(1, 4), z + oz, a, d.range(3.4, 5.2), d.int(1, 3), d.range(2.8, 3.5), d.range(2, 2.5), log);
     }
-    this.c.blob(x + 0.5, y + h + 1, z + 0.5, d.range(3.6, 4.2), d.range(2.6, 3.1), -1, this.foliage());
+    this.c.blob(x + 0.5, y + h + 1, z + 0.5, d.range(3.6, 4.2), d.range(3.3, 4), -1, this.foliage());
   }
 
   /** Birch: slender and tall, a narrow crown in two or three tufts with drooping tips; the oldest fork near the top. */

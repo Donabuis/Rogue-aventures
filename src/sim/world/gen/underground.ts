@@ -274,10 +274,10 @@ export class Underground {
     }
     if (roll < 70) blocks[i] = B.GLOWSHROOM;
     else if (roll < 110) blocks[i] = B.MUSHROOM_RED;
-    else if (roll < 380) blocks[i] = B.GLOW_MOSS;
-    else if (roll < 430) blocks[i] = B.FERN;
-    else if (roll < 445) this.drip(blocks, i, extra, 1);
-    if (roll < 470 && extra % 3 === 0) blocks[i - LAYER] = B.MOSSY_STONE;
+    else if (roll < 480) blocks[i] = B.GLOW_MOSS;
+    else if (roll < 530) blocks[i] = B.FERN;
+    else if (roll < 545) this.drip(blocks, i, extra, 1);
+    if (extra % 5 < 2) blocks[i - LAYER] = B.MOSSY_STONE;
   }
 
   /** A pocket where aether has crystallised: clusters on the floor around seams and pillars of crystal. */

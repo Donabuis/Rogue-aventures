@@ -77,7 +77,7 @@ export const C_MEADOW = cover({
   fill: [0.44, [[B.TALL_GRASS, 1]]],
   carpet: [0.55, [[B.CLOVER, 1]]],
   accent: [0.34, [[B.FLOWER_RED, 6], [B.FLOWER_YELLOW, 8], [B.FLOWER_BLUE, 5], [B.FLOWER_WHITE, 5], [B.LAVENDER, 6], [B.DAWNCUP, 5]]],
-  rare: [0.006, [[B.SUNLEAF, 1.6], [B.FLAX, 1.6], [B.WHEAT, 1.6], [B.BERRY_BUSH, 1], [B.PUMPKIN, 0.12], [B.SMALL_ROCK, 0.8]]],
+  rare: [0.006, [[B.SUNLEAF, 1.6], [B.FLAX, 1.6], [B.WHEAT, 1.6], [B.BERRY_BUSH, 1], [B.PUMPKIN, 0.06], [B.SMALL_ROCK, 0.8]]],
 });
 export const C_MEADOW_SHADE = cover({
   fill: [0.22, [[B.TALL_GRASS, 3], [B.FERN, 2]]],
@@ -191,5 +191,5 @@ export const C_BEACH = cover({
 export const C_GRAVEL_SHORE = cover({ fill: [0.03, [[B.DRY_TUFT, 1]]], litter: [0.1, [[B.PEBBLES, 4], [B.SMALL_ROCK, 1]]] });
 
 /** Fill between patches, and accents outside drifts, as a fraction of the density inside. */
-export const FILL_FLOOR = 0.1;
+export const FILL_FLOOR = 0.2;
 export const ACCENT_FLOOR = 0.02;
