@@ -4,7 +4,9 @@
  *
  * Input: the block data of a chunk and of its eight neighbours. Output: typed arrays for an opaque
  * mesh, a blended mesh and a detail mesh (vegetation, see plants.ts). Per vertex it bakes ambient
- * occlusion, sky exposure and block light.
+ * occlusion, sky exposure and block light, the surface class the shader draws (see surface.ts) and,
+ * for water, its depth and the distance to the shore. Functional blocks with a model (see props.ts)
+ * are drawn as small voxel shapes in the opaque mesh and do not hide their neighbours' faces.
  *
  * The indices of the opaque and blended meshes are ordered: faces that receive any sky light come
  * first, faces that only show underground come last, so that distant chunks can draw the first
@@ -17,9 +19,11 @@ import { CHUNK_SIZE, WORLD_HEIGHT } from '../../../core/constants';
 import { hash3 } from '../../../core/rng';
 import { B, BLOCK_BY_ID, type BlockDef } from '../../../content/blocks';
 import {
-  AROUND_BELOW, AROUND_NX, AROUND_NZ, AROUND_PX, AROUND_PZ, AROUND_SAME_ABOVE, AROUND_SAME_BELOW, emitPlant,
-  plantPulses, plantShape,
+  AROUND_ABOVE, AROUND_BELOW, AROUND_LIQUID_BELOW, AROUND_NX, AROUND_NZ, AROUND_PX, AROUND_PZ, AROUND_SAME_ABOVE,
+  AROUND_SAME_BELOW, AROUND_SAME_NX, AROUND_SAME_NZ, AROUND_SAME_PX, AROUND_SAME_PZ, emitPlant, emitSprig, plantPulses, plantShape,
 } from './plants';
+import { emitProp, isBulky, propShape } from './props';
+import { FACE_BOTTOM, FACE_SIDE, FACE_TOP, SC, surfaceOf } from './surface';
 
 /** Blocks of neighbour data used on each side: the reach of the brightest light plus one sample cell. */
 export const LIGHT_PAD = 15;
@@ -33,6 +37,15 @@ export const PACK_LIQUID = 4;
 export const PACK_PULSE = 8;
 export const PACK_ALPHA_SHIFT = 4;
 
+/** Water top quads never cross this grid (in blocks), so the shader can move them with waves without opening cracks. */
+export const WAVE_GRID = 4;
+/** Deepest water column that is told apart, in blocks; `surface[1]` of a water vertex is the depth times DEPTH_SCALE. */
+export const WATER_MAX_DEPTH = 8;
+export const DEPTH_SCALE = 28;
+/** Furthest shore that is told apart, in blocks; `surface[2]` of a water vertex is the distance times SHORE_SCALE. */
+export const SHORE_REACH = 4;
+export const SHORE_SCALE = 56;
+
 export interface MeshPart {
   vertexCount: number;
   indexCount: number;
@@ -44,6 +57,12 @@ export interface MeshPart {
   colors: Uint8Array;
   /** sky 0..60, block light 0..60, packed (ao | liquid | pulse | alpha), glow 0..255 per vertex. */
   light: Uint8Array;
+  /**
+   * Surface class (see surface.ts) and three class-dependent bytes per vertex: the secondary sRGB colour for
+   * solid faces; depth, shore distance and a wave flag for water; the animation amount and a part number for
+   * flames and floating cores. Null for the detail mesh.
+   */
+  surface: Uint8Array | null;
   indices: Uint16Array | Uint32Array;
   /** Indices [0, surfaceIndexCount) are faces that receive sky light; the rest only show underground. */
   surfaceIndexCount: number;
@@ -72,6 +91,7 @@ export function meshTransferables(mesh: ChunkMesh): ArrayBuffer[] {
       part.positions.buffer as ArrayBuffer, part.normals.buffer as ArrayBuffer, part.colors.buffer as ArrayBuffer,
       part.light.buffer as ArrayBuffer, part.indices.buffer as ArrayBuffer,
     );
+    if (part.surface) out.push(part.surface.buffer as ArrayBuffer);
   }
   return out;
 }
@@ -110,6 +130,8 @@ const SHAPE_NONE = 0;
 const SHAPE_CUBE = 1;
 const SHAPE_CROSS = 2;
 const SHAPE_LIQUID = 3;
+/** A cube-shaped block that is drawn as a model. */
+const SHAPE_PROP = 4;
 
 /** Light transmission: 0 blocks light, otherwise the cost of entering the cell. */
 const TRANS_CLEAR = 1;
@@ -122,10 +144,18 @@ const FULL_GLOW = 7;
 
 const T_SHAPE = new Uint8Array(256);
 const T_OPAQUE = new Uint8Array(256);
+/** Occludes the corners of faces next to it: opaque cubes, and models that fill most of their cell. */
+const T_AO = new Uint8Array(256);
+/** Blocks that grow in water: their cells count as water when there is water beside or above them. */
+const T_AQUATIC = new Uint8Array(256);
+/** Leaf cubes, whose open faces grow sprigs: 1 for broad leaves, 2 for needles. */
+const T_LEAVES = new Uint8Array(256);
+/** Panes that glow at night when there is a room behind them. */
+const T_WINDOW = new Uint8Array(256);
 const T_LIQUID = new Uint8Array(256);
 const T_TRANS = new Uint8Array(256);
 const T_EMIT = new Uint8Array(256);
-/** bit 0: emits light, bit 1: cross shape (drawn by plants.ts). */
+/** bit 0: emits light, bit 1: drawn as a small shape (plants.ts or props.ts). */
 const T_INFO = new Uint8Array(256);
 const T_BLEND = new Uint8Array(256);
 const T_VARIANCE = new Uint8Array(256);
@@ -133,9 +163,17 @@ const T_GLOW = new Uint8Array(256);
 const T_PACK = new Uint8Array(256);
 /** Shape code of plants.ts for cross-shaped blocks. */
 const T_PLANT = new Uint8Array(256);
+/** Model code of props.ts, or 0. */
+const T_PROP = new Uint8Array(256);
+/** Surface class of the side, top and bottom faces. */
+const T_CLASS = new Uint8Array(256 * 3);
 const C_SIDE = new Uint8Array(256 * 3);
 const C_TOP = new Uint8Array(256 * 3);
 const C_BOTTOM = new Uint8Array(256 * 3);
+/** Secondary colours. */
+const S_SIDE = new Uint8Array(256 * 3);
+const S_TOP = new Uint8Array(256 * 3);
+const S_BOTTOM = new Uint8Array(256 * 3);
 
 function setColor(table: Uint8Array, id: number, hex: number): void {
   table[id * 3] = (hex >> 16) & 255;
@@ -147,27 +185,40 @@ function setColor(table: Uint8Array, id: number, hex: number): void {
 export function rebuildMeshTables(): void {
   for (let id = 0; id < 256; id++) {
     const d = BLOCK_BY_ID[id] as BlockDef;
-    const shape = d.shape === 'cube' ? SHAPE_CUBE : d.shape === 'cross' ? SHAPE_CROSS : d.shape === 'liquid' ? SHAPE_LIQUID : SHAPE_NONE;
+    const prop = propShape(d);
+    const shape = d.shape === 'cube' ? (prop ? SHAPE_PROP : SHAPE_CUBE) : d.shape === 'cross' ? SHAPE_CROSS : d.shape === 'liquid' ? SHAPE_LIQUID : SHAPE_NONE;
     const opaque = shape === SHAPE_CUBE && d.opaque;
     const leaves = d.tags.includes('leaves');
     T_SHAPE[id] = shape;
     T_OPAQUE[id] = opaque ? 1 : 0;
+    T_AO[id] = opaque || (prop && isBulky(prop)) ? 1 : 0;
+    T_AQUATIC[id] = shape === SHAPE_CROSS && (id === B.SEAWEED || id === B.CORAL_FAN) ? 1 : 0;
+    T_WINDOW[id] = shape === SHAPE_CUBE && d.translucent && d.emissive === 0 ? 1 : 0;
     T_LIQUID[id] = shape === SHAPE_LIQUID ? 1 : 0;
-    T_TRANS[id] = opaque ? (leaves ? TRANS_LEAVES : 0) : shape === SHAPE_LIQUID ? TRANS_LIQUID : TRANS_CLEAR;
+    T_TRANS[id] = opaque ? (leaves ? TRANS_LEAVES : 0) : shape === SHAPE_LIQUID || T_AQUATIC[id] ? TRANS_LIQUID : TRANS_CLEAR;
     const emit = shape === SHAPE_NONE ? 0 : Math.max(0, Math.min(15, d.emissive | 0));
     T_EMIT[id] = emit;
-    T_INFO[id] = (emit > 0 ? 1 : 0) | (shape === SHAPE_CROSS ? 2 : 0);
+    T_INFO[id] = (emit > 0 ? 1 : 0) | (shape === SHAPE_CROSS || shape === SHAPE_PROP ? 2 : 0);
     T_BLEND[id] = d.translucent ? 1 : 0;
     T_VARIANCE[id] = Math.round(Math.max(0, Math.min(1, d.variance)) * 255);
     T_GLOW[id] = Math.round(Math.min(1, emit / FULL_GLOW) * 255);
     const alpha = !d.translucent ? 15 : shape === SHAPE_LIQUID ? 11 : 6;
-    const plant = plantShape(d);
+    const plant = prop ? 0 : plantShape(d);
     const pulse = (shape === SHAPE_LIQUID && emit > 0) || plantPulses(plant);
     T_PACK[id] = (alpha << PACK_ALPHA_SHIFT) | (shape === SHAPE_LIQUID ? PACK_LIQUID : 0) | (pulse ? PACK_PULSE : 0);
     T_PLANT[id] = plant;
-    setColor(C_SIDE, id, d.color);
-    setColor(C_TOP, id, d.colorTop ?? d.color);
-    setColor(C_BOTTOM, id, d.colorBottom ?? d.color);
+    T_PROP[id] = prop;
+    const surface = surfaceOf(d);
+    T_CLASS[id * 3 + FACE_SIDE] = surface.cls[FACE_SIDE];
+    T_CLASS[id * 3 + FACE_TOP] = surface.cls[FACE_TOP];
+    T_CLASS[id * 3 + FACE_BOTTOM] = surface.cls[FACE_BOTTOM];
+    T_LEAVES[id] = shape !== SHAPE_CUBE || !leaves ? 0 : surface.cls[FACE_BOTTOM] === SC.LEAVES_NEEDLE ? 2 : 1;
+    setColor(C_SIDE, id, surface.color[FACE_SIDE]);
+    setColor(C_TOP, id, surface.color[FACE_TOP]);
+    setColor(C_BOTTOM, id, surface.color[FACE_BOTTOM]);
+    setColor(S_SIDE, id, surface.sec[FACE_SIDE]);
+    setColor(S_TOP, id, surface.sec[FACE_TOP]);
+    setColor(S_BOTTOM, id, surface.sec[FACE_BOTTOM]);
   }
 }
 rebuildMeshTables();
@@ -244,10 +295,20 @@ function flood(light: Uint8Array): void {
 
 let crossCells = new Int32Array(1024);
 let crossCount = 0;
+/** Small shapes of the neighbour chunks; their cells may hold water too. */
+let outerCells = new Int32Array(1024);
+let outerCount = 0;
+
+function grown(list: Int32Array<ArrayBuffer>): Int32Array<ArrayBuffer> {
+  const bigger = new Int32Array(list.length * 2);
+  bigger.set(list);
+  return bigger;
+}
 
 /** Copy the 3x3 chunk neighbourhood into the padded volume and queue block light sources. */
 function loadVolume(chunks: ArrayLike<Uint8Array | null | undefined>, yTop: number): void {
   crossCount = 0;
+  outerCount = 0;
   for (let n = 0; n < 9; n++) {
     const dx = (n % 3) - 1;
     const dz = Math.floor(n / 3) - 1;
@@ -284,13 +345,14 @@ function loadVolume(chunks: ArrayLike<Uint8Array | null | undefined>, yTop: numb
             BLK[d + lx] = T_EMIT[id] as number;
             pushBucket(T_EMIT[id] as number, d + lx);
           }
-          if (centre && info & 2) {
-            if (crossCount === crossCells.length) {
-              const bigger = new Int32Array(crossCount * 2);
-              bigger.set(crossCells);
-              crossCells = bigger;
+          if (info & 2) {
+            if (centre) {
+              if (crossCount === crossCells.length) crossCells = grown(crossCells);
+              crossCells[crossCount++] = d + lx;
+            } else {
+              if (outerCount === outerCells.length) outerCells = grown(outerCells);
+              outerCells[outerCount++] = d + lx;
             }
-            crossCells[crossCount++] = d + lx;
           }
         }
       }
@@ -363,6 +425,12 @@ export class Builder {
   nrm = new Int8Array(3 * 4096);
   col = new Uint8Array(4 * 4096);
   lit = new Uint8Array(4 * 4096);
+  srf = new Uint8Array(4 * 4096);
+  /** Surface bytes written by `vertex` (see MeshPart.surface). */
+  sClass = 0;
+  sA = 0;
+  sB = 0;
+  sC = 0;
   /** Indices of sky-lit faces, and of faces that only show underground. */
   idx = new Uint32Array(6 * 2048);
   cave = new Uint32Array(6 * 2048);
@@ -378,6 +446,15 @@ export class Builder {
     this.nc = 0;
     this.minY = Infinity;
     this.maxY = -Infinity;
+    this.surface(0, 0, 0, 0);
+  }
+
+  /** Set the surface bytes of the vertices that follow. */
+  surface(cls: number, a: number, b: number, c: number): void {
+    this.sClass = cls;
+    this.sA = a;
+    this.sB = b;
+    this.sC = c;
   }
 
   /** Make room for `verts` more vertices and `indices` more indices (in either index list). */
@@ -396,6 +473,9 @@ export class Builder {
       const lit = new Uint8Array(cap * 4);
       lit.set(this.lit.subarray(0, this.nv * 4));
       this.lit = lit;
+      const srf = new Uint8Array(cap * 4);
+      srf.set(this.srf.subarray(0, this.nv * 4));
+      this.srf = srf;
     }
     if (this.ni + indices > this.idx.length) {
       const idx = new Uint32Array(Math.max(this.ni + indices, this.idx.length * 2));
@@ -468,11 +548,15 @@ export class Builder {
     this.lit[q + 1] = blk;
     this.lit[q + 2] = packed;
     this.lit[q + 3] = glow;
+    this.srf[q] = this.sClass;
+    this.srf[q + 1] = this.sA;
+    this.srf[q + 2] = this.sB;
+    this.srf[q + 3] = this.sC;
     if (y < this.minY) this.minY = y;
     if (y > this.maxY) this.maxY = y;
   }
 
-  finish(): MeshPart | null {
+  finish(withSurface: boolean): MeshPart | null {
     if (this.nv === 0) return null;
     const nv = this.nv;
     const ni = this.ni;
@@ -482,7 +566,8 @@ export class Builder {
     indices.set(this.cave.subarray(0, this.nc), ni);
     return {
       vertexCount: nv, indexCount: total, positions: this.pos.slice(0, nv * 3), normals: this.nrm.slice(0, nv * 3),
-      colors: this.col.slice(0, nv * 4), light: this.lit.slice(0, nv * 4), indices, surfaceIndexCount: ni,
+      colors: this.col.slice(0, nv * 4), light: this.lit.slice(0, nv * 4), surface: withSurface ? this.srf.slice(0, nv * 4) : null,
+      indices, surfaceIndexCount: ni,
       minY: this.minY, maxY: this.maxY,
     };
   }
@@ -497,11 +582,18 @@ let quadCount = 0;
 const maskA = new Int32Array(CS * WORLD_HEIGHT);
 const maskS = new Int32Array(CS * WORLD_HEIGHT);
 const maskB = new Int32Array(CS * WORLD_HEIGHT);
+// For up-facing faces only: water depth and shore distance of the four corners (zero for other blocks).
+const maskD = new Int32Array(CS * CS);
+const maskF = new Int32Array(CS * CS);
 const KEY_SURFACE = 1 << 16;
 /** The four corner values do not change along the mask's first / second axis, so merging that way is lossless. */
 const KEY_UNIFORM_A = 1 << 17;
 const KEY_UNIFORM_B = 1 << 18;
 const KEY_VALID = 1 << 19;
+/** The outside of a window pane with a room behind it. */
+const KEY_WINDOW = 1 << 20;
+/** Sky light at or below which a cell counts as indoors. */
+const ROOM_SKY = 13;
 
 const DIR_PX = 0;
 const DIR_PY = 2;
@@ -509,6 +601,24 @@ const DIR_NY = 3;
 const DIR_NZ = 5;
 /** Signed-byte normals per face direction: +X, -X, +Y, -Y, +Z, -Z. */
 const NORMALS = new Int8Array([127, 0, 0, -127, 0, 0, 0, 127, 0, 0, -127, 0, 0, 0, 127, 0, 0, -127]);
+
+const SPRIG_SEED = 0x71c3e5;
+let chunkX = 0;
+let chunkZ = 0;
+
+/** Some of the open faces of a leaf cube grow a sprig into the free cell `f` in front of them. */
+function growSprig(id: number, dir: number, s: number, a: number, b: number, y0: number, f: number): void {
+  if (T_SHAPE[P[f] as number] !== SHAPE_NONE) return;
+  const axis = dir >> 1;
+  const x = axis === 0 ? s : a;
+  const y = y0 + (axis === 1 ? s : b);
+  const z = axis === 0 ? a : axis === 1 ? b : s;
+  const hash = hash3(SPRIG_SEED + dir, chunkX + x, y, chunkZ + z);
+  const needles = T_LEAVES[id] === 2;
+  // Conifers have many small tiers with far more open faces, so they grow fewer sprigs per face.
+  if ((hash & 7) > (dir === DIR_PY ? 4 : 3) - (needles ? 2 : 0)) return;
+  emitSprig(detailOut, dir, x, y, z, hash, S_SIDE, C_SIDE, id * 3, needles, (SKY[f] as number) * 4, (BLK[f] as number) * 4);
+}
 
 const qx = new Float32Array(4);
 const qy = new Float32Array(4);
@@ -533,16 +643,31 @@ function vertexLight(front: number, sideA: number, sideB: number, corner: number
   return n === 4 ? sum : n === 2 ? sum * 2 : n === 1 ? sum * 4 : Math.round((sum * 4) / 3);
 }
 
-/** Write the quad whose corners are in qx/qy/qz (mask order: a-b-, a+b-, a+b+, a-b+). */
-function emitQuad(id: number, dir: number, ka: number, ks: number, kb: number): void {
+/** Depth and shore bytes of liquid faces other than the surface: mid-depth water, far from any shore. */
+const SIDE_DEPTH = 3 * DEPTH_SCALE;
+const SIDE_SHORE = SHORE_REACH * SHORE_SCALE;
+
+/**
+ * Write the quad whose corners are in qx/qy/qz (mask order: a-b-, a+b-, a+b+, a-b+). `kd` and `kf` are the
+ * corner sums of water depth and shore distance of an up-facing liquid face.
+ */
+function emitQuad(id: number, dir: number, ka: number, ks: number, kb: number, kd: number, kf: number): void {
   const out = T_BLEND[id] ? blendedOut : opaqueOut;
   out.reserve(4, 6);
-  const colors = dir === DIR_PY ? C_TOP : dir === DIR_NY ? C_BOTTOM : C_SIDE;
+  const kind = dir === DIR_PY ? FACE_TOP : dir === DIR_NY ? FACE_BOTTOM : FACE_SIDE;
+  const colors = kind === FACE_TOP ? C_TOP : kind === FACE_BOTTOM ? C_BOTTOM : C_SIDE;
+  const seconds = kind === FACE_TOP ? S_TOP : kind === FACE_BOTTOM ? S_BOTTOM : S_SIDE;
   const r = colors[id * 3] as number;
   const g = colors[id * 3 + 1] as number;
   const b = colors[id * 3 + 2] as number;
+  const cls = T_CLASS[id * 3 + kind] as number;
+  const liquid = T_LIQUID[id] as number;
+  const s0 = seconds[id * 3] as number;
+  const s1 = seconds[id * 3 + 1] as number;
+  const s2 = seconds[id * 3 + 2] as number;
+  const srf = out.srf;
   const variance = T_VARIANCE[id] as number;
-  const glow = T_GLOW[id] as number;
+  const glow = ka & KEY_WINDOW ? 255 : (T_GLOW[id] as number);
   const pack = T_PACK[id] as number;
   const nx = NORMALS[dir * 3] as number;
   const ny = NORMALS[dir * 3 + 1] as number;
@@ -577,6 +702,21 @@ function emitQuad(id: number, dir: number, ka: number, ks: number, kb: number): 
     lit[q + 1] = blk;
     lit[q + 2] = pack | ao;
     lit[q + 3] = glow;
+    srf[q] = cls;
+    if (!liquid) {
+      srf[q + 1] = s0;
+      srf[q + 2] = s1;
+      srf[q + 3] = s2;
+    } else if (kind === FACE_TOP) {
+      srf[q + 1] = ((kd >> (c * 6)) & 63) * 7;
+      srf[q + 2] = ((kf >> (c * 6)) & 63) * 7;
+      srf[q + 3] = 255;
+    } else {
+      srf[q + 1] = SIDE_DEPTH;
+      srf[q + 2] = SIDE_SHORE;
+      // The upper edge of a side face under the open surface rides the waves with it.
+      srf[q + 3] = ka & KEY_SURFACE && c >= 2 ? 255 : 0;
+    }
     if (y < minY) minY = y;
     if (y > maxY) maxY = y;
     const brightness = ao * 20 + sky + blk;
@@ -612,6 +752,83 @@ function emitQuad(id: number, dir: number, ka: number, ks: number, kb: number): 
   quadCount++;
 }
 
+const W_DEPTH = new Uint8Array(SY);
+const W_SHORE = new Uint8Array(SY);
+/** Cells around the chunk that the water maps cover: the shore reach plus the cells a border vertex averages. */
+const WATER_MARGIN = SHORE_REACH + 2;
+const SHORE_FAR = SHORE_REACH * 2;
+
+/**
+ * Water maps of one padded layer: per column the depth of the liquid from that layer down, and the
+ * distance in half blocks from the nearest solid block at that level (a chamfer distance, so foam
+ * follows the shore in rounded bands).
+ */
+function waterMaps(layer: number): void {
+  const base = layer * SY;
+  const lo = OFF - WATER_MARGIN;
+  const hi = OFF + CS + WATER_MARGIN;
+  for (let z = lo; z < hi; z++) {
+    for (let x = lo; x < hi; x++) {
+      const i = x + z * SZ;
+      const id = P[base + i] as number;
+      W_SHORE[i] = T_SHAPE[id] === SHAPE_CUBE ? 0 : SHORE_FAR;
+      let depth = 0;
+      if (T_LIQUID[id]) {
+        depth = 1;
+        for (let c = base + i - SY; depth < WATER_MAX_DEPTH && T_LIQUID[P[c] as number]; c -= SY) depth++;
+      }
+      W_DEPTH[i] = depth;
+    }
+  }
+  for (let z = lo + 1; z < hi - 1; z++) {
+    for (let x = lo + 1; x < hi - 1; x++) {
+      const i = x + z * SZ;
+      let v = W_SHORE[i] as number;
+      if (v === 0) continue;
+      let n = (W_SHORE[i - 1] as number) + 2;
+      if (n < v) v = n;
+      n = (W_SHORE[i - SZ] as number) + 2;
+      if (n < v) v = n;
+      n = (W_SHORE[i - SZ - 1] as number) + 3;
+      if (n < v) v = n;
+      n = (W_SHORE[i - SZ + 1] as number) + 3;
+      if (n < v) v = n;
+      W_SHORE[i] = v;
+    }
+  }
+  for (let z = hi - 2; z > lo; z--) {
+    for (let x = hi - 2; x > lo; x--) {
+      const i = x + z * SZ;
+      let v = W_SHORE[i] as number;
+      if (v === 0) continue;
+      let n = (W_SHORE[i + 1] as number) + 2;
+      if (n < v) v = n;
+      n = (W_SHORE[i + SZ] as number) + 2;
+      if (n < v) v = n;
+      n = (W_SHORE[i + SZ + 1] as number) + 3;
+      if (n < v) v = n;
+      n = (W_SHORE[i + SZ - 1] as number) + 3;
+      if (n < v) v = n;
+      W_SHORE[i] = v;
+    }
+  }
+}
+
+/** The sum of a water map over the four columns around each corner of a cell, packed like the light keys. */
+function cornerSums(map: Uint8Array, i: number): number {
+  const c = map[i] as number;
+  const x0 = map[i - 1] as number;
+  const x1 = map[i + 1] as number;
+  const z0 = map[i - SZ] as number;
+  const z1 = map[i + SZ] as number;
+  return (c + x0 + z0 + (map[i - SZ - 1] as number)) | ((c + x1 + z0 + (map[i - SZ + 1] as number)) << 6) |
+    ((c + x1 + z1 + (map[i + SZ + 1] as number)) << 12) | ((c + x0 + z1 + (map[i + SZ - 1] as number)) << 18);
+}
+
+/** True when the four packed corner values do not change along the mask's first / second axis. */
+const uniformA = (k: number): boolean => (k & 63) === ((k >> 6) & 63) && ((k >> 18) & 63) === ((k >> 12) & 63);
+const uniformB = (k: number): boolean => (k & 63) === ((k >> 18) & 63) && ((k >> 6) & 63) === ((k >> 12) & 63);
+
 /**
  * Mesh all cube and liquid faces that point in one direction: build a mask of visible faces per
  * slice, then merge equal neighbours into rectangles. `y0..y1` is the layer range that can hold faces.
@@ -628,9 +845,11 @@ function sweep(dir: number, y0: number, y1: number): void {
   const nB = axis === 1 ? CS : nY;
   const N = positive ? SS : -SS;
   const base = OFF + OFF * SZ + (y0 + 1) * SY;
+  const up = dir === DIR_PY;
 
   for (let s = 0; s < nS; s++) {
     let faces = 0;
+    let mapped = false;
     for (let b = 0; b < nB; b++) {
       const row = base + s * SS + b * SB;
       const mrow = b * CS;
@@ -665,7 +884,7 @@ function sweep(dir: number, y0: number, y1: number): void {
             }
           } else {
             const ns = T_SHAPE[nb] as number;
-            visible = ns === SHAPE_NONE || ns === SHAPE_CROSS;
+            visible = ns === SHAPE_NONE || ns === SHAPE_CROSS || ns === SHAPE_PROP;
             if (visible && !T_LIQUID[P[c + SY] as number]) surface = KEY_SURFACE;
           }
           if (!visible) {
@@ -679,20 +898,24 @@ function sweep(dir: number, y0: number, y1: number): void {
 
         // Occlusion and light come from the 3x3 cells in the layer in front of the face.
         const f = c + N;
-        const oa0 = T_OPAQUE[P[f - SA] as number] as number;
-        const oa1 = T_OPAQUE[P[f + SA] as number] as number;
-        const ob0 = T_OPAQUE[P[f - SB] as number] as number;
-        const ob1 = T_OPAQUE[P[f + SB] as number] as number;
-        const o00 = T_OPAQUE[P[f - SA - SB] as number] as number;
-        const o10 = T_OPAQUE[P[f + SA - SB] as number] as number;
-        const o11 = T_OPAQUE[P[f + SA + SB] as number] as number;
-        const o01 = T_OPAQUE[P[f - SA + SB] as number] as number;
-        const ao0 = oa0 & ob0 ? 0 : 3 - oa0 - ob0 - o00;
-        const ao1 = oa1 & ob0 ? 0 : 3 - oa1 - ob0 - o10;
-        const ao2 = oa1 & ob1 ? 0 : 3 - oa1 - ob1 - o11;
-        const ao3 = oa0 & ob1 ? 0 : 3 - oa0 - ob1 - o01;
+        if (T_LEAVES[id] && dir !== DIR_NY) growSprig(id, dir, s, a, b, y0, f);
+        // A model standing right on the face shades all of it.
+        const under = T_AO[nb] as number;
+        const oa0 = T_AO[P[f - SA] as number] as number;
+        const oa1 = T_AO[P[f + SA] as number] as number;
+        const ob0 = T_AO[P[f - SB] as number] as number;
+        const ob1 = T_AO[P[f + SB] as number] as number;
+        const o00 = T_AO[P[f - SA - SB] as number] as number;
+        const o10 = T_AO[P[f + SA - SB] as number] as number;
+        const o11 = T_AO[P[f + SA + SB] as number] as number;
+        const o01 = T_AO[P[f - SA + SB] as number] as number;
+        const ao0 = oa0 & ob0 ? 0 : Math.max(0, 3 - oa0 - ob0 - o00 - under);
+        const ao1 = oa1 & ob0 ? 0 : Math.max(0, 3 - oa1 - ob0 - o10 - under);
+        const ao2 = oa1 & ob1 ? 0 : Math.max(0, 3 - oa1 - ob1 - o11 - under);
+        const ao3 = oa0 & ob1 ? 0 : Math.max(0, 3 - oa0 - ob1 - o01 - under);
 
-        let lf = SKY[f] as number;
+        const lf0 = SKY[f] as number;
+        let lf = lf0;
         const s0 = vertexLight(lf, SKY[f - SA] as number, SKY[f - SB] as number, SKY[f - SA - SB] as number, oa0, ob0, o00);
         const s1 = vertexLight(lf, SKY[f + SA] as number, SKY[f - SB] as number, SKY[f + SA - SB] as number, oa1, ob0, o10);
         const s2 = vertexLight(lf, SKY[f + SA] as number, SKY[f + SB] as number, SKY[f + SA + SB] as number, oa1, ob1, o11);
@@ -704,8 +927,28 @@ function sweep(dir: number, y0: number, y1: number): void {
         const b3 = vertexLight(lf, BLK[f - SA] as number, BLK[f + SB] as number, BLK[f - SA + SB] as number, oa0, ob1, o01);
 
         let key = id | (ao0 << 8) | (ao1 << 10) | (ao2 << 12) | (ao3 << 14) | surface | KEY_VALID;
-        if (ao0 === ao1 && ao3 === ao2 && s0 === s1 && s3 === s2 && b0 === b1 && b3 === b2) key |= KEY_UNIFORM_A;
-        if (ao0 === ao3 && ao1 === ao2 && s0 === s3 && s1 === s2 && b0 === b3 && b1 === b2) key |= KEY_UNIFORM_B;
+        let ua = ao0 === ao1 && ao3 === ao2 && s0 === s1 && s3 === s2 && b0 === b1 && b3 === b2;
+        let ub = ao0 === ao3 && ao1 === ao2 && s0 === s3 && s1 === s2 && b0 === b3 && b1 === b2;
+        if (up) {
+          let kd = 0;
+          let kf = 0;
+          if (shape === SHAPE_LIQUID) {
+            const layer = (y0 + 1 + s) * SY;
+            if (!mapped) {
+              waterMaps(y0 + 1 + s);
+              mapped = true;
+            }
+            kd = cornerSums(W_DEPTH, c - layer);
+            kf = cornerSums(W_SHORE, c - layer);
+            ua = ua && uniformA(kd) && uniformA(kf);
+            ub = ub && uniformB(kd) && uniformB(kf);
+          }
+          maskD[k] = kd;
+          maskF[k] = kf;
+        }
+        if (T_WINDOW[id] && (SKY[c - N] as number) <= ROOM_SKY && lf0 > ROOM_SKY) key |= KEY_WINDOW;
+        if (ua) key |= KEY_UNIFORM_A;
+        if (ub) key |= KEY_UNIFORM_B;
         maskA[k] = key;
         maskS[k] = s0 | (s1 << 6) | (s2 << 12) | (s3 << 18);
         maskB[k] = b0 | (b1 << 6) | (b2 << 12) | (b3 << 18);
@@ -722,16 +965,24 @@ function sweep(dir: number, y0: number, y1: number): void {
         if (ka === 0) continue;
         const ks = maskS[k] as number;
         const kb = maskB[k] as number;
+        const kd = up ? (maskD[k] as number) : 0;
+        const kf = up ? (maskF[k] as number) : 0;
+        const id = ka & 255;
+        // The surface of water is cut along the wave grid.
+        const waves = up && T_LIQUID[id] === 1 && T_BLEND[id] === 1;
+        const aEnd = waves ? a + WAVE_GRID - (a & (WAVE_GRID - 1)) : CS;
+        const bEnd = waves ? b + WAVE_GRID - (b & (WAVE_GRID - 1)) : nB;
         let w = 1;
         if (ka & KEY_UNIFORM_A) {
-          while (a + w < CS && maskA[k + w] === ka && maskS[k + w] === ks && maskB[k + w] === kb) w++;
+          while (a + w < aEnd && maskA[k + w] === ka && maskS[k + w] === ks && maskB[k + w] === kb && (!up || (maskD[k + w] === kd && maskF[k + w] === kf))) w++;
         }
         let h = 1;
         if (ka & KEY_UNIFORM_B) {
-          grow: while (b + h < nB) {
+          grow: while (b + h < bEnd) {
             const r = k + h * CS;
             for (let i = 0; i < w; i++) {
               if (maskA[r + i] !== ka || maskS[r + i] !== ks || maskB[r + i] !== kb) break grow;
+              if (up && (maskD[r + i] !== kd || maskF[r + i] !== kf)) break grow;
             }
             h++;
           }
@@ -742,7 +993,6 @@ function sweep(dir: number, y0: number, y1: number): void {
         }
         faces -= w * h;
 
-        const id = ka & 255;
         if (axis === 1) {
           const y = y0 + plane - (positive && T_LIQUID[id] ? LIQUID_DROP : 0);
           qx[0] = a; qy[0] = y; qz[0] = b;
@@ -764,7 +1014,7 @@ function sweep(dir: number, y0: number, y1: number): void {
             qx[3] = a; qy[3] = yb1; qz[3] = plane;
           }
         }
-        emitQuad(id, dir, ka, ks, kb);
+        emitQuad(id, dir, ka, ks, kb, kd, kf);
         a += w - 1;
       }
     }
@@ -781,7 +1031,27 @@ function isOpenLiquid(cell: number): boolean {
 const PLANT_SEED = 0x51ab37;
 const COLUMN_SEED = 0x2c9d11;
 
-/** Cross-shaped blocks: vegetation goes to the detail mesh, fixtures to the opaque mesh (see plants.ts). */
+const isCube = (cell: number): boolean => T_SHAPE[P[cell] as number] === SHAPE_CUBE;
+
+/**
+ * Turn the cells of submerged plants into water once the plants themselves are drawn, so that the water
+ * around them has no holes and no inner walls.
+ */
+function floodCells(cells: Int32Array, count: number): void {
+  // Lists run from the bottom layer up; going down lets a whole stack of plants see the water above it.
+  for (let n = count - 1; n >= 0; n--) {
+    const cell = cells[n] as number;
+    const above = T_LIQUID[P[cell + SY] as number] as number;
+    const id = P[cell] as number;
+    if (T_SHAPE[id] !== SHAPE_CROSS) continue;
+    if (
+      above || (T_AQUATIC[id] && (T_LIQUID[P[cell - 1] as number] || T_LIQUID[P[cell + 1] as number] ||
+        T_LIQUID[P[cell - SZ] as number] || T_LIQUID[P[cell + SZ] as number]))
+    ) P[cell] = above ? (P[cell + SY] as number) : B.WATER;
+  }
+}
+
+/** Small shapes: vegetation goes to the detail mesh (see plants.ts), fixtures and models to the opaque mesh (props.ts). */
 function emitPlants(cx: number, cz: number): void {
   for (let n = 0; n < crossCount; n++) {
     const cell = crossCells[n] as number;
@@ -794,10 +1064,17 @@ function emitPlants(cx: number, cz: number): void {
     let stack = 0;
     while (stack < 4 && P[cell - (stack + 1) * SY] === id) stack++;
     const around =
-      (T_OPAQUE[P[cell - 1] as number] ? AROUND_NX : 0) | (T_OPAQUE[P[cell + 1] as number] ? AROUND_PX : 0) |
-      (T_OPAQUE[P[cell - SZ] as number] ? AROUND_NZ : 0) | (T_OPAQUE[P[cell + SZ] as number] ? AROUND_PZ : 0) |
-      (T_OPAQUE[P[cell - SY] as number] ? AROUND_BELOW : 0) | (P[cell + SY] === id ? AROUND_SAME_ABOVE : 0) |
-      (stack > 0 ? AROUND_SAME_BELOW : 0);
+      (isCube(cell - 1) ? AROUND_NX : 0) | (isCube(cell + 1) ? AROUND_PX : 0) | (isCube(cell - SZ) ? AROUND_NZ : 0) |
+      (isCube(cell + SZ) ? AROUND_PZ : 0) | (isCube(cell - SY) ? AROUND_BELOW : 0) | (isCube(cell + SY) ? AROUND_ABOVE : 0) |
+      (P[cell + SY] === id ? AROUND_SAME_ABOVE : 0) | (stack > 0 ? AROUND_SAME_BELOW : 0) |
+      (T_LIQUID[P[cell - SY] as number] ? AROUND_LIQUID_BELOW : 0) |
+      (P[cell - 1] === id ? AROUND_SAME_NX : 0) | (P[cell + 1] === id ? AROUND_SAME_PX : 0) |
+      (P[cell - SZ] === id ? AROUND_SAME_NZ : 0) | (P[cell + SZ] === id ? AROUND_SAME_PZ : 0);
+    const prop = T_PROP[id] as number;
+    if (prop) {
+      emitProp(opaqueOut, prop, x, y, z, hash3(PLANT_SEED, wx, y, wz), hash3(COLUMN_SEED, wx, 0, wz), (SKY[cell] as number) * 4, (BLK[cell] as number) * 4, around);
+      continue;
+    }
     emitPlant(
       detailOut, opaqueOut, T_PLANT[id] as number, id, x, y, z, hash3(PLANT_SEED, wx, y, wz), hash3(COLUMN_SEED, wx, 0, wz),
       (SKY[cell] as number) * 4, (BLK[cell] as number) * 4, T_GLOW[id] as number, T_PACK[id] as number, stack, around,
@@ -846,7 +1123,11 @@ export function meshChunk(cx: number, cz: number, chunks: ArrayLike<Uint8Array |
   blendedOut.reset();
   detailOut.reset();
   quadCount = 0;
-  if (y0 < cTop) for (let dir = 0; dir < 6; dir++) sweep(dir, y0, cTop);
   emitPlants(cx, cz);
-  return { opaque: opaqueOut.finish(), blended: blendedOut.finish(), detail: detailOut.finish(), quads: quadCount };
+  floodCells(outerCells, outerCount);
+  floodCells(crossCells, crossCount);
+  chunkX = cx * CS;
+  chunkZ = cz * CS;
+  if (y0 < cTop) for (let dir = 0; dir < 6; dir++) sweep(dir, y0, cTop);
+  return { opaque: opaqueOut.finish(true), blended: blendedOut.finish(true), detail: detailOut.finish(false), quads: quadCount };
 }
