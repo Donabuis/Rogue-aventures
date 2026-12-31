@@ -1,0 +1,56 @@
+/* Quest cards, the offer window, the journal tab and the HUD tracker. Sizes in design pixels (--u), as in ui.css. */
+.qt-list { display: flex; flex-direction: column; gap: calc(var(--u) * 12); padding: calc(var(--u) * 2); }
+.qt-card { min-width: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 8); padding: calc(var(--u) * 11) calc(var(--u) * 13); background: var(--ra-slate-800); --ra-edge: var(--ra-slate-600); --ra-px: 0 calc(var(--ra-b) * -1) 0 0 var(--ra-edge), 0 var(--ra-b) 0 0 var(--ra-edge), calc(var(--ra-b) * -1) 0 0 0 var(--ra-edge), var(--ra-b) 0 0 0 var(--ra-edge); box-shadow: var(--ra-px), inset calc(var(--u) * 4) 0 0 0 var(--qt-tint); --qt-tint: var(--ra-info); }
+.qt-main { --qt-tint: var(--ra-ember); }
+.qt-bounty { --qt-tint: var(--ra-bad); }
+.qt-errand { --qt-tint: var(--ra-loot); }
+.qt-tracked { --ra-edge: var(--ra-slate-400); background: var(--ra-slate-700); }
+.qt-ready { --ra-edge: var(--ra-good); }
+.qt-head { display: flex; align-items: center; gap: calc(var(--u) * 9); }
+.qt-title { flex: 1; min-width: 0; margin: 0; font: 800 calc(var(--u) * 15)/1.25 var(--ra-font-display); letter-spacing: 0.02em; }
+.qt-level { font: 800 calc(var(--u) * 11)/1 var(--ra-font); white-space: nowrap; }
+.qt-summary { margin: 0; font: 500 calc(var(--u) * 13)/1.45 var(--ra-font); color: var(--ra-parch); }
+.qt-objs { display: flex; flex-direction: column; gap: calc(var(--u) * 5); }
+.qt-obj { display: flex; align-items: flex-start; gap: calc(var(--u) * 8); font: 700 calc(var(--u) * 12.5)/1.3 var(--ra-font); }
+.qt-tick { flex: none; width: calc(var(--u) * 12); height: calc(var(--u) * 12); margin-top: calc(var(--u) * 2); display: flex; box-shadow: inset 0 0 0 calc(var(--u) * 1.5) var(--ra-parch-faint); }
+.qt-done .qt-tick { box-shadow: none; }
+.qt-done { color: var(--ra-parch-faint); }
+.qt-obj-label { flex: 1; min-width: 0; }
+.qt-obj-way { margin-left: calc(var(--u) * 8); font-weight: 600; font-size: calc(var(--u) * 11.5); color: var(--ra-parch-dim); white-space: nowrap; }
+.qt-obj-count { flex: none; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.qt-hint { margin: 0; display: flex; align-items: flex-start; gap: calc(var(--u) * 7); font: 500 calc(var(--u) * 12)/1.4 var(--ra-font); color: var(--ra-parch-dim); }
+.qt-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: calc(var(--u) * 10); margin-top: calc(var(--u) * 2); }
+.qt-rewards { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--u) * 8) calc(var(--u) * 13); }
+.qt-amount { display: inline-flex; align-items: center; gap: calc(var(--u) * 4); font: 800 calc(var(--u) * 12.5)/1 var(--ra-font); font-variant-numeric: tabular-nums; }
+.qt-item { flex: none; width: calc(var(--u) * 36); }
+.qt-actions { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 10); margin-left: auto; }
+.qt-chronicle { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 7); }
+.qt-chronicle li { display: flex; align-items: flex-start; gap: calc(var(--u) * 8); font: 500 calc(var(--u) * 12.5)/1.4 var(--ra-font); color: var(--ra-parch-dim); }
+.qt-chronicle strong { color: var(--ra-parch); }
+.qt-chron-day { flex: none; min-width: calc(var(--u) * 42); font-weight: 700; color: var(--ra-parch-faint); font-variant-numeric: tabular-nums; }
+.qt-skipped { opacity: 0.7; }
+
+/* --- HUD tracker -------------------------------------------------------------------------------- */
+.qt-layer { z-index: 9; }
+.qt-tracker { position: absolute; right: calc(calc(var(--u) * 14) + env(safe-area-inset-right, 0px)); top: calc(var(--u) * 250); width: calc(var(--u) * 236); display: flex; flex-direction: column; gap: calc(var(--u) * 6); padding: calc(var(--u) * 9) calc(var(--u) * 11) calc(var(--u) * 10); background: linear-gradient(to left, rgba(16, 19, 27, 0.74), rgba(16, 19, 27, 0.5)); box-shadow: inset calc(var(--u) * -3) 0 0 0 var(--ra-ember); text-shadow: var(--ra-text-shadow); }
+.qt-tr-head { display: flex; align-items: center; gap: calc(var(--u) * 7); }
+.qt-tr-icon { display: flex; flex: none; }
+.qt-tr-title { min-width: 0; font: 800 calc(var(--u) * 13.5)/1.2 var(--ra-font-display); color: var(--ra-ember-hi); }
+.qt-tracker .qt-obj { font-size: calc(var(--u) * 12); }
+.qt-tracker .qt-done { color: var(--ra-parch-dim); }
+.qt-way { display: flex; align-items: center; gap: calc(var(--u) * 8); font: 800 calc(var(--u) * 12)/1 var(--ra-font); color: var(--ra-info); font-variant-numeric: tabular-nums; }
+.qt-arrow { flex: none; width: calc(var(--u) * 10); height: calc(var(--u) * 15); margin: 0 calc(var(--u) * 1); background: var(--ra-info); clip-path: polygon(50% 0, 100% 100%, 50% 72%, 0 100%); }
+.qt-tr-hint { font: 500 calc(var(--u) * 11.5)/1.4 var(--ra-font); color: var(--ra-parch-dim); }
+.qt-pulse { animation: qt-pulse 0.7s ease-out; }
+@keyframes qt-pulse { from { background-color: rgba(255, 139, 61, 0.5); } to { background-color: rgba(255, 139, 61, 0); } }
+.ra-host.qt-on .ra-toasts { top: var(--qt-below); }
+
+@media (max-width: 720px) {
+  .qt-tr-hint { display: none; }
+  .qt-tracker { width: calc(var(--u) * 226); padding: calc(var(--u) * 7) calc(var(--u) * 9); }
+  .qt-head { flex-wrap: wrap; }
+  .qt-title { flex-basis: 60%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .qt-pulse { animation: none; }
+}
