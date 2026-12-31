@@ -2,13 +2,13 @@
  * Movement test: real keyboard input drives the player on a flat platform built for the test.
  * Checks walking, sprinting, jumping and the dodge roll, and that nothing throws. Run after `npm run build`.
  */
-const { launch } = require('./harness.cjs');
+const { launch, FAST } = require('./harness.cjs');
 
 const RADIUS = 26;
 const STONE = 2;
 
 (async () => {
-  const t = await launch({ query: 'autostart=1&seed=1337' });
+  const t = await launch({ query: 'autostart=1&seed=1337', settings: FAST });
   let failed = false;
   const check = (ok, msg) => {
     console.log(`${ok ? 'PASS' : 'FAIL'} ${msg}`);

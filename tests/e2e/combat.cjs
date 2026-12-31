@@ -3,7 +3,7 @@
  * platform built for the test. Checks the basic chain, an active ability with its cooldown, the special,
  * damage events and statuses, and saves screenshots to look at. Run after `npm run build`.
  */
-const { launch } = require('./harness.cjs');
+const { launch, FAST } = require('./harness.cjs');
 
 const RADIUS = 20;
 const STONE = 2;
@@ -73,7 +73,7 @@ function spawnDummies(specs) {
 }
 
 async function run(classKey, body) {
-  const t = await launch({ query: `autostart=1&seed=1337&class=${classKey}` });
+  const t = await launch({ query: `autostart=1&seed=1337&class=${classKey}`, settings: FAST });
   let failed = false;
   const check = (ok, msg) => {
     console.log(`${ok ? 'PASS' : 'FAIL'} [${classKey}] ${msg}`);

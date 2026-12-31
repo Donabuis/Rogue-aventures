@@ -2,7 +2,7 @@
  * Game windows end-to-end check: inventory, skills, crafting, world map, journal and the HUD additions, driven with
  * real keyboard and mouse input. Run after `npm run build`:  node tests/e2e/panels.cjs
  */
-const { launch } = require('./harness.cjs');
+const { launch, FAST } = require('./harness.cjs');
 
 let failed = false;
 const check = (ok, msg) => {
@@ -65,7 +65,7 @@ const windowProblems = (t) => t.eval(() => {
 });
 
 (async () => {
-  const t = await launch({ query: 'autostart=1&seed=1337&class=vanguard' });
+  const t = await launch({ query: 'autostart=1&seed=1337&class=vanguard', settings: FAST });
   try {
     await t.ready();
     await t.step(30);

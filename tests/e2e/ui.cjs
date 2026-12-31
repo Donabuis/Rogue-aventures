@@ -2,7 +2,7 @@
  * UI shell end-to-end check: title flow, HUD, notifications, windows, death screen, phone layout.
  * Run after `npm run build`:  node tests/e2e/ui.cjs
  */
-const { launch } = require('./harness.cjs');
+const { launch, FAST } = require('./harness.cjs');
 
 let failed = false;
 const check = (ok, msg) => {
@@ -36,7 +36,7 @@ async function layoutProblems(t) {
 }
 
 async function titleAndGame() {
-  const t = await launch({});
+  const t = await launch({ settings: FAST });
   try {
     // (a) title flow
     await t.page.waitForSelector('.ra-title-menu', { timeout: 30000 });
@@ -282,7 +282,7 @@ async function titleAndGame() {
 
 async function phone() {
   // (c) 390x844 portrait phone
-  const t = await launch({ viewport: { width: 390, height: 844 } });
+  const t = await launch({ viewport: { width: 390, height: 844 }, settings: FAST });
   try {
     await t.page.waitForSelector('.ra-title-menu', { timeout: 30000 });
     await frames(t, 4);

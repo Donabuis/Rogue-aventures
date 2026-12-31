@@ -84,7 +84,7 @@ function installHelpers() {
 }
 
 (async () => {
-  const t = await launch({ query: 'autostart=1&seed=1337&class=vanguard' });
+  const t = await launch({ query: 'autostart=1&seed=1337&class=vanguard', settings: FAST });
   let failed = false;
   const check = (ok, msg) => {
     console.log(`${ok ? 'PASS' : 'FAIL'} ${msg}`);

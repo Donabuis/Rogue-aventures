@@ -10,7 +10,7 @@ const { launch, OUT } = require('./harness.cjs');
 const STONE = 2;
 
 (async () => {
-  const t = await launch({ query: 'autostart=1&seed=4321&name=Maren&class=wayfarer' });
+  const t = await launch({ query: 'autostart=1&seed=4321&name=Maren&class=wayfarer', settings: FAST });
   const { page } = t;
   let failed = false;
   const check = (ok, msg) => {

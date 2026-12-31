@@ -3,6 +3,9 @@
  * Usage:  const { launch } = require('./harness.cjs');
  *         const t = await launch({ query: 'autostart=1&seed=7' });
  *         await t.ready(); await t.shot('name'); await t.close();
+ * Options: query, viewport, and settings (user settings to start with). Tests of input, windows and rules pass
+ * FAST: real keyboard and mouse input is read once per frame, and on the software renderer full quality draws
+ * only a few frames per second.
  * Build first: `npm run build`. Screenshots go to tests/e2e/out/.
  */
 const http = require('http');
@@ -39,10 +42,22 @@ function serve() {
   });
 }
 
+/** Settings for tests that are not about the picture. */
+const FAST = { quality: 'low', viewDistance: 5 };
+
 async function launch(opts = {}) {
   const { server, url } = await serve();
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: opts.viewport || { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+  if (opts.settings) {
+    // Only a starting point: whatever the page saves later wins, also after a reload.
+    await context.addInitScript((settings) => {
+      const key = 'rogue-aventures:settings';
+      try {
+        if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(settings));
+      } catch {}
+    }, opts.settings);
+  }
   const page = await context.newPage();
   const errors = [];
   page.on('console', (m) => {
@@ -87,4 +102,4 @@ async function launch(opts = {}) {
   return t;
 }
 
-module.exports = { launch, OUT };
+module.exports = { launch, OUT, FAST };
