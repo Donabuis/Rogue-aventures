@@ -90,9 +90,10 @@ const isDungeonId = (poiId: string): boolean => poiId.startsWith('poi:dungeon:')
 /** Settlements belong to the townsfolk and lairs to their Wardens. */
 const UNPOPULATED: ReadonlySet<PoiType> = new Set<PoiType>(['town', 'village', 'outpost', 'boss_lair']);
 
-/** Offsets tried around a marker, nearest first; creatures of one marker stand next to each other. */
+/** Offsets tried around a marker, nearest first. The half steps are for wide bodies on a spot hemmed in by walls or tents. */
 const AROUND: ReadonlyArray<readonly [number, number]> = [
-  [0, 0], [1, 1], [-1, 1], [1, -1], [-1, -1], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5], [2, 1], [1, 2], [-2, 1], [-1, 2], [2, -1], [1, -2],
+  [0, 0], [1, 1], [-1, 1], [1, -1], [-1, -1], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5], [0.5, 0.5], [-0.5, 0.5], [0.5, -0.5], [-0.5, -0.5],
+  [2, 1], [1, 2], [-2, 1], [-1, 2], [2, -1], [1, -2], [2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5], [2, 2], [-2, 2], [2, -2], [-2, -2],
 ];
 
 export function createPopulations(ctx: PlacesContext): Populations {
@@ -175,25 +176,26 @@ export function createPopulations(ctx: PlacesContext): Populations {
     return slots;
   }
 
-  /** The place for creature number `n` of a marker: the marker itself, then free cells around it that can be seen from it. */
+  /**
+   * The spot of creature number `n` of a marker: the marker itself for the first, then free cells around it that
+   * can be seen from it. Whatever is too big for its cell moves on to the next one that holds it.
+   */
   function standAt(marker: PoiMarker, n: number, radius: number, height: number): Vec3 {
-    let left = n;
+    const spots: Vec3[] = [];
     from.x = marker.x;
     from.y = marker.y + 0.6;
     from.z = marker.z;
     for (const [ox, oz] of AROUND) {
-      to.x = marker.x + ox;
-      to.y = marker.y;
-      to.z = marker.z + oz;
-      if (ox !== 0 || oz !== 0) {
-        if (!world.isSolid(Math.floor(to.x), marker.y - 1, Math.floor(to.z)) || !game.physics.isBoxFree(to, radius, height)) continue;
-        to.y = from.y;
-        if (!world.lineOfSight(from, to)) continue;
-        to.y = marker.y;
-      }
-      if (left-- === 0) return { x: to.x, y: to.y, z: to.z };
+      const spot = { x: marker.x + ox, y: marker.y, z: marker.z + oz };
+      if (!world.isSolid(Math.floor(spot.x), marker.y - 1, Math.floor(spot.z)) || !game.physics.isBoxFree(spot, radius, height)) continue;
+      to.x = spot.x;
+      to.y = from.y;
+      to.z = spot.z;
+      if ((ox !== 0 || oz !== 0) && !world.lineOfSight(from, to)) continue;
+      spots.push(spot);
+      if (spots.length > n) return spot;
     }
-    return { x: marker.x, y: marker.y, z: marker.z };
+    return spots.length ? (spots[n % spots.length] as Vec3) : { x: marker.x, y: marker.y, z: marker.z };
   }
 
   function spawn(v: Visit, slot: Slot): void {
