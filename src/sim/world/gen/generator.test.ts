@@ -6,6 +6,12 @@ import { BIOMES, Bi } from '../biomes';
 import { ZONE_SIZE, createWorldGenerator, zoneAnchor } from '../generator';
 import type { WorldGenerator } from '../types';
 
+/** CPU time used by this test process, in milliseconds. Budgets use it so a busy machine does not fail them. */
+const cpuMs = (): number => {
+  const u = process.cpuUsage();
+  return (u.user + u.system) / 1000;
+};
+
 const SEEDS = [1337, 20240611, 77];
 const GENTLE = ['meadow', 'forest', 'pinewood', 'savanna'];
 
@@ -191,16 +197,16 @@ describe('performance', () => {
     const gen = createWorldGenerator(1337);
     const coords = scatteredChunks(64, 99);
     gen.generateChunk(0, 0);
-    const t0 = performance.now();
+    const t0 = cpuMs();
     for (const [cx, cz] of coords) gen.generateChunk(cx, cz);
-    const avg = (performance.now() - t0) / coords.length;
+    const avg = (cpuMs() - t0) / coords.length;
     console.log(`generateChunk: ${avg.toFixed(2)} ms average over ${coords.length} chunks (target 30 ms)`);
     expect(avg).toBeLessThan(70);
 
-    const t1 = performance.now();
+    const t1 = cpuMs();
     let sum = 0;
     for (let i = 0; i < 20000; i++) sum += gen.surfaceHeight(i * 7 - 70000, i * 3) + gen.zoneAt(i * 7 - 70000, i * 3).level;
-    const each = ((performance.now() - t1) / 20000) * 1000;
+    const each = ((cpuMs() - t1) / 20000) * 1000;
     console.log(`surfaceHeight + zoneAt: ${each.toFixed(2)} us per column`);
     expect(sum).toBeGreaterThan(0);
     expect(each).toBeLessThan(100);

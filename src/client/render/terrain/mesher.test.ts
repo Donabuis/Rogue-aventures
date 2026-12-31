@@ -12,6 +12,12 @@ import { PROP_BLOCKS, propShape } from './props';
 import { SC, surfaceOf } from './surface';
 import { SURFACE_PARS } from './surface-glsl';
 
+/** CPU time used by this test process, in milliseconds. Budgets use it so a busy machine does not fail them. */
+const cpuMs = (): number => {
+  const u = process.cpuUsage();
+  return (u.user + u.system) / 1000;
+};
+
 const empty = (): Uint8Array => new Uint8Array(CHUNK_VOLUME);
 const put = (c: Uint8Array, x: number, y: number, z: number, id: number): void => {
   c[blockIndex(x, y, z)] = id;
@@ -594,9 +600,9 @@ describe('chunk mesher', () => {
         let best = Infinity;
         let m: ChunkMesh = { opaque: null, blended: null, detail: null, quads: 0 };
         for (let pass = 0; pass < 3; pass++) {
-          const t0 = performance.now();
+          const t0 = cpuMs();
           m = meshChunk(cx, cz, input);
-          best = Math.min(best, performance.now() - t0);
+          best = Math.min(best, cpuMs() - t0);
         }
         times.push(best);
         counts.push(tris(m.opaque) + tris(m.blended) + tris(m.detail));
