@@ -94,6 +94,19 @@ public static class Look
         return button;
     }
 
+    /// <summary>Metadata key under which a button names the effect it plays when pressed.</summary>
+    public const string SoundKey = "sound";
+
+    /// <summary>
+    /// Gives a button its own press sound in place of the plain click: "page" for turning to
+    /// another view, "turn" for the clock, "seal" for saving, "" for a button that stays silent.
+    /// </summary>
+    public static T Sound<T>(T button, string effect) where T : BaseButton
+    {
+        button.SetMeta(SoundKey, effect);
+        return button;
+    }
+
     public static PanelContainer Surface(StyleBox style)
     {
         var panel = new PanelContainer();

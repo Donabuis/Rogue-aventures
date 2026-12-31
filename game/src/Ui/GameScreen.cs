@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
+using CommonAtlas.Audio;
 using CommonAtlas.Map;
 using CommonAtlas.Sim;
 using Godot;
@@ -12,6 +13,7 @@ namespace CommonAtlas.Ui;
 public partial class GameScreen : Control
 {
     private Simulation _sim = null!;
+    private AudioDirector _audio = null!;
     private MapView _map = null!;
     private MapOverlay _overlay = null!;
     private Sheet _sheet = null!;
@@ -24,6 +26,7 @@ public partial class GameScreen : Control
     private EventInfo? _wireEvent;
     private readonly Dictionary<string, ImageTexture> _flags = new();
     private double _toastLeft;
+    private int _seasonTick;
 
     /// <summary>The player asked to go back to the title screen (raised once the world has been saved).</summary>
     public event Action? LeaveRequested;
@@ -33,7 +36,11 @@ public partial class GameScreen : Control
     /// <summary>When on, the camera glides to each headline as it happens (until the player takes the map).</summary>
     public bool FollowNews { get; set; }
 
-    public void Bind(Simulation sim) => _sim = sim;
+    public void Bind(Simulation sim, AudioDirector audio)
+    {
+        _sim = sim;
+        _audio = audio;
+    }
 
     public override void _Ready()
     {
@@ -124,7 +131,7 @@ public partial class GameScreen : Control
         date.AddChild(_year);
         row.AddChild(date);
 
-        _play = Look.Action("Pause", Look.Tone.Warm, 13);
+        _play = Look.Sound(Look.Action("Pause", Look.Tone.Warm, 13), "turn");
         _play.CustomMinimumSize = new Vector2(66, 40);
         _play.Pressed += TogglePlay;
         row.AddChild(_play);
@@ -134,7 +141,7 @@ public partial class GameScreen : Control
         _speed.Pressed += () => _speedRow.Visible = !_speedRow.Visible;
         row.AddChild(_speed);
 
-        var menu = Look.Action("Menu", Look.Tone.Quiet, 13);
+        var menu = Look.Sound(Look.Action("Menu", Look.Tone.Quiet, 13), "page");
         menu.Pressed += OpenMenu;
         row.AddChild(menu);
 
@@ -257,18 +264,18 @@ public partial class GameScreen : Control
         var bar = Look.Surface(Look.Bar());
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 4);
-        void Tab(string text, Action onPressed)
+        void Tab(string text, Action onPressed, string sound = "ui")
         {
-            var button = Look.Action(text, Look.Tone.Ghost, 13);
+            var button = Look.Sound(Look.Action(text, Look.Tone.Ghost, 13), sound);
             button.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             button.Pressed += onPressed;
             row.AddChild(button);
         }
-        Tab("Live", () => _sheet.Close());
+        Tab("Live", () => _sheet.Close(), "page");
         Tab("Places", OpenPlaces);
         Tab("Nations", OpenNations);
-        Tab("History", OpenHistory);
-        Tab("Menu", OpenMenu);
+        Tab("History", OpenHistory, "page");
+        Tab("Menu", OpenMenu, "page");
         bar.AddChild(Look.Pad(row, 6, 0, 6, 4));
         return bar;
     }
@@ -281,6 +288,7 @@ public partial class GameScreen : Control
         _mapName.Text = _sim.Header!.MapName;
         _speed.Text = _sim.Speed + "×";
         _wireEvent = _sim.Events.LastOrDefault(e => e.Text.Length > 0);
+        _seasonTick = _sim.Frame!.Tick;
         ShowWire();
         UpdateHud();
         // Stories and campaigns open on their own place and people.
@@ -301,6 +309,13 @@ public partial class GameScreen : Control
             ShowWire();
             if (FollowNews && !_sim.SmartMode && !_sheet.IsOpen && headline.Cell >= 0 && headline.Kind is "war" or "peace" or "formation" or "capture")
                 _map.FocusCell(headline.Cell, 8f);
+        }
+        // A player's order also reports here, without the season turning: only a new season has its sound.
+        var frame = _sim.Frame;
+        if (frame != null && frame.Tick != _seasonTick)
+        {
+            _seasonTick = frame.Tick;
+            _audio.OnSeason(frame.Tick, added, frame.Player != 0 ? frame.Player : _map.SelectedNation);
         }
         UpdateHud();
     }
@@ -403,6 +418,11 @@ public partial class GameScreen : Control
     private void OnCellTapped(int cell, int owner)
     {
         _speedRow.Visible = false;
+        // The original answers a touch on the map: a splash for water, a bell for a city, a flag for land.
+        bool water = cell < _sim.Terrain.Length && _sim.Terrain[cell] is 0 or 4;
+        bool city = _sim.Frame != null && _sim.Frame.Cities.Any(c => !c.Dormant && c.Cell == cell);
+        _audio.SetScene(water ? "water" : "land");
+        _audio.PlayEffect(water ? "water" : city ? "bell" : "flag");
         if (owner == 0)
         {
             _sheet.Close();
@@ -648,13 +668,23 @@ public partial class GameScreen : Control
     {
         _sheet.HeightShare = 0.6f;
         _sheet.Open("Game menu");
-        _sheet.AddRow(_sim.Playing ? "Pause" : "Resume", "Seasons advance at " + _sim.Speed + "× speed", "", null, () =>
+        Look.Sound(_sheet.AddRow(_sim.Playing ? "Pause" : "Resume", "Seasons advance at " + _sim.Speed + "× speed", "", null, () =>
         {
             TogglePlay();
             _sheet.Close();
-        });
-        _sheet.AddRow("Advance one season", "Step the world while paused", "", null, () => _sim.AdvanceOneSeason());
-        _sheet.AddRow("Save now", "Writes the quick save", "", null, () => Save("user://quicksave.json", "Saved."));
+        }), "turn");
+        Look.Sound(_sheet.AddRow("Advance one season", "Step the world while paused", "", null, () => _sim.AdvanceOneSeason()), "turn");
+        Look.Sound(_sheet.AddRow("Save now", "Writes the quick save", "", null, () => Save("user://quicksave.json", "Saved.")), "seal");
+        _sheet.AddHeading("Sound");
+        foreach (var item in _audio.Switches())
+        {
+            // These rows stay silent, as the original's sound desk does; switching effects on answers with the seal.
+            Look.Sound(_sheet.AddRow(item.Name, item.Note, item.On ? "On" : "Off", null, () =>
+            {
+                item.Flip();
+                OpenMenu();
+            }), "");
+        }
         _sheet.AddHeading("Map");
         string[] layers = { "Political", "Terrain", "Provinces" };
         for (int i = 0; i < layers.Length; i++)
@@ -681,7 +711,7 @@ public partial class GameScreen : Control
         var header = _sim.Header;
         if (header != null)
             _sheet.AddText($"{header.MapName} · seed “{header.Seed}” · {header.W}×{header.H} cells · a season takes about {_sim.AverageSeasonMs:F0} ms", 12, Look.Muted);
-        _sheet.AddRow("Leave to title", "The world is saved first", "", null, Leave);
+        Look.Sound(_sheet.AddRow("Leave to title", "The world is saved first", "", null, Leave), "page");
     }
 
     /// <summary>Pauses, writes the autosave and then hands control back to the title screen.</summary>

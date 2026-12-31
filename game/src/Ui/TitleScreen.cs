@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
+using CommonAtlas.Audio;
 using CommonAtlas.Sim;
 using Godot;
 
@@ -10,8 +11,10 @@ namespace CommonAtlas.Ui;
 public partial class TitleScreen : Control
 {
     private Simulation _sim = null!;
+    private AudioDirector _audio = null!;
     private Sheet _sheet = null!;
     private VBoxContainer _menu = null!;
+    private HBoxContainer _sound = null!;
     private Label _credit = null!, _status = null!;
     private TextureRect _painting = null!;
     private readonly RandomNumberGenerator _random = new();
@@ -23,9 +26,10 @@ public partial class TitleScreen : Control
     /// <summary>Open the shipped story with this file name.</summary>
     public event Action<string>? StoryRequested;
 
-    public void Bind(Simulation sim)
+    public void Bind(Simulation sim, AudioDirector audio)
     {
         _sim = sim;
+        _audio = audio;
         sim.CatalogueReady += BuildMenu;
     }
 
@@ -83,6 +87,11 @@ public partial class TitleScreen : Control
         _status.HorizontalAlignment = HorizontalAlignment.Center;
         _menu.AddChild(Look.Pad(_status, 0, 18, 0, 18));
 
+        _sound = new HBoxContainer();
+        _sound.AddThemeConstantOverride("separation", 6);
+        column.AddChild(Look.Pad(_sound, 14, 6, 14, 0));
+        BuildSound();
+
         _credit = Look.Text("", 11, new Color(Look.Cream, 0.8f));
         _credit.HorizontalAlignment = HorizontalAlignment.Center;
         _credit.AutowrapMode = TextServer.AutowrapMode.WordSmart;
@@ -117,6 +126,7 @@ public partial class TitleScreen : Control
     {
         HangPainting();
         BuildMenu();
+        BuildSound();
     }
 
     // ------------------------------------------------------------------ painting
@@ -176,20 +186,37 @@ public partial class TitleScreen : Control
         return button;
     }
 
+    /// <summary>The sound switches under the menu: music, landscape and effects, each on or off.</summary>
+    private void BuildSound()
+    {
+        foreach (var child in _sound.GetChildren()) child.QueueFree();
+        foreach (var item in _audio.Switches())
+        {
+            var button = Look.Sound(Look.Action(item.Name + (item.On ? " on" : " off"), Look.Tone.Ghost, 11), "");
+            button.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            button.Pressed += () =>
+            {
+                item.Flip();
+                BuildSound();
+            };
+            _sound.AddChild(button);
+        }
+    }
+
     private void BuildMenu()
     {
         foreach (var child in _menu.GetChildren()) child.QueueFree();
         var catalogue = _sim.Catalogue;
         if (FileAccess.FileExists("user://autosave.json"))
-            Row("Continue", "Return to the world you left", () => ResumeRequested?.Invoke("user://autosave.json"), true);
+            Look.Sound(Row("Continue", "Return to the world you left", () => ResumeRequested?.Invoke("user://autosave.json"), true), "page");
         var europe = catalogue.Worlds.Find(w => w.Id == "europe");
         Row("Watch in Smart Mode", "Europe · New world", () => Start(new() { ["mapId"] = "europe", ["seed"] = europe?.Seed ?? "Atlas" }, true), !FileAccess.FileExists("user://autosave.json"));
-        Row("Choose a story", "Royal courts, treaties and long roads home", OpenStories);
+        Look.Sound(Row("Choose a story", "Royal courts, treaties and long roads home", OpenStories), "page");
         Row("Prebuilt world", "Europe, Earth and island realms", OpenWorlds);
         Row("Established nations", "Generate a map with 8–48 nations", OpenGenerated);
         Row("Campaigns", "Take a council through a charter", OpenCampaigns);
         if (FileAccess.FileExists("user://quicksave.json"))
-            Row("Quick save", "Load the save made from the game menu", () => ResumeRequested?.Invoke("user://quicksave.json"));
+            Look.Sound(Row("Quick save", "Load the save made from the game menu", () => ResumeRequested?.Invoke("user://quicksave.json")), "page");
     }
 
     private void Start(Dictionary<string, object?> options, bool smart = false)
@@ -220,7 +247,7 @@ public partial class TitleScreen : Control
             _sheet.AddHeading(story.Parties);
             _sheet.AddText(story.Title, 20, Look.Cream, Look.Display);
             _sheet.AddText(story.Blurb, 12, Look.Muted);
-            var open = Look.Action(story.Action, Look.Tone.Quiet, 13);
+            var open = Look.Sound(Look.Action(story.Action, Look.Tone.Quiet, 13), "page");
             open.Pressed += () =>
             {
                 _sheet.Close();
@@ -237,10 +264,10 @@ public partial class TitleScreen : Control
         {
             var entry = world;
             _sheet.AddHeading(world.Style);
-            _sheet.AddRow(world.Name, "Seed “" + world.Seed + "”", "Watch", null, () => Start(new() { ["mapId"] = entry.Id, ["seed"] = entry.Seed }));
+            Look.Sound(_sheet.AddRow(world.Name, "Seed “" + world.Seed + "”", "Watch", null, () => Start(new() { ["mapId"] = entry.Id, ["seed"] = entry.Seed })), "page");
             _sheet.AddText(world.Brief, 12, Look.Muted);
             if (world.Id == "earth")
-                _sheet.AddRow("Earth, large scale", "The same world on a finer grid", "Watch", null, () => Start(new() { ["mapId"] = "earth", ["seed"] = entry.Seed, ["large"] = true }));
+                Look.Sound(_sheet.AddRow("Earth, large scale", "The same world on a finer grid", "Watch", null, () => Start(new() { ["mapId"] = "earth", ["seed"] = entry.Seed, ["large"] = true })), "page");
         }
     }
 
@@ -265,7 +292,7 @@ public partial class TitleScreen : Control
             foreach (var size in _sim.Catalogue.Sizes)
             {
                 var chosen = size;
-                var button = Look.Action(size.Name, Look.Tone.Quiet, 12);
+                var button = Look.Sound(Look.Action(size.Name, Look.Tone.Quiet, 12), "page");
                 button.SizeFlagsHorizontal = SizeFlags.ExpandFill;
                 button.TooltipText = $"{size.W}×{size.H} cells, about {size.Nations} nations";
                 button.Pressed += () =>
@@ -290,10 +317,10 @@ public partial class TitleScreen : Control
             _sheet.AddText(scenario.Brief, 12, Look.Muted);
             var actions = new HBoxContainer();
             actions.AddThemeConstantOverride("separation", 8);
-            var play = Look.Action("Take command", Look.Tone.Primary, 13);
+            var play = Look.Sound(Look.Action("Take command", Look.Tone.Primary, 13), "page");
             play.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             play.Pressed += () => Start(new() { ["scenario"] = entry.Id, ["play"] = true });
-            var watch = Look.Action("Watch", Look.Tone.Quiet, 13);
+            var watch = Look.Sound(Look.Action("Watch", Look.Tone.Quiet, 13), "page");
             watch.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             watch.Pressed += () => Start(new() { ["scenario"] = entry.Id, ["play"] = false });
             actions.AddChild(play);

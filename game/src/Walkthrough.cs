@@ -11,7 +11,7 @@ namespace CommonAtlas;
 /// Scripted run for automated checks. Started with user arguments after "--", for example:
 ///   godot --path game -- start={"mapId":"europe"} seasons=12 shot=/tmp/a.png tap=200,400 wait=1 shot=/tmp/b.png quit
 /// Steps: start=JSON, seasons=N, wait=seconds, shot=path, tap=x,y, drag=x1,y1,x2,y2, pinch=factor,
-/// zoom=factor, key=back, press=Button text, quit.
+/// zoom=factor, key=back, press=Button text, app=paused, app=resumed, quit.
 /// </summary>
 public partial class Walkthrough : Node
 {
@@ -122,11 +122,15 @@ public partial class Walkthrough : Node
             case "key":
                 _app.Notification((int)NotificationWMGoBackRequest);
                 break;
+            case "app":
+                // What a phone sends when the game leaves the foreground and when it returns.
+                GetTree().Root.PropagateNotification((int)(arg == "paused" ? NotificationApplicationPaused : NotificationApplicationResumed));
+                break;
             case "state":
                 GD.Print($"WALKTHROUGH state tick={_sim.Frame?.Tick} nations={_sim.Frame?.Nations.Count} wars={_sim.Frame?.Wars.Count} events={_sim.Events.Count} season={_sim.LastSeasonMs:F1}ms title={_title.Visible} game={_game.Visible}");
                 break;
             case "quit":
-                GetTree().Quit();
+                _app.Quit();
                 break;
             default:
                 GD.Print("WALKTHROUGH unknown step: " + step);

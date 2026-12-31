@@ -12,6 +12,7 @@ GPU-rendered map, native touch camera, native UI, native saves.
 | Rules host | `game/src/Rules`, `game/src/Sim` | Runs the rule modules in an embedded script engine (Jint) on its own thread, with the hottest loop (supply spread) replaced by a C# kernel and the rasterised base map of Europe cached (`game/cache`). `rules/host-bridge.mjs` starts worlds and advances seasons exactly the way the web page did. |
 | Map | `game/src/Map`, `game/shaders/map.gdshader` | The map is drawn by one shader from two small textures (cell state + nation inks): smooth frontiers and coasts, terrain, rivers. Labels, city marks and landmark art are drawn on top in screen space. |
 | Interface | `game/src/Ui`, `game/src/App.cs` | Title screen, HUD, event wire, sheets (nations, places, wars, history, menu), saves, Android back handling. |
+| Sound | `game/src/Audio`, `game/assets/audio`, `tools/audio` | The web edition synthesises its sound in code. `tools/audio/render.mjs` runs that code and writes the effects, the landscape loops and the two scores as files; `AudioDirector` plays them at the original's levels and on the original's cues. |
 
 Because the rules are the original modules, a world played here evolves exactly as it does in the
 web edition. `tools/rules-check` proves it: it runs the same seasons through the C# host and through
@@ -36,8 +37,10 @@ Requirements: Godot 4.8 **.NET** editor, .NET 10 SDK. For Android: the Android S
 ```
 cd game
 dotnet build CommonAtlas.csproj            # compile the C# code
-godot --path . --import                     # first time only: import art and fonts
+godot --path . --import                     # first time only: import art, fonts and sound
 godot --path .                              # run on the desktop
+
+node ../tools/audio/render.mjs              # only after changing the sound code in rules/: re-render assets/audio (needs ffmpeg)
 
 # Android (set your own keystore; a debug keystore works for sideloading)
 export GODOT_ANDROID_KEYSTORE_RELEASE_PATH=/path/to/your.keystore
@@ -64,11 +67,12 @@ stories that ship as saved worlds, the four prebuilt worlds, generated worlds
 watch), live map with pan / pinch / double-tap zoom, night atlas, political / terrain / province
 layers, nation sheets with flags, places, wars, history, event wire, speed control, single-season
 step, taking command of a nation with war / peace / alliance / training orders, quick save, autosave
-and resume (saves use the original campaign save format).
+and resume (saves use the original campaign save format), sound and music (both scores, the wind and
+water beds, and the effects for buttons, map taps and each season's news, with switches in the menus).
 
 Not ported yet: the stories that the web edition generates on the fly, First towns and Blank world
 (town placement), front orders and god tools on the map, the charter studio and campaign planner, the chamber / archive /
-house book, replay and film export, sound and music, Smart Mode's story cards and recap,
+house book, replay and film export, the sound desk (volume sliders, choosing the score), Smart Mode's story cards and recap,
 Grand Conquest, the Columbia Gorge scenario and LAN play.
 
 Known limit: the rules run in an interpreter, so a season costs more than in a browser's JIT

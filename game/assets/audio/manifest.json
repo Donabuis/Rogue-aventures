@@ -1,0 +1,137 @@
+{
+  "about": "Rendered by tools/audio/render.mjs from the original synthesis code in game/rules. Do not edit by hand.",
+  "sounds": [
+    {
+      "name": "ui",
+      "file": "ui.wav",
+      "kind": "effect",
+      "trigger": "Any button without a sound of its own.",
+      "duration": 0.115,
+      "loop": false,
+      "gain": 0.5168
+    },
+    {
+      "name": "turn",
+      "file": "turn.wav",
+      "kind": "effect",
+      "trigger": "Time controls: pause and play, next season, play or watch.",
+      "duration": 0.31,
+      "loop": false,
+      "gain": 0.5168
+    },
+    {
+      "name": "page",
+      "file": "page.wav",
+      "kind": "effect",
+      "trigger": "Turning to another page: history, stories, saves, the file menu, the live view, opening or resuming a world, back to the title.",
+      "duration": 0.55,
+      "loop": false,
+      "gain": 0.5168
+    },
+    {
+      "name": "ink",
+      "file": "ink.wav",
+      "kind": "effect",
+      "trigger": "Season news: a petition or an embassy, or an inquiry sent or answered.",
+      "duration": 0.68,
+      "loop": false,
+      "gain": 0.5168
+    },
+    {
+      "name": "seal",
+      "file": "seal.wav",
+      "kind": "effect",
+      "trigger": "Saving. Season news: peace or an alliance. Switching effects on.",
+      "duration": 0.55,
+      "loop": false,
+      "gain": 0.5168
+    },
+    {
+      "name": "flag",
+      "file": "flag.wav",
+      "kind": "effect",
+      "trigger": "Tapping land on the map. Season news: a revolt, independence or a city taken.",
+      "duration": 0.93,
+      "loop": false,
+      "gain": 0.5168
+    },
+    {
+      "name": "rumble",
+      "file": "rumble.wav",
+      "kind": "effect",
+      "trigger": "Season news: a war declared or a nation collapsing.",
+      "duration": 2.4,
+      "loop": false,
+      "gain": 0.5168
+    },
+    {
+      "name": "bell",
+      "file": "bell.wav",
+      "kind": "effect",
+      "trigger": "Tapping a city on the map. Season news: a new charter, a founding, a succession or a marriage.",
+      "duration": 3.9,
+      "loop": false,
+      "gain": 0.5168
+    },
+    {
+      "name": "water",
+      "file": "water.wav",
+      "kind": "effect",
+      "trigger": "Tapping sea or lake on the map.",
+      "duration": 1.18,
+      "loop": false,
+      "gain": 0.5168
+    },
+    {
+      "name": "brush",
+      "file": "brush.wav",
+      "kind": "effect",
+      "trigger": "Tapping the map while a painting tool is chosen.",
+      "duration": 0.43,
+      "loop": false,
+      "gain": 0.5168
+    },
+    {
+      "name": "wind-bed",
+      "file": "wind-bed.ogg",
+      "kind": "ambience",
+      "trigger": "Always under the game while landscape sound is on.",
+      "duration": 13.1,
+      "loop": true,
+      "gain": 0.238
+    },
+    {
+      "name": "water-bed",
+      "file": "water-bed.ogg",
+      "kind": "ambience",
+      "trigger": "With the wind; louder on the title screen and loudest after tapping water (setScene).",
+      "duration": 9.6,
+      "loop": true,
+      "gain": 0.238
+    },
+    {
+      "name": "prelude-in-c-major",
+      "file": "prelude-in-c-major.ogg",
+      "kind": "music",
+      "title": "Prelude in C major",
+      "composer": "J. S. Bach",
+      "edition": "BWV 846 · F. Kroll, 1866",
+      "trigger": "Score 1 of 2: the scores play in turn for as long as music is on.",
+      "duration": 151.925,
+      "loop": false,
+      "gain": 0.3808
+    },
+    {
+      "name": "londonderry-air",
+      "file": "londonderry-air.ogg",
+      "kind": "music",
+      "title": "Londonderry Air",
+      "composer": "Traditional Irish",
+      "edition": "George Petrie, Dublin, 1855",
+      "trigger": "Score 2 of 2: the scores play in turn for as long as music is on.",
+      "duration": 69.517,
+      "loop": false,
+      "gain": 0.3808
+    }
+  ]
+}

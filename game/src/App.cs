@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
+using CommonAtlas.Audio;
 using CommonAtlas.Sim;
 using CommonAtlas.Ui;
 using Godot;
@@ -11,6 +12,7 @@ namespace CommonAtlas;
 public partial class App : Control
 {
     private Simulation _sim = null!;
+    private AudioDirector _audio = null!;
     private TitleScreen _title = null!;
     private GameScreen _game = null!;
     private bool _smartStart;
@@ -28,12 +30,16 @@ public partial class App : Control
         _sim = new Simulation { Name = "Simulation" };
         AddChild(_sim);
 
+        // Before the screens, so it hears every button they make. The title's music starts here.
+        _audio = new AudioDirector { Name = "Audio" };
+        AddChild(_audio);
+
         _game = new GameScreen { Name = "Game", Visible = false };
-        _game.Bind(_sim);
+        _game.Bind(_sim, _audio);
         AddChild(_game);
 
         _title = new TitleScreen { Name = "Title" };
-        _title.Bind(_sim);
+        _title.Bind(_sim, _audio);
         AddChild(_title);
 
         _title.StartRequested += (options, smart) =>
@@ -132,6 +138,7 @@ public partial class App : Control
         }
         _sim.Speed = speed;
         _sim.Playing = playing;
+        _audio.SetScene("land");
         _title.Visible = false;
         _game.Visible = true;
         _game.FollowNews = _smartStart;
@@ -141,6 +148,7 @@ public partial class App : Control
     private void ShowTitle()
     {
         _sim.Playing = false;
+        _audio.SetScene("menu");
         _game.Visible = false;
         _title.Visible = true;
         _title.Reset();
@@ -153,7 +161,7 @@ public partial class App : Control
         {
             SaveIfPlaying();
             // Give the save a moment to reach the disk before the process ends.
-            GetTree().CreateTimer(0.35).Timeout += () => GetTree().Quit();
+            GetTree().CreateTimer(0.35).Timeout += Quit;
         }
         else if (what == NotificationApplicationPaused) SaveIfPlaying();
     }
@@ -180,7 +188,10 @@ public partial class App : Control
         }
         else if (!_title.Back())
         {
-            GetTree().Quit();
+            Quit();
         }
     }
+
+    /// <summary>Ends the app once the sound has been put away.</summary>
+    public void Quit() => _audio.Close(() => GetTree().Quit());
 }
