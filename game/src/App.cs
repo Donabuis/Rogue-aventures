@@ -14,6 +14,7 @@ public partial class App : Control
     private TitleScreen _title = null!;
     private GameScreen _game = null!;
     private bool _smartStart;
+    private bool _startPaused;
     private string _resumeView = "";
     private Walkthrough? _walkthrough;
 
@@ -39,6 +40,9 @@ public partial class App : Control
         {
             _smartStart = smart;
             _resumeView = "";
+            // A campaign you command waits for your first order, as in the original.
+            _startPaused = options.TryGetValue("scenario", out var scenario) && scenario != null
+                && options.TryGetValue("play", out var play) && play is true;
             _title.ShowStatus("Drawing the map and seating the councils…");
             _sim.Open(options);
         };
@@ -113,7 +117,8 @@ public partial class App : Control
     private void OnWorldOpened()
     {
         int speed = 2;
-        bool playing = true;
+        bool playing = !_startPaused;
+        _startPaused = false;
         if (_resumeView.Length > 0)
         {
             try
@@ -171,9 +176,7 @@ public partial class App : Control
     {
         if (_game.Visible)
         {
-            if (_game.Back()) return;
-            SaveIfPlaying();
-            ShowTitle();
+            if (!_game.Back()) _game.Leave();
         }
         else if (!_title.Back())
         {

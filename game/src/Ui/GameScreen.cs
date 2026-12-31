@@ -25,7 +25,7 @@ public partial class GameScreen : Control
     private readonly Dictionary<string, ImageTexture> _flags = new();
     private double _toastLeft;
 
-    /// <summary>The player asked to go back to the title screen.</summary>
+    /// <summary>The player asked to go back to the title screen (raised once the world has been saved).</summary>
     public event Action? LeaveRequested;
 
     public bool SheetOpen => _sheet.IsOpen;
@@ -681,16 +681,19 @@ public partial class GameScreen : Control
         var header = _sim.Header;
         if (header != null)
             _sheet.AddText($"{header.MapName} · seed “{header.Seed}” · {header.W}×{header.H} cells · a season takes about {_sim.AverageSeasonMs:F0} ms", 12, Look.Muted);
-        _sheet.AddRow("Leave to title", "The world is saved first", "", null, () =>
-        {
-            _sim.Playing = false;
-            Save("user://autosave.json", "");
-            LeaveRequested?.Invoke();
-        });
+        _sheet.AddRow("Leave to title", "The world is saved first", "", null, Leave);
+    }
+
+    /// <summary>Pauses, writes the autosave and then hands control back to the title screen.</summary>
+    public void Leave()
+    {
+        _sim.Playing = false;
+        if (_sim.Header == null) LeaveRequested?.Invoke();
+        else Save("user://autosave.json", "", () => LeaveRequested?.Invoke());
     }
 
     /// <summary>Writes a save in the original campaign format (world plus this screen's view).</summary>
-    public void Save(string path, string message)
+    public void Save(string path, string message, Action? done = null)
     {
         if (_sim.Header == null) return;
         string view = JsonSerializer.Serialize(new Dictionary<string, object>
@@ -704,6 +707,7 @@ public partial class GameScreen : Control
         _sim.SaveTo(path, view, ok =>
         {
             if (message.Length > 0) Toast(ok ? message : "The save could not be written.");
+            done?.Invoke();
         });
     }
 }
