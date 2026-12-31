@@ -2077,6 +2077,8 @@ const FREE_MOVE_STATES = new Set<LocomotionAnim>(['swim', 'climb', 'fly']);
 const NO_LOOK_STATES = new Set<LocomotionAnim>(['dead', 'sleep', 'roll', 'swim', 'fly', 'climb']);
 const MAX_LOOK_YAW = 1.15;
 const MAX_LOOK_PITCH = 0.75;
+/** Creatures without a turning torso move their heads less. */
+const BEAST_LOOK = 0.62;
 
 const clampAbs = (v: number, m: number): number => (v > m ? m : v < -m ? -m : v);
 
@@ -2273,8 +2275,9 @@ export class PoseController {
     // The head leads, the chest follows part of the way.
     const looks = NO_LOOK_STATES.has(loco) ? 0 : 1;
     const ease = 1 - Math.exp(-9 * dt);
-    this.lookYaw += (clampAbs(hints.lookYaw, MAX_LOOK_YAW) * looks - this.lookYaw) * ease;
-    this.lookPitch += (clampAbs(hints.lookPitch, MAX_LOOK_PITCH) * looks - this.lookPitch) * ease;
+    const range = this.torso >= 0 ? 1 : BEAST_LOOK;
+    this.lookYaw += (clampAbs(hints.lookYaw, MAX_LOOK_YAW * range) * looks - this.lookYaw) * ease;
+    this.lookPitch += (clampAbs(hints.lookPitch, MAX_LOOK_PITCH * range) * looks - this.lookPitch) * ease;
     const acting = a.action === A_NONE ? 1 : 0.45;
     if (this.torso >= 0) {
       rotAdd(p, this.torso, this.lookPitch * (a.action === A_SHOOT || a.action === A_CAST ? 0.6 : 0.18), this.lookYaw * 0.34 * acting, 0);

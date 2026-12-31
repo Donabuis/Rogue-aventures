@@ -15,7 +15,7 @@ export const RANK_COUNT = 4;
 
 /** Aura colour and rim strength by rank: normal, elite, champion, boss. */
 export const RANK_COLORS: readonly number[] = [0x000000, 0xffc83a, 0xb45cff, 0xff4a2a];
-const RANK_RIM = [0, 0.75, 0.95, 1.05];
+const RANK_RIM = [0, 0.7, 0.9, 1];
 
 const VERTEX_HEAD = `
 attribute vec4 cell;
@@ -52,7 +52,7 @@ const EMISSIVE = `#include <emissivemap_fragment>
   float facing = clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
   float edge = 1.0 - facing;
   edge *= edge;
-  totalEmissiveRadiance += entityGlow + uSkyRim * edge * (0.35 + diffuseColor.rgb) + uRankRim * edge * edge;
+  totalEmissiveRadiance += entityGlow + uSkyRim * edge * (0.35 + diffuseColor.rgb) + uRankRim * edge * edge * edge;
 }
 `;
 

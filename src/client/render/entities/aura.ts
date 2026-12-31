@@ -22,11 +22,14 @@ function ringGeometry(): THREE.BufferGeometry {
     for (const [u, v] of [[-w, -d], [w, -d], [w, d], [-w, d]] as const) positions.push(x + u * c - v * s, 0, z + u * s + v * c);
     indices.push(at, at + 2, at + 1, at, at + 3, at + 2);
   };
-  for (let i = 0; i < 20; i++) {
-    const a = (i / 20) * TAU;
-    tile(Math.cos(a), Math.sin(a), a, 0.035, i % 5 === 0 ? 0.13 : 0.085);
-    if (i % 5 === 0) tile(Math.cos(a) * 1.13, Math.sin(a) * 1.13, a + Math.PI / 4, 0.05, 0.05);
-    if (i % 5 === 2) tile(Math.cos(a) * 0.86, Math.sin(a) * 0.86, a, 0.02, 0.17);
+  // Four arcs of small tiles with a diamond between them and a fine inner ring.
+  for (let i = 0; i < 32; i++) {
+    const a = (i / 32) * TAU;
+    const c = Math.cos(a);
+    const z = Math.sin(a);
+    if (i % 8 === 0) tile(c * 1.02, z * 1.02, a + Math.PI / 4, 0.055, 0.055);
+    else tile(c, z, a, 0.022, 0.07);
+    if (i % 2 === 0) tile(c * 0.88, z * 0.88, a, 0.012, 0.05);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -99,7 +102,7 @@ export class AuraField {
   constructor(parent: THREE.Object3D) {
     this.voxels = new Swarm(parent, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }), 256);
     this.rings = new Swarm(parent, ringGeometry(), new THREE.MeshBasicMaterial({
-      color: 0xffffff, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+      color: 0xffffff, transparent: true, opacity: 0.7, blending: THREE.NormalBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
     }), 32);
   }
 
@@ -122,11 +125,11 @@ export class AuraField {
     const color = this.colors[rank];
     if (!color || rank <= 0) return;
     const r = radius + 0.18 + 0.1 * rank;
-    const s = (0.05 + 0.014 * rank) * Math.min(1.8, 0.7 + height * 0.25);
+    const s = (0.04 + 0.01 * rank) * Math.min(1.6, 0.7 + height * 0.25);
     const pulse = 1 + Math.sin(time * 2.6 + seed * 9) * 0.15;
     if (ground === ground) {
       this.turn.setFromEuler(this.euler.set(0, time * (0.35 + 0.1 * rank) + seed * 6, 0));
-      this.rings.push(this.matrix.compose(this.at.set(x, ground + 0.045, z), this.turn, this.size.setScalar(r)), color, (0.55 + 0.25 * rank) * pulse * opacity);
+      this.rings.push(this.matrix.compose(this.at.set(x, ground + 0.045, z), this.turn, this.size.setScalar(r)), color, (0.85 + 0.15 * rank) * pulse * opacity);
     }
     const chips = CHIPS[rank] as number;
     for (let i = 0; i < chips; i++) {
@@ -143,11 +146,15 @@ export class AuraField {
       this.voxel(x + Math.cos(a) * rr, y + life * (height + 0.5), z + Math.sin(a) * rr, k, k, a, life * 3, color, 1.7 * opacity);
     }
     const crown = CROWN[rank] as number;
-    const cr = Math.max(0.3, Math.min(radius * 0.55, 0.9));
+    const cr = Math.max(0.22, Math.min(radius * 0.38, 0.6));
     for (let i = 0; i < crown; i++) {
       const a = (i / crown) * TAU + time * 0.6;
-      const tall = i % 2 ? 1 : 1.7;
-      this.voxel(x + Math.cos(a) * cr, y + height + 0.32 + Math.sin(time * 1.7) * 0.05 + tall * s * 0.8, z + Math.sin(a) * cr, s * 1.3, s * 3 * tall, -a, 0, color, 1.6 * opacity);
+      const tall = i % 2 ? 1 : 1.6;
+      const cy = y + height + 0.24 + Math.sin(time * 1.7) * 0.05;
+      const cx = x + Math.cos(a) * cr;
+      const cz = z + Math.sin(a) * cr;
+      this.voxel(cx, cy + tall * s, cz, s, s * 2 * tall, -a, 0, color, 1.2 * opacity);
+      this.voxel(cx, cy + tall * s * 2.3, cz, s * 0.5, s * 0.9, -a, 0, color, 2 * opacity);
     }
   }
 

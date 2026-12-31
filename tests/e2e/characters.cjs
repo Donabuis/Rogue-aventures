@@ -6,6 +6,7 @@
  * Run after `npm run build`:  node tests/e2e/characters.cjs
  *   SHOTS=classes-front,armour   only these views
  *   TAG=before                   file name prefix (default "characters"), to keep a set for comparison
+ *   SUNSHADOWS=1                  draw with a plain shadow-mapped sun when the renderer has none
  *   TIME=0.86                    day time of the stage (default 0.45; 0.74 dusk, 0.0 night)
  */
 const { launch } = require('./harness.cjs');
@@ -91,6 +92,22 @@ const TIERS = ['worn', 'copper', 'iron', 'silver', 'starmetal', 'sunstone', 'voi
     console.log('stage', JSON.stringify(stage));
     await t.step(30);
     await t.page.waitForTimeout(3000);
+
+    if (process.env.SUNSHADOWS) {
+      await t.eval(() => {
+        const { renderer, scene } = window.__client.render.ctx;
+        if (renderer.shadowMap.enabled) return;
+        renderer.shadowMap.enabled = true;
+        scene.traverse((o) => {
+          if (!o.isDirectionalLight) return;
+          o.castShadow = true;
+          o.shadow.mapSize.set(2048, 2048);
+          Object.assign(o.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 600 });
+          o.shadow.camera.updateProjectionMatrix();
+          o.shadow.normalBias = 0.03;
+        });
+      });
+    }
 
     /** Replace the staged entities. Each spec: { kind, def, x, z, lift, yaw, speed, visual, init }. */
     const populate = (specs, camera) => t.eval(({ specs, camera }) => {
@@ -258,6 +275,14 @@ const TIERS = ['worn', 'copper', 'iron', 'silver', 'starmetal', 'sunstone', 'voi
       creature('snapbloom', 4.2, 1.8), creature('wyrmling', 5.8, 1.4), creature('frostling', 0.4, 0.8), creature('mantis', -6, 0.2),
     ];
     await shoot('creatures-b', creaturesB, front(10.5, 0, -0.26));
+
+    // Close-ups of the commonest beasts.
+    const closeups = () => [
+      creature('hound', -2.4, 0.3, { yaw: FACE - 0.8 }), creature('fox', -0.7, 0.8, { yaw: FACE + 0.7 }), creature('wyrmling', 0.9, 0.3, { yaw: FACE - 0.5 }),
+      creature('golem', 2.9, -0.8, { scale: 0.8, rank: 'elite', name: 'Elite Golem', yaw: FACE + 0.4 }), creature('owl', -1.6, -1.2, { yaw: FACE - 0.3 }),
+      creature('yeti', 0.4, -2, { yaw: FACE + 0.3 }),
+    ];
+    await shoot('closeups', closeups, front(5.6, 0, -0.16));
 
     // 8: an attack caught mid-swing against a creature.
     const attackSpecs = () => [

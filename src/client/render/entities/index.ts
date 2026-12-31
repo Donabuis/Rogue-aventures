@@ -56,10 +56,10 @@ const CONTACT_SIZE = 0.72;
 const RANKS: Record<string, number> = { normal: 0, elite: 1, champion: 2, boss: 3 };
 /** Extra self-illumination of ranked creatures by colour slot. */
 const RANK_GLOW: ReadonlyArray<Record<string, number>> = [
-  {}, { eyes: 1.6 }, { eyes: 2, accent: 0.55, crystal: 0.8, core: 0.8 }, { eyes: 2.4, accent: 0.9, crystal: 1, core: 1.2 },
+  {}, { eyes: 1.6 }, { eyes: 2, accent: 0.3, crystal: 0.6, core: 0.6 }, { eyes: 2.4, accent: 0.45, crystal: 0.8, core: 0.9 },
 ];
 /** How far the markings of champions and bosses take on the colour of their rank. */
-const RANK_TINT = [0, 0, 0.45, 0.55];
+const RANK_TINT = [0, 0, 0.35, 0.42];
 
 interface ModelGeometry {
   key: string;
@@ -667,7 +667,7 @@ export function createEntityLayer(ctx: RenderContext): RenderLayer {
     const playerLevel = local && local.player ? local.player.level : 1;
     const level = c ? c.level : e.player ? e.player.level : -1;
     plate.set((c && tame && c.petName) || e.name, level, c ? c.rank : '', c && !tame ? threatBucket(c.level - playerLevel) : 1, hp, tone);
-    plate.place(x, y + top + 0.42, z, Math.min(2.2, Math.max(1, dist / 9)));
+    plate.place(x, y + top + (view.rank === 3 ? 0.95 : 0.42), z, Math.min(2.2, Math.max(1, dist / 9)));
   }
 
   function destroyView(view: View): void {
@@ -806,7 +806,7 @@ export function createEntityLayer(ctx: RenderContext): RenderLayer {
                 const fade = 1 - Math.min(1, Math.max(0, y - ground) / SHADOW_PROBE) * 0.6;
                 const hw = Math.min(3, Math.max(0.22, def.size.width * 0.5 * scale)) * fade;
                 const hl = Math.min(3, Math.max(0.22, def.size.length * 0.5 * scale)) * fade;
-                pushShadow(x, ground, z, yaw, Math.max(hw, hl * 0.6) * blobSize, Math.max(hl, hw * 0.6) * blobSize);
+                pushShadow(x, ground, z, yaw, Math.max(hw, hl * 0.4) * blobSize, Math.max(hl, hw * 0.5) * blobSize);
               }
             }
           } else if (view.mode === 'drop') {

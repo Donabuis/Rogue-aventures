@@ -85,11 +85,11 @@ function quad(s: QuadSpec): ModelDef {
   m.box('body', 0, by + 0.5, 0, bw, bh - 0.5, bl);
   m.box('body', 0, by, 0, bw - 0.9, 0.7, bl - 1, 0.9);
   m.box('belly', 0, by - 0.3, 0, bw - 1.5, 0.8, bl - 1.6);
-  m.pair('belly', bw / 2 - 0.35, by + 0.3, 0, 0.8, bh * 0.22, bl - 3, 0.94);
+  m.pair('belly', bw / 2 - 0.55, by - 0.05, 0, 0.7, 0.9, bl - 2.6, 0.94);
   if (soft) {
-    m.box('body', 0, by + 0.4, -bl / 2 + 1.3, bw + 0.5, bh - 0.8, 2.5, 1.05);
-    m.pair('body', bw / 2 - 0.35, by + 0.1, bl / 2 - 1.8, 1.3, bh * 0.78, 3.2, 1.04);
-    m.pair('body', bw / 2 - 0.35, by + 0.2, -bl / 2 + 1.7, 1.2, bh * 0.66, 2.4, 0.95);
+    m.box('body', 0, by + 0.4, -bl / 2 + 1.3, bw + 0.24, bh - 0.8, 2.5, 1.02);
+    m.pair('body', bw / 2 - 0.4, by - 0.1, bl / 2 - 1.7, 1.2, bh * 0.8, 3.2);
+    m.pair('body', bw / 2 - 0.4, by - 0.1, -bl / 2 + 1.7, 1.15, bh * 0.68, 2.5);
     m.box('body', 0, by + 0.9, bl / 2 + 0.05, bw - 1, bh - 1.6, 0.7, 0.95);
   }
   m.box('body', 0, bt - 0.15, 0.3, bw - 1.5, 0.45, bl - 2.4, 1.1);
@@ -261,7 +261,6 @@ const hound = (): ModelDef => quad({
     m.box('body', 0, d.bt - 1.2, -d.bl / 2 + 1, d.bw + 0.4, 2.2, 2.6, 1.1);
     m.box('body', 0, d.bt - 0.4, -d.bl / 2 + 0.1, d.bw - 0.8, 2, 1.8, 1.02);
     m.box('belly', 0, d.by + 0.6, -d.bl / 2 - 0.4, d.bw - 1.6, 2.8, 1.2);
-    m.pair('accent', d.bw / 2 + 0.05, d.bt - 1.9, 0.4, 0.3, 1.2, 4, 1.4);
     m.part('head').box('accent', 0, d.hy + d.hh - 0.2, d.hz - 0.2, 1.4, 0.6, d.hl - 0.6, 1.3);
     m.pair('belly', 1.2, d.hy + d.hh - 0.7, d.hz - d.hl / 2 - 0.15, 0.7, 0.35, 0.3);
   },
@@ -295,7 +294,6 @@ const boar = (): ModelDef => quad({
     m.part('body').box('body', 0, d.bt - 0.4, -d.bl / 2 + 2.6, d.bw - 1, 1.5, 4.4, 1.04);
     ridge(m, 'accent', d.bt + 0.9, -d.bl / 2 + 0.8, -0.4, 4, 1.8, 1.1);
     ridge(m, 'accent', d.bt + 0.2, 0.4, d.bl / 2 - 1, 4, 1.4, 0.8);
-    m.pair('accent', d.bw / 2 + 0.1, d.by + 1.6, 1.4, 0.35, 2.2, 1.1, 1.5).pair('accent', d.bw / 2 + 0.1, d.by + 2.2, -0.6, 0.35, 2, 0.9, 1.5);
     m.part('head').pair('tusk', 1.75, d.hy + 0.1, d.front + 0.9, 0.8, 1.1, 0.9);
     m.pair('tusk', 2.1, d.hy + 0.9, d.front + 0.5, 0.7, 1.5, 0.7).pair('tusk', 2.2, d.hy + 2.3, d.front + 0.7, 0.5, 0.9, 0.5, 1.06);
     m.box('accent', 0, d.hy + 0.5, d.front - 0.35, 3.3, 2, 0.5, 1.6).pair('accent', 0.75, d.hy + 1, d.front - 0.6, 0.7, 0.8, 0.2, 0.6);
@@ -643,7 +641,7 @@ const golem = (): ModelDef => bruteModel({
     const chest = d.legH + 3.1;
     m.part('torso');
     // A furnace of light behind a frame of slabs, with cracks running out from it.
-    m.box('belly', 0, chest - 0.6, -d.td / 2 - 0.35, 3.6, 3.6, 0.7, 0.7).box('core', 0, chest, -d.td / 2 - 0.6, 2.2, 2.2, 0.6, 1, 1.3).box('core', 0, chest + 0.6, -d.td / 2 - 0.85, 1, 1, 0.3, 1.2, 1.8);
+    m.box('belly', 0, chest - 0.6, -d.td / 2 - 0.35, 3.6, 3.6, 0.7, 0.7).box('core', 0, chest, -d.td / 2 - 0.6, 2.2, 2.2, 0.6, 0.8, 0.6).box('core', 0, chest + 0.6, -d.td / 2 - 0.85, 1, 1, 0.3, 1.2, 1.4);
     m.box('body', 0, chest + 2.5, -d.td / 2 - 0.5, 4, 0.7, 0.9, 1.1).pair('body', 2, chest - 0.4, -d.td / 2 - 0.45, 0.7, 3.2, 0.8, 1.06);
     m.box('core', 2.9, chest + 0.8, -d.td / 2 - 0.35, 1.4, 0.3, 0.3, 1, 0.9).box('core', 3.4, chest - 0.7, -d.td / 2 - 0.35, 0.3, 1.7, 0.3, 1, 0.8).box('core', -2.8, chest - 0.4, -d.td / 2 - 0.35, 1.2, 0.3, 0.3, 1, 0.9).box('core', -3.3, chest - 0.4, -d.td / 2 - 0.35, 0.3, 1.6, 0.3, 1, 0.7);
     // Boulders for shoulders, no two alike, with moss and tufts growing on the shaded side.
@@ -656,7 +654,7 @@ const golem = (): ModelDef => bruteModel({
     for (const [side, id] of [[-1, 'L'], [1, 'R']] as const) {
       m.part(`arm${id}`).box('accent', side * (d.ax + 0.9), d.sy - 1.6, 0.3, 1.3, 2.2, 2.6, side < 0 ? 1 : 0.8);
       m.part(`fore${id}`).box('body', side * (d.ax + 0.3), d.fy + 2.2, 0, 3.9, 1.8, 4.2, 1.05).box('belly', side * d.ax, d.fy + 1.9, 0, 3.5, 0.4, 4, 0.8);
-      m.box('core', side * d.ax, d.fy + 2.6, -2.15, 1.3, 1, 0.4, 1, 1.1);
+      m.box('core', side * d.ax, d.fy + 2.7, -2.15, 1.3, 0.7, 0.4, 0.9, 0.7);
     }
   },
 });
@@ -668,7 +666,7 @@ const yeti = (): ModelDef => bruteModel({
   detail: (m, d) => {
     m.part('head');
     // A bare blue face in a mane, with a heavy brow, a broad nose and tusks.
-    m.box('accent', 0, d.hy + 0.5, d.front - 0.1, d.hw - 1.8, d.hh - 2, 0.6).box('accent', 0, d.hy + 1.5, d.front - 0.5, 1.5, 1, 0.8, 1.15).pair('accent', 0.4, d.hy + 1.6, d.front - 0.9, 0.4, 0.4, 0.2, 0.5);
+    m.box('accent', 0, d.hy + 0.6, d.front + 0.1, d.hw - 0.9, 3, 0.5, 1.35).box('accent', 0, d.hy + 1.3, d.front - 0.4, 1.5, 1, 0.8, 1.7).pair('accent', 0.4, d.hy + 1.6, d.front - 0.9, 0.4, 0.4, 0.2, 0.5);
     m.box('body', 0, d.hy + 3.6, d.front - 0.3, d.hw - 0.6, 1, 1.1, 0.96);
     m.pair('body', d.hw / 2 + 0.2, d.hy - 0.6, d.hz, 1, 3.6, 3.4, 0.95).pair('body', d.hw / 2 - 0.6, d.hy - 1.2, d.front + 0.8, 1.4, 1.6, 1.2, 1.03);
     m.pair('horn', d.hw / 2 + 0.3, d.hy + d.hh - 1.8, d.hz + 0.6, 1.5, 1.5, 1.5).pair('horn', d.hw / 2 + 1.2, d.hy + d.hh - 1.4, d.hz + 0.5, 1.1, 1.5, 1.2, 1.1).pair('horn', d.hw / 2 + 1.5, d.hy + d.hh, d.hz + 0.2, 0.8, 1.6, 0.9, 1.25).pair('tooth', d.hw / 2 + 1.5, d.hy + d.hh + 1.5, d.hz, 0.5, 0.8, 0.5);
