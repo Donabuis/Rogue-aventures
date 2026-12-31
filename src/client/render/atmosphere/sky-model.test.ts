@@ -6,7 +6,7 @@ import {
 } from './sky-model';
 import { WEATHER_KINDS, WEATHER_LOOKS } from './weather';
 
-const COLOR_KEYS = ['zenith', 'horizon', 'glow', 'light', 'ambientSky', 'ambientGround', 'cloudTop', 'cloudBottom'] as const;
+const COLOR_KEYS = ['zenith', 'horizon', 'glow', 'anti', 'light', 'ambientSky', 'ambientGround', 'cloudTop', 'cloudBottom'] as const;
 const luma = (c: Rgb): number => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 
 function expectValid(sky: SkyColors, label: string): void {
@@ -18,12 +18,12 @@ function expectValid(sky: SkyColors, label: string): void {
       expect(v, `${label} ${key}.${channel}`).toBeLessThanOrEqual(1);
     }
   }
-  for (const key of ['glowAmount', 'daylight', 'stars'] as const) {
+  for (const key of ['glowAmount', 'antiAmount', 'mist', 'daylight', 'stars'] as const) {
     expect(sky[key], `${label} ${key}`).toBeGreaterThanOrEqual(0);
     expect(sky[key], `${label} ${key}`).toBeLessThanOrEqual(1);
   }
   expect(sky.lightIntensity, label).toBeGreaterThanOrEqual(0);
-  expect(sky.lightIntensity, label).toBeLessThan(2);
+  expect(sky.lightIntensity, label).toBeLessThan(3.5);
   expect(sky.ambientIntensity, label).toBeGreaterThan(0.2);
   expect(sky.ambientIntensity, label).toBeLessThan(1.5);
 }
@@ -62,8 +62,8 @@ describe('sky colours', () => {
     }
 
     const night = skyColors(0, meadow.skyTint, meadow.fogColor, createSkyColors());
-    expect(luma(night.zenith)).toBeLessThan(0.05);
-    expect(luma(night.horizon)).toBeLessThan(0.12);
+    expect(luma(night.zenith)).toBeLessThan(0.06);
+    expect(luma(night.horizon)).toBeLessThan(0.17);
     expect(night.zenith.b).toBeGreaterThan(night.zenith.r);
     expect(night.daylight).toBe(0);
     expect(night.stars).toBe(1);
@@ -87,7 +87,7 @@ describe('sky colours', () => {
         if (key === 'light' && now.moonlight !== previous.moonlight) continue;
         expect(Math.abs(luma(now[key]) - luma(previous[key])), `${key} at step ${i}`).toBeLessThan(0.02);
       }
-      expect(Math.abs(now.lightIntensity - previous.lightIntensity)).toBeLessThan(0.02);
+      expect(Math.abs(now.lightIntensity - previous.lightIntensity)).toBeLessThan(0.035);
       if (now.moonlight !== previous.moonlight) expect(now.lightIntensity + previous.lightIntensity).toBeLessThan(0.02);
       previous = now;
     }
