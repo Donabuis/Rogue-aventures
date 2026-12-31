@@ -14,7 +14,7 @@ const ORE_TRIES = 4;
 /** Index distance between a block and the one above it. */
 const LAYER = CHUNK_AREA;
 /** Noise above these marks a glowing garden or a crystal grotto; rare enough that finding one is an event. */
-const GARDEN_AT = 0.52;
+const GARDEN_AT = 0.57;
 const GROTTO_AT = 0.56;
 
 /** Blocks that count as natural rock: ore veins replace them and cave decoration grows on them. */
