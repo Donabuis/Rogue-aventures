@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { CHUNK_SIZE } from '../../../core/constants';
 import type { Game } from '../../../core/game';
+import { BLOCK_SOLID } from '../../../content/blocks';
 import { type Chunk, chunkKey } from '../../../sim/world/chunk';
 import type { RenderContext } from '../core';
+import { underRock } from './cover';
 import { createTerrainMaterials } from './materials';
 import { type ChunkMesh, type MeshPart, editReach, topLayer } from './mesher';
 import { type ChunkJob, ChunkWorkPool, type PoolClient } from './pool';
@@ -26,7 +28,7 @@ const LAYER = CHUNK_SIZE * CHUNK_SIZE;
  * Level of detail per quality setting. Vegetation shrinks away towards `detailRange` blocks from the
  * camera and its meshes are hidden beyond; ground scatter, leaf sprigs and water plants already go at
  * `fineRange`. Faces without sky light are only drawn in chunks within
- * `caveRadius` chunks of the player, or `coveredRadius` while the player is under a roof (in a cave).
+ * `caveRadius` chunks of the player, or `coveredRadius` while the player is under rock (in a cave).
  * `surfaceFade` above 1 lets the surface patterns fade out closer to the camera.
  */
 interface DetailLevel {
@@ -41,8 +43,6 @@ const DETAIL_LEVELS: Record<'low' | 'medium' | 'high', DetailLevel> = {
   medium: { detailRange: 88, fineRange: 48, caveRadius: 2, coveredRadius: 4, surfaceFade: 1.3 },
   high: { detailRange: 104, fineRange: 52, caveRadius: 2, coveredRadius: 5, surfaceFade: 1 },
 };
-/** Solid blocks above the player's head before the player counts as under a roof. */
-const COVER_DEPTH = 4;
 
 interface Entry {
   readonly key: number;
@@ -409,6 +409,11 @@ export function createTerrainLayer(ctx: RenderContext): TerrainLayerApi {
     mesh.visible = count > 0;
   }
 
+  const solidAt = (x: number, y: number, z: number): number => {
+    const id = game?.world.getBlock(x, y, z) ?? 0;
+    return BLOCK_SOLID[id] === 1 ? id : 0;
+  };
+
   /**
    * Choose what every chunk draws this frame: underground faces only near the player, vegetation
    * only within the detail range of the camera. Also totals the triangles submitted.
@@ -416,7 +421,7 @@ export function createTerrainLayer(ctx: RenderContext): TerrainLayerApi {
   function updateDetail(c: RenderContext, world: Game['world']): void {
     const level = DETAIL_LEVELS[c.client.settings.quality] ?? DETAIL_LEVELS.high;
     detailRange = Math.min(level.detailRange, Math.max(32, c.env.viewRange));
-    const covered = world.topSolidY(c.playerPos.x, c.playerPos.z) - c.playerPos.y > COVER_DEPTH;
+    const covered = underRock(c.playerPos.x, c.playerPos.y, c.playerPos.z, world.topSolidY(c.playerPos.x, c.playerPos.z), solidAt);
     const caveRadius = covered ? level.coveredRadius : level.caveRadius;
     const camX = c.camera.position.x;
     const camZ = c.camera.position.z;
