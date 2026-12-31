@@ -5,7 +5,6 @@
  */
 import type { Entity } from '../../../../core/entity';
 import type { Game } from '../../../../core/game';
-import { items as itemDefs } from '../../../../content';
 import { INVENTORY_SIZE, type ItemStack, RARITY_COLORS } from '../../../../sim/items/types';
 import type { ShopEntry } from '../../../../sim/npcs/types';
 import { button, h, icon, textBinding } from '../../dom';
@@ -205,18 +204,23 @@ export function shopPanel(): PanelDef {
       }));
     }
 
+    const unusable = (stack: ItemStack | null | undefined): boolean => !!stack?.gear && game.items.equipBlocker(player, stack) !== null;
+    /** What the character can use comes first, what they are not offered yet last. */
+    const rank = (e: ShopEntry): number => (e.locked ? 2 : unusable(e.stack) ? 1 : 0);
+
     refresh = (): void => {
-      entries = npcs.stock(player, npcId);
+      entries = npcs.stock(player, npcId).sort((a, b) => rank(a) - rank(b));
       const key = entries.map((e) => e.id).join('|');
       if (key !== shownStock) {
         shownStock = key;
+        hideTooltip();
         rows = entries.map((e, i) => stockRow(i, e));
         stockList.replaceChildren(...rows.map((r) => r.el));
       }
-      entries.forEach((e, i) => rows[i]?.update(e, inv.gold, !!e.stack.gear && itemDefs.has(e.stack.key) && game.items.equipBlocker(player, e.stack) !== null));
+      entries.forEach((e, i) => rows[i]?.update(e, inv.gold, unusable(e.stack)));
       slots.forEach((s, i) => {
         const stack = inv.slots[i];
-        s.cell.set(stack, !!stack?.gear && game.items.equipBlocker(player, stack) !== null);
+        s.cell.set(stack, unusable(stack));
         const pays = stack ? npcs.sellPrice(player, npcId, stack) : 0;
         s.setPrice(pays > 0 ? formatNumber(pays) : '');
         s.el.classList.toggle('ra-shop-worthless', !!stack && pays === 0);
@@ -228,7 +232,7 @@ export function shopPanel(): PanelDef {
     backBox.hidden = true;
     root.append(head, tabs, h('div', 'ra-shop-cols',
       h('section', 'ra-shop-left', h('h3', 'ra-heading', 'For sale'), stockList),
-      h('section', 'ra-shop-right', h('h3', 'ra-heading', 'Your pack'), grid, backBox, h('p', 'ra-note ra-shop-help', 'Click to trade the chosen amount, Shift-click for the whole stack. New goods arrive at sunrise.'))), sheet);
+      h('section', 'ra-shop-right', h('h3', 'ra-heading', 'Your pack'), grid, backBox, h('p', 'ra-note ra-shop-help', 'Click or tap to trade the chosen amount. Hold Shift for the whole stack. New goods arrive at sunrise.'))), sheet);
     container.append(root);
     refresh();
   }
