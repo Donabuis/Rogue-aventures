@@ -18,9 +18,9 @@ const center = (t, selector) => t.eval((s) => {
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 }, selector);
 
-async function until(t, fn, arg, timeout = 20000) {
+async function until(t, fn, arg, timeout = 20000, polling = 100) {
   try {
-    await t.page.waitForFunction(fn, arg, { timeout, polling: 100 });
+    await t.page.waitForFunction(fn, arg, { timeout, polling });
     return true;
   } catch {
     return false;
@@ -32,12 +32,14 @@ async function press(t, code) {
   await t.wait(400);
 }
 
-/** Hold a mouse button long enough for a frame to see it go down and up again. */
+/** Click a mouse button the way a slow frame rate needs it: down until the game has seen it, then up again. */
 async function clickButton(t, button) {
+  const action = button === 'left' ? 'attack' : 'special';
   await t.page.mouse.down({ button });
-  await t.wait(300);
+  await until(t, (a) => window.__client.game.input.held[a] || window.__client.ui.isBlocking(), action, 8000);
   await t.page.mouse.up({ button });
-  await t.wait(400);
+  await until(t, (a) => !window.__client.game.input.held[a], action, 8000);
+  await t.wait(200);
 }
 
 const state = (t) => t.eval(() => {
@@ -51,10 +53,22 @@ const state = (t) => t.eval(() => {
   };
 });
 const blockAt = (t, at) => t.eval((b) => window.__client.game.world.getBlock(b.x, b.y, b.z), at);
-const look = (t, yaw, pitch) => t.eval(([a, b]) => {
-  window.__client.input.yaw = a;
-  window.__client.input.pitch = b;
-}, [yaw, pitch]);
+/** Turn the camera and wait until the crosshair has settled on a block. */
+async function look(t, yaw, pitch) {
+  await t.eval(([a, b]) => {
+    window.__client.input.yaw = a;
+    window.__client.input.pitch = b;
+    window.__aim = '';
+  }, [yaw, pitch]);
+  await t.wait(300);
+  await until(t, () => {
+    const { game } = window.__client;
+    const now = JSON.stringify([game.input.aimOrigin, game.input.aimDir]);
+    const still = now === window.__aim && (!game.building.isBuildMode(game.player) || game.building.target(game.player) !== null);
+    window.__aim = now;
+    return still;
+  }, null, 8000, 400);
+}
 
 (async () => {
   const t = await launch({ query: 'autostart=1&seed=1337&class=vanguard', settings: { quality: 'low', viewDistance: 5 } });
@@ -109,6 +123,7 @@ const look = (t, yaw, pitch) => t.eval(([a, b]) => {
 
     // --- build mode -------------------------------------------------------------------------------------
     await press(t, 'KeyB');
+    await until(t, () => window.__client.game.building.placement(window.__client.game.player) !== null, null, 8000);
     let s = await state(t);
     check(s.on && s.selected === 'planks_oak', `B turns build mode on (${JSON.stringify(s)})`);
     check(!!s.target && !!s.place && s.place.reason === null, 'a block and a free cell are targeted');
@@ -130,17 +145,15 @@ const look = (t, yaw, pitch) => t.eval(([a, b]) => {
 
     // --- place ------------------------------------------------------------------------------------------
     await look(t, 0.5, -0.4);
-    await t.wait(600);
     s = await state(t);
     await clickButton(t, 'right');
     check((await blockAt(t, s.place)) === s.place.blockId && (await state(t)).planks < s.planks, 'the right button places planks and uses them up');
     await look(t, 0.75, -0.4);
-    await t.wait(500);
     await clickButton(t, 'right');
 
     // --- choosing -----------------------------------------------------------------------------------------
     await t.page.mouse.wheel(0, 120);
-    await t.wait(400);
+    await t.wait(800);
     let now = await state(t);
     check(now.selected === 'cobblestone' && now.zoom === s.zoom, `the wheel chooses the next block and leaves the camera alone (${now.selected})`);
     await press(t, 'Digit3');
@@ -149,7 +162,6 @@ const look = (t, yaw, pitch) => t.eval(([a, b]) => {
 
     // --- a chest ------------------------------------------------------------------------------------------
     await look(t, -0.6, -0.62);
-    await t.wait(600);
     const chestAt = (await state(t)).place;
     await clickButton(t, 'right');
     check((await blockAt(t, chestAt)) === 135, 'a chest stands where the preview was');
@@ -164,7 +176,7 @@ const look = (t, yaw, pitch) => t.eval(([a, b]) => {
     const potion = await t.eval(() => window.__client.game.player.inventory.slots.findIndex((q) => q?.key === 'health_potion'));
     const from = await center(t, `[data-store="pack:${potion}"]`);
     await t.page.mouse.click(from.x, from.y);
-    await t.wait(400);
+    await t.wait(800);
     const contents = () => t.eval((c) => window.__client.game.building.container(c.x, c.y, c.z).map((q) => q && `${q.key}x${q.count}`), chestAt);
     check((await contents())[0] === 'health_potionx3', 'clicking a stack stores it');
     const cob = await t.eval(() => window.__client.game.player.inventory.slots.findIndex((q) => q?.key === 'cobblestone'));
@@ -176,7 +188,7 @@ const look = (t, yaw, pitch) => t.eval(([a, b]) => {
     await t.page.mouse.move(b.x, b.y, { steps: 6 });
     await t.wait(200);
     await t.page.mouse.up();
-    await t.wait(400);
+    await t.wait(800);
     check((await contents())[9] === 'cobblestonex12', 'dragging puts a stack in the chosen slot');
     check(await t.eval(() => window.__client.game.items.count(window.__client.game.player, 'cobblestone') === 0), 'and it left the pack');
     await t.page.mouse.move(640, 700);
@@ -191,7 +203,6 @@ const look = (t, yaw, pitch) => t.eval(([a, b]) => {
     await press(t, 'KeyB');
     await t.eval(() => window.__client.game.building.select(window.__client.game.player, 'sign'));
     await look(t, 0.1, -0.5);
-    await t.wait(700);
     const signAt = (await state(t)).place;
     await clickButton(t, 'right');
     check(await until(t, () => window.__client.ui.isOpen('sign'), null, 6000), 'a new sign asks for its text');
@@ -216,6 +227,8 @@ const look = (t, yaw, pitch) => t.eval(([a, b]) => {
     await until(t, () => (window.__client.game.building.breaking(window.__client.game.player)?.progress ?? 0) > 0.55, null, 15000);
     await t.shot('building-cracks');
     await t.page.mouse.up();
+    // Looking straight down over the right shoulder, from the edge of the next cell.
+    await t.eval((q) => window.__dbg.teleport(q.x + 0.9, q.y, q.z + 0.5), spot);
     await look(t, 0, -1.4);
     await t.wait(800);
     s = await state(t);

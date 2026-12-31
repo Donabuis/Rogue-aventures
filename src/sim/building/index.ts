@@ -74,6 +74,8 @@ export function createBuildingSystem(game: Game): System & BuildingApi {
   const handlers = new Map<string, BlockUseHandler>();
   const chests = new Map<string, Slots>();
   const signs = new Map<string, string>();
+  /** Texts of settlement signs already worked out. They never change. */
+  const townSigns = new Map<string, string>();
   let home: Home | null = null;
 
   // --- what the crosshair rests on, recomputed every tick it is needed
@@ -553,6 +555,13 @@ export function createBuildingSystem(game: Game): System & BuildingApi {
 
   /** What a sign put up by the townsfolk says: the trade it stands in front of and the name of the place. */
   function settlementSign(x: number, y: number, z: number): string {
+    const key = keyOf(x, y, z);
+    let text = townSigns.get(key);
+    if (text === undefined) townSigns.set(key, (text = readSettlementSign(x, y, z)));
+    return text;
+  }
+
+  function readSettlementSign(x: number, y: number, z: number): string {
     const poi = protection.placeAt(x, y, z);
     if (!poi) return '';
     let trade = '';

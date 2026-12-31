@@ -99,7 +99,15 @@ export function createBuildLayer(): RenderLayer {
       if (!game || !p || !target) return;
       outline.position.set(target.x + 0.5, target.y + 0.5, target.z + 0.5);
 
-      const place = game.building.placement(p);
+      const work = game.building.breaking(p);
+      crack.visible = work !== null;
+      if (work) {
+        crack.position.set(work.x + 0.5, work.y + 0.5, work.z + 0.5);
+        cracks.offset.x = crackStage(work.progress) / CRACK_STAGES;
+      }
+
+      // The preview would stand in front of the cracks, so it steps aside while a block is being broken.
+      const place = work ? null : game.building.placement(p);
       ghost.visible = ghostEdge.visible = place !== null;
       if (place) {
         const blocked = place.reason !== null;
@@ -117,13 +125,6 @@ export function createBuildLayer(): RenderLayer {
         ghostEdge.position.copy(ghost.position);
         ghostMaterial.opacity = (blocked ? 0.34 : 0.5) + Math.sin(ctx.time * 4) * 0.07;
         ghostEdgeMaterial.opacity = blocked ? 0.75 : 0.45;
-      }
-
-      const work = game.building.breaking(p);
-      crack.visible = work !== null;
-      if (work) {
-        crack.position.set(work.x + 0.5, work.y + 0.5, work.z + 0.5);
-        cracks.offset.x = crackStage(work.progress) / CRACK_STAGES;
       }
     },
     dispose(): void {
