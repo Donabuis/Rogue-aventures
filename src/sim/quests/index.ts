@@ -411,7 +411,7 @@ export function createQuestSystem(game: Game): System & QuestApi {
     }));
     if (info.role !== NPC_ROLE) return list;
     const n = offers(player, poiId, 'giver').length;
-    if (n > 0) list.push({ id: 'quest:offers', label: `I have work for you (${n})`, icon: 'exclamation', order: 40, run: () => openOffers(poiId, 'giver', info.npcId) });
+    if (n > 0) list.push({ id: 'quest:offers', label: `Is there work for me? (${n})`, icon: 'exclamation', order: 40, run: () => openOffers(poiId, 'giver', info.npcId) });
     if (book.home()?.settlement.id === poiId && canSkip(player)) {
       list.push({ id: 'quest:skip', label: 'I know the way. (Skip the first steps)', icon: 'compass', order: 90, run: () => void api.skipIntro(player) });
     }

@@ -262,6 +262,10 @@
 .ra-points-badge { align-self: flex-start; margin-left: calc(var(--u) * 2); display: flex; align-items: center; gap: calc(var(--u) * 7); padding: calc(var(--u) * 5) calc(var(--u) * 9); background: var(--ra-glass-strong); --ra-edge: var(--ra-ember); font: 800 calc(var(--u) * 11)/1 var(--ra-font-display); letter-spacing: 0.07em; text-transform: uppercase; animation: ra-can 1.1s ease-in-out infinite alternate; }
 .ra-points-badge .ra-key { min-width: calc(var(--u) * 18); height: calc(var(--u) * 18); font-size: calc(var(--u) * 10); }
 .ra-feed { position: absolute; right: calc(calc(var(--u) * 14) + env(safe-area-inset-right, 0px)); bottom: calc(calc(var(--u) * 138) + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; align-items: flex-end; gap: calc(var(--u) * 7); max-width: 70vw; }
+/* With a mouse the lower left is free, while the followed quest and its notices need the right side. On touch screens the stick is there. */
+@media (pointer: fine) {
+  .ra-host:not(.ra-compact) .ra-feed { right: auto; left: calc(calc(var(--u) * 14) + env(safe-area-inset-left, 0px)); bottom: calc(calc(var(--u) * 84) + env(safe-area-inset-bottom, 0px)); align-items: flex-start; }
+}
 .ra-feed-line { display: flex; align-items: center; gap: calc(var(--u) * 7); padding: calc(var(--u) * 4) calc(var(--u) * 9); background: var(--ra-glass); --ra-edge: rgba(61, 72, 97, 0.85); font: 700 calc(var(--u) * 12.5)/1.2 var(--ra-font); text-shadow: var(--ra-text-shadow); animation: ra-toast-in 0.2s ease-out; }
 .ra-feed-line.ra-out { animation: ra-toast-out 0.35s ease-in forwards; }
 .ra-feed-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

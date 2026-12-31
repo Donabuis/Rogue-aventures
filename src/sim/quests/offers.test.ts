@@ -243,7 +243,7 @@ describe('taking and finishing the day\'s work', () => {
     rig.game.events.on('ui:open', (e) => opened.push([e.panel, e.data?.source, e.data?.poiId]));
     const elder = rig.npc('questgiver', settlement.id);
     const work = rig.dialog(elder).find((o) => o.id === 'quest:offers');
-    expect(work).toMatchObject({ icon: 'exclamation', label: expect.stringMatching(/^I have work for you \(\d\)$/) });
+    expect(work).toMatchObject({ icon: 'exclamation', label: expect.stringMatching(/^Is there work for me\? \(\d\)$/) });
     work?.run();
     const board = rig.game.world.generator.poiDetail(settlement.id)?.markers.find((m) => m.type === 'questboard');
     rig.game.events.emit('interact', { player: rig.player, focus: { type: 'block', kind: 'questboard', prompt: '', block: { x: Math.floor(board?.x ?? 0), y: 1, z: Math.floor(board?.z ?? 0), id: 1 } } });
