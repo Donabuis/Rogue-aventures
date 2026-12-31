@@ -102,8 +102,8 @@ export const newShade = (): CellShade => ({
 function addBox(out: CellShade, cell: number, width: number, u: number, v: number, base: number, height: number, color: number, flank: number): void {
   const b = out.boxes[out.boxCount++] as CellBox;
   b.width = Math.min(15, width);
-  b.dx = Math.round((cell - b.width) * u);
-  b.dz = Math.round((cell - b.width) * v);
+  b.dx = Math.round((cell - b.width) * Math.min(1, u));
+  b.dz = Math.round((cell - b.width) * Math.min(1, v));
   b.base = base;
   b.height = Math.max(1, Math.round(height));
   b.top = color;
