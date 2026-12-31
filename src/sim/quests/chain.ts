@@ -84,7 +84,7 @@ const STEPS: ChainStep[] = [
         title: 'A Cold Beacon',
         summary: `Our beacon has been dark since before my hair was grey, and here you stand with ember-light in your hands. Come and speak with me beside the notice board, Kindler.`,
         hint: 'Look at someone and press {action:interact} to talk. The marker on the right of the screen shows the way.',
-        objectives: [{ label: `Speak with the elder of ${c.home.settlement.name}`, goal: 1, spec: { type: 'talk', role: 'questgiver', poiId: c.home.settlement.id, area: areaOf(elderSpot(c), 5) }, target: elderSpot(c) }],
+        objectives: [{ label: `Speak with the elder of ${c.home.settlement.name}`, goal: 1, spec: { type: 'talk', role: 'questgiver', poiId: c.home.settlement.id }, target: elderSpot(c) }],
         rewards: pay(levelOf(c), 1.5, 5),
       };
     },

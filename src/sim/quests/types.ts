@@ -41,8 +41,8 @@ export type ObjectiveSpec =
   | { type: 'position'; area: QuestArea }
   /** Walk into a given land, or into any dry land other than `not`. */
   | { type: 'enter'; zoneId?: string; not?: string }
-  /** Speak with an NPC, by id or by role in a settlement. `area` is where they stand. */
-  | { type: 'talk'; npcId?: string; role: string; poiId: string; area: QuestArea }
+  /** Speak with an NPC, by id or by role in a settlement. Where nobody holds the role, reading the notice board counts. */
+  | { type: 'talk'; npcId?: string; role: string; poiId: string }
   | { type: 'tame'; creature?: string }
   /** Interact with a station or block, by interaction id ('workbench', 'shrine', 'boss_altar', ...). */
   | { type: 'use'; kind: string; area?: QuestArea }

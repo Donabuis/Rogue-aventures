@@ -43,14 +43,13 @@ const { launch, FAST } = require('./harness.cjs');
       window.__dbg.setTime(0.4);
     });
     const first = await main();
-    check(first && (first.key === 'main:elder' || first.key === 'main:pack'), `the story has begun (${first && first.key})`);
+    check(first && first.key === 'main:elder', `the story has begun (${first && first.key})`);
     check(await t.eval(() => window.__client.game.quests.tracked(window.__client.game.player)?.kind === 'main'), 'the first step is tracked');
 
     // Speak with the elder.
     await t.eval(() => {
       const g = window.__client.game;
       const q = g.quests.active(g.player).find((a) => a.key === 'main:elder');
-      if (!q) return;
       const { x, z, poiId } = q.objectives[0].target;
       g.events.emit('npc:talk', { player: g.player, npc: { id: -1, npc: { role: 'questgiver', poiId, npcId: 'test', dialog: '', shop: null }, pos: { x, y: 0, z } } });
     });

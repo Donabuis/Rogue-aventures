@@ -79,7 +79,7 @@ const CASES: Array<{ type: ObjectiveType; spec(r: QuestRig): ObjectiveSpec; goal
     },
   },
   {
-    type: 'talk', spec: (r) => ({ type: 'talk', role: 'smith', poiId: homeOf(r.game).settlement.id, area: { x: 0, z: 0, r: 5 } }),
+    type: 'talk', spec: (r) => ({ type: 'talk', role: 'smith', poiId: homeOf(r.game).settlement.id }),
     miss: (r) => r.talk(r.npc('cook', homeOf(r.game).settlement.id)), step: (r) => r.talk(r.npc('smith', homeOf(r.game).settlement.id)),
   },
   {
@@ -166,14 +166,21 @@ describe('objectives', () => {
     expect(begin(rig, { type: 'clear', poiId: dungeon, fresh: true }).ready).toBe(false);
   });
 
-  it('completes a talk where the settlement has nobody in that role by going there', () => {
+  it('lets the notice board speak for people a settlement does not have, but never completes a talk by itself', () => {
     const rig = questRig();
+    const poiId = homeOf(rig.game).settlement.id;
+    const m = rig.game.world.generator.poiDetail(poiId)?.markers.find((k) => k.type === 'questboard');
+    const read = (): void => rig.game.events.emit('interact', {
+      player: rig.player, focus: { type: 'block', kind: 'questboard', prompt: '', block: { x: Math.floor(m?.x ?? 0), y: 1, z: Math.floor(m?.z ?? 0), id: 1 } },
+    });
+    const q = begin(rig, { type: 'talk', role: 'questgiver', poiId });
+    rig.tick();
+    read();
+    expect(q.ready).toBe(false);
     rig.game.npcs = { ...rig.game.npcs, idsAt: () => [] };
-    const q = begin(rig, { type: 'talk', role: 'smith', poiId: 'poi:empty', area: { x: 300, z: 0, r: 5 } });
     rig.tick();
     expect(q.ready).toBe(false);
-    Object.assign(rig.player.pos, { x: 301, z: 1 });
-    rig.tick();
+    read();
     expect(q.ready).toBe(true);
   });
 });

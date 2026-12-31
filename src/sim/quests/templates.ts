@@ -214,7 +214,7 @@ export function createTemplates(book: LandBook): QuestTemplate[] {
         const far = Math.hypot(to.x - s.x, to.z - s.z);
         return draft(ctx, 'errand', `errand:${to.id}`, { npc: who, town2: to.name }, pay(ctx.level, 1 + far / 500, reputation(ctx, 12), supplies(ctx.rng, ctx.level)), {
           kind: 'errand',
-          objectives: [{ label: `Parcel for ${who} in ${to.name}`, goal: 1, spec: { type: 'talk', role, poiId: to.id, area: areaOf(at, 5), ...(npcId ? { npcId } : {}) }, target: { ...at, poiId: to.id } }],
+          objectives: [{ label: `Parcel for ${who} in ${to.name}`, goal: 1, spec: { type: 'talk', role, poiId: to.id, ...(npcId ? { npcId } : {}) }, target: { ...at, poiId: to.id } }],
           turnIn: { mode: 'npc', poiId: to.id, role, label: `${who} in ${to.name}`, ...at },
         });
       },

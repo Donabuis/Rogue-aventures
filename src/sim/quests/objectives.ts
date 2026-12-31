@@ -53,9 +53,6 @@ export function measure(spec: ObjectiveSpec, player: Entity, game: Game, book: L
       const zone = game.world.generator.zoneAt(player.pos.x, player.pos.z);
       return (spec.zoneId ? zone.id === spec.zoneId : zone.id !== spec.not && zone.biome !== 'ocean') ? 1 : 0;
     }
-    case 'talk':
-      // A settlement without anyone in that role must not strand the quest: being there is enough.
-      return game.npcs.idsAt(spec.poiId, spec.role).length === 0 && inArea(spec.area, player.pos.x, player.pos.z) ? 1 : 0;
     case 'skill':
       return spec.node ? pc.skills[spec.node] ?? 0 : Object.values(pc.skills).some((rank) => rank > 0) ? 1 : 0;
     case 'any': {

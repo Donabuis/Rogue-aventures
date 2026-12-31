@@ -272,7 +272,7 @@ export function createQuestSystem(game: Game): System & QuestApi {
     return !q.objectives.some((o) => {
       const s = o.spec;
       if (s.type === 'clear' && s.poiId) return game.places.isCleared(s.poiId);
-      if (s.type === 'collect' || s.type === 'position' || s.type === 'talk') return false;
+      if (s.type === 'collect' || s.type === 'position') return false;
       return (measure(s, player, game, book) ?? 0) >= o.goal;
     });
   }
@@ -387,6 +387,17 @@ export function createQuestSystem(game: Game): System & QuestApi {
     events.emit('ui:open', { panel: 'quest-offers', data: { poiId, source, npcId } });
   }
 
+  /** A settlement with nobody in a role must not strand a quest: its notice board speaks for whoever is missing. */
+  function readBoard(player: Entity, poiId: string): void {
+    const missing = new Set<string>();
+    for (const q of stateOf(player).active) {
+      for (const o of q.objectives) {
+        if (o.spec.type === 'talk' && o.spec.poiId === poiId && game.npcs.idsAt(poiId, o.spec.role).length === 0) missing.add(o.spec.role);
+      }
+    }
+    for (const role of missing) signal(player, { type: 'talk', npcId: '', role, poiId });
+  }
+
   const dialogProvider = (npc: Entity, player: Entity) => {
     const info = npc.npc;
     if (!info?.poiId || !player.player) return [];
@@ -459,7 +470,9 @@ export function createQuestSystem(game: Game): System & QuestApi {
           signal(player, { type: 'use', kind: focus.kind, x: at.x, z: at.z });
           if (focus.kind !== 'questboard') return;
           const settlement = book.settlementAt(at.x, at.z);
-          if (settlement) openOffers(settlement.id, 'board', null);
+          if (!settlement) return;
+          readBoard(player, settlement.id);
+          openOffers(settlement.id, 'board', null);
         }),
         events.on('time:dayStart', () => {
           if (game.player) expire(game.player);
@@ -486,7 +499,7 @@ export function createQuestSystem(game: Game): System & QuestApi {
       const state = stateOf(player);
       if (state.day !== questDay()) expire(player);
       if (!state.active.length) return;
-      look(player, 'position', 'talk');
+      look(player, 'position');
       tendLairs(player, state);
     },
 
