@@ -76,6 +76,8 @@ void terrainWater(vec3 cell, float time) {
     wSlope += q * cos(dot(p, q) - time * 2.1) * 0.03;
     q = vec2(${k(-352)}, ${k(160)});
     wSlope += q * cos(dot(p, q) + time * 2.6) * 0.02;
+    // Far away the ripples are smaller than a pixel and only blur into bands, so they calm down.
+    wSlope *= 0.4 + 0.6 * sBold;
     sCol *= 1.0 + dot(wSlope, vec2(1.4, 1.8));
 
     float shallows = 1.0 - smoothstep(0.8, 3.2, wDepth);

@@ -338,7 +338,8 @@ function fronds(hex: number, count: number, reach: number, tall: number, halfW: 
     const h1 = tall * span(0.8, 1);
     const h2 = h1 * span(0.35, 0.6);
     paint(hex, 0.6 * shade, 0.98 * shade);
-    if (i & 1) tone(0.86, 0.94, 0.9);
+    if (i & 1) tone(0.84, 0.94, 0.9);
+    else if (i % 4 === 0) tone(1.16, 1.06, 0.8);
     const mx = 0.5 + dx * r1;
     const mz = 0.5 + dz * r1;
     quad(0.5 - wx * 0.3, 0, 0.5 - wz * 0.3, 0.5 + wx * 0.3, 0, 0.5 + wz * 0.3, mx + wx, h1, mz + wz, mx - wx, h1, mz - wz, 0, 0, 0.8, 0.8);
@@ -551,26 +552,29 @@ function frostcap(hex: number, glow: number): void {
   }
 }
 
-/** A rounded leafy mound of three clumps with sprigs and a few berries. */
+/** A rounded mound: a dark core wrapped in overlapping leaves, with a few berries. */
 function bush(hex: number): void {
   const shade = span(0.9, 1.06);
-  const w = span(0.27, 0.32);
+  const w = span(0.25, 0.29);
   const h = span(0.3, 0.38);
-  paint(hex, 0.56 * shade, 1.02 * shade);
+  paint(hex, 0.44 * shade, 0.8 * shade);
   box(0.5 - w, 0, 0.5 - w, 0.5 + w, h, 0.5 + w, FACE_TOP | FACE_SIDES);
-  paint(hex, 0.7 * shade, 1.14 * shade);
-  tone(1.1, 1.05, 0.84);
-  const ux = 0.5 + span(-0.07, 0.07);
-  const uz = 0.5 + span(-0.07, 0.07);
-  const uw = w * 0.68;
-  box(ux - uw, h * 0.5, uz - uw, ux + uw, h + span(0.13, 0.2), uz + uw, FACE_TOP | FACE_SIDES);
-  for (let i = 0; i < 6; i++) {
-    const a = i * 1.047 + span(-0.3, 0.3);
-    paint(hex, 0.8 * shade, span(1, 1.3) * shade);
-    blade(0.5 + Math.cos(a) * w * 0.8, h * span(0.3, 0.8), 0.5 + Math.sin(a) * w * 0.8, a + 1.57, 0.08, span(0.12, 0.2), Math.cos(a) * 0.14, Math.sin(a) * 0.14, 0.4);
+  const uw = w * 0.62;
+  paint(hex, 0.6 * shade, 1.02 * shade);
+  box(0.5 - uw, h * 0.6, 0.5 - uw, 0.5 + uw, h + 0.12, 0.5 + uw, FACE_TOP | FACE_SIDES);
+  for (let i = 0; i < 17; i++) {
+    // Two rings around the sides and one that closes over the top.
+    const ring = i < 7 ? 0 : i < 13 ? 1 : 2;
+    const a = i * 2.4 + span(-0.2, 0.2);
+    const r = ring === 0 ? w * 1.02 : ring === 1 ? w * 0.92 : uw * 0.7;
+    const y = ring === 0 ? span(0.02, 0.12) : ring === 1 ? h * span(0.5, 0.75) : h + 0.06;
+    const out3 = ring === 2 ? 0.1 : 0.13;
+    paint(hex, 0.68 * shade, span(0.98, 1.3) * shade);
+    if (i % 3 === 0) tone(1.12, 1.04, 0.8);
+    blade(0.5 + Math.cos(a) * r, y, 0.5 + Math.sin(a) * r, a + 1.57, 0.1, span(0.13, 0.2), Math.cos(a) * out3, Math.sin(a) * out3, 0.55);
   }
   for (let i = 0; i < 4; i++) {
-    const side = w + 0.012;
+    const side = w + 0.05;
     const at = span(-0.6, 0.6) * w + 0.5;
     const y = span(0.1, h - 0.1);
     const d = 0.075;
@@ -1085,7 +1089,7 @@ export function emitPlant(
     case S_TUFT: tuft(hex, hex, 4 + Math.floor(rnd() * 3), span(0.32, 0.58), 0.9, 0.045); break;
     case S_DRY_TUFT: tuft(hex, 0xdcc873, 4 + Math.floor(rnd() * 2), span(0.26, 0.5), 1.25, 0.036); break;
     case S_SNOW_TUFT: tuft(0x8fae9a, hex, 4 + Math.floor(rnd() * 2), span(0.24, 0.42), 1, 0.045); break;
-    case S_FERN: fronds(hex, 5, 0.44, span(0.3, 0.5), 0.075); break;
+    case S_FERN: fronds(hex, 8, 0.44, span(0.3, 0.5), 0.05); break;
     case S_BROADLEAF: fronds(hex, 4, 0.46, span(0.42, 0.6), 0.13); break;
     case S_FLOWER: flower(id, hex); break;
     case S_HERB: herb(hex); break;

@@ -3,7 +3,7 @@
  * Run after `npm run build`.
  * Usage: node tests/e2e/surfaces.cjs [tag] [view ...]     tag defaults to "after"; with no views it takes them all.
  * Game views: plaza, smithy, shore-low, shore-high, night. Views through a free camera, without the interface:
- * cliff, forest, and the built stages stations, landmarks, scatter, lights-night, masonry, timber, ground, ores.
+ * cliff, forest, underwater, and the built stages stations, landmarks, scatter, lights-night, masonry, timber, ground, ores.
  * Screenshots go to tests/e2e/out/surfaces-<tag>-<view>.png.
  */
 const fs = require('fs');
@@ -50,6 +50,7 @@ const VIEWS = {
   'shore-low': { x: 8.5, y: null, z: -57.5, time: 0.45, yaw: 0.25, pitch: -0.08, zoom: 4 },
   'shore-high': { x: 8.5, y: null, z: -57.5, time: 0.45, yaw: 0.25, pitch: -0.75, zoom: 16 },
   night: { x: 3.5, y: null, z: 7.5, time: 0.97, yaw: 0.35, pitch: -0.22, zoom: 7 },
+  underwater: { free: true, time: 0.42, eye: [24, 1.2, -78], look: [14, 65, -66] },
   stations: { stage: 'props', time: 0.42, eye: [-6, 4.6, -1.5], look: [-6, 0.9, -7] },
   landmarks: { stage: 'props', time: 0.42, eye: [6, 4.6, -1.5], look: [6, 0.9, -7] },
   storage: { stage: 'props', time: 0.42, eye: [-6, 4.6, 5.5], look: [-6, 0.6, 0] },
@@ -89,7 +90,10 @@ function buildStage({ kind, ids }) {
       '3': ['sign', 'door_open', 'stalagmite', 'ember_vent', 'crystal_cluster', null, 'tall_grass', 'flower_red', 'fern', 'mushroom_red', 'berry_bush', 'lily_pad', 'lily_pad'],
     };
     for (const z of Object.keys(rows)) rows[z].forEach((key, i) => key && set(-12 + i * 2, 1, Number(z), key));
-    for (const x of [10, 11, 12]) set(x, 0, 3, 'water');
+    for (const x of [10, 11, 12]) {
+      set(x, -1, 3, 'sand');
+      set(x, 0, 3, 'water');
+    }
     set(-8, 2, 1, 'cactus');
     set(-8, 3, 1, 'cactus');
     set(-9, 2, 1, 'cactus');
