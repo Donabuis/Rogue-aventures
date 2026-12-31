@@ -1,12 +1,13 @@
 /**
  * The look of the finished frame through the day: exposure, contrast, saturation, split toning,
  * vignette and bloom. Pure functions with no three.js, so they are easy to test. The post layer
- * applies them; on low quality only the exposure is used.
+ * applies them, except for the exposure, which the atmosphere layer builds into its lights; on low
+ * quality that is all there is.
  */
 import { type Rgb, daylightAt, sunElevation } from './sky-model';
 
 export interface Grading {
-  /** Multiplier on scene light before tone mapping. */
+  /** Multiplier on all light from the sun, the moon and the sky. */
   exposure: number;
   /** 1 leaves the tone curve alone; above 1 deepens shadows and lifts highlights around mid grey. */
   contrast: number;

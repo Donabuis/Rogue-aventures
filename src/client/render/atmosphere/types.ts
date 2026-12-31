@@ -12,8 +12,9 @@ export interface WeatherState {
 
 /**
  * The look of the finished frame right now, for the post-processing layer. The object is reused.
- * `exposure` is the eased exposure for the camera's situation (bright land, tree cover, caves), not
- * the plain exposure of the hour.
+ * `exposure` is the eased exposure for the camera's situation (bright land, tree cover, caves). It is
+ * already part of every light and sky colour in `RenderContext.env` and in the scene, so nothing that
+ * draws may apply it again; it is here for tuning and tests.
  */
 export interface FrameLook extends Grading {
   /** Tint of the liquid the camera is in (linear), and 0..1 how far it is in. */
