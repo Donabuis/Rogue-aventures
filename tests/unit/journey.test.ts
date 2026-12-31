@@ -3,7 +3,7 @@
  * freed land, across every hand-over between townsfolk, places, wardens, quests, pets, building and items.
  */
 import { describe, expect, it } from 'vitest';
-import type { Entity } from '../../src/core/entity';
+import { type Entity, quarryOf } from '../../src/core/entity';
 import type { Focus } from '../../src/core/event-types';
 import type { GameEvents } from '../../src/core/events';
 import { Game } from '../../src/core/game';
@@ -161,6 +161,8 @@ describe('the opening of the story, with every module in place', () => {
     expect(opened.at(-1)).toMatchObject({ panel: 'warden-summon', data: { zoneId } });
     expect(game.wardens.summon(zoneId)).toBe(true);
     game.run(240);
+    // It carries no creature AI, and still everyone who asks can tell whom it is after.
+    expect(quarryOf(game.wardens.activeWarden(zoneId) as Entity)).toBe(player.id);
     const before = game.npcs.reputation(player, town.id);
     game.combat.kill(game.wardens.activeWarden(zoneId) as Entity, player);
     game.run(2);

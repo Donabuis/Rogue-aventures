@@ -1,4 +1,5 @@
 import { SEA_LEVEL } from '../../core/constants';
+import { quarryOf } from '../../core/entity';
 import type { Game } from '../../core/game';
 import { distXZ } from '../../core/math';
 import { biomes } from '../../content';
@@ -87,7 +88,7 @@ export class SceneProbe {
     const fighting = game.combat.inCombat(p);
     let threat: Threat = 'none';
     for (const e of game.entities.all()) {
-      if (e.kind !== 'creature' || e.removed || !e.creature || e.combat?.team !== 'hostile' || !e.ai || e.ai.targetId === null || !e.vitals || e.vitals.hp <= 0) continue;
+      if (e.kind !== 'creature' || e.removed || !e.creature || e.combat?.team !== 'hostile' || quarryOf(e) === null || !e.vitals || e.vitals.hp <= 0) continue;
       const distance = distXZ(e.pos, p.pos);
       if (e.creature.rank === 'boss' && distance < BOSS_RANGE) return 'boss';
       if (fighting && distance < THREAT_RANGE) threat = 'combat';

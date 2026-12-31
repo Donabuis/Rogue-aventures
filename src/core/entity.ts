@@ -107,3 +107,6 @@ export interface Entity {
 }
 
 export const isAlive = (e: Entity): boolean => !e.removed && (!e.vitals || e.vitals.hp > 0);
+
+/** Id of what a creature is after, or null. A Warden has no `ai`: its director aims it through `combat` alone. */
+export const quarryOf = (e: Entity): number | null => (e.ai ? e.ai.targetId : e.combat?.targetId) ?? null;

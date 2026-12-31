@@ -81,3 +81,8 @@
 .ra-compact .ra-shop[data-tab='buy'] .ra-shop-right, .ra-compact .ra-shop[data-tab='sell'] .ra-shop-left { display: none; }
 .ra-compact .ra-shop-list { max-height: none; overflow: visible; padding-right: calc(var(--u) * 2); }
 .ra-compact .ra-shop-grid, .ra-compact .ra-shop-back { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+
+/* The conversation takes the right side of the screen, where notices stack: they move over to the left. */
+@media (min-width: 721px) {
+  .ra-host:has([data-panel="dialog"]) .ra-toasts { right: auto; left: calc(calc(var(--u) * 14) + env(safe-area-inset-left, 0px)); top: calc(var(--u) * 280); align-items: flex-start; }
+}

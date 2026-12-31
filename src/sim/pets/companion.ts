@@ -1,5 +1,5 @@
 import { TICK_DT } from '../../core/constants';
-import { type Entity, isAlive } from '../../core/entity';
+import { type Entity, isAlive, quarryOf } from '../../core/entity';
 import type { Game } from '../../core/game';
 import { TAU, type Vec3, clamp, distXZ, forwardFromYaw, v3dist } from '../../core/math';
 import { createAIComponent } from '../creatures';
@@ -195,7 +195,7 @@ export function createCompanion(game: Game, pet: Entity, def: CreatureDef, hooks
     for (let i = 0; i < nearby.length; i++) {
       const e = nearby[i] as Entity;
       if (!isAlive(e) || !game.combat.isHostile(pet, e) || !fair(e, owner, range)) continue;
-      const after = e.ai?.targetId ?? null;
+      const after = quarryOf(e);
       const d = distXZ(e.pos, pet.pos);
       if (after !== owner.id && after !== pet.id && (role !== 'fighter' || d > PET.fighterRange)) continue;
       if (d >= bestD || !sees(e)) continue;
@@ -333,7 +333,7 @@ export function createCompanion(game: Game, pet: Entity, def: CreatureDef, hooks
     let bestD = 12;
     for (let i = 0; i < nearby.length; i++) {
       const e = nearby[i] as Entity;
-      if (!isAlive(e) || !game.combat.isHostile(owner, e) || (e.ai?.targetId ?? null) === null) continue;
+      if (!isAlive(e) || !game.combat.isHostile(owner, e) || quarryOf(e) === null) continue;
       const d = distXZ(e.pos, owner.pos);
       if (d >= bestD) continue;
       best = e;

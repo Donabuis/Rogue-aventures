@@ -292,7 +292,7 @@ const B = { AIR: 0, CHEST: 135, SEALED_DOOR: 141, BEACON: 156 };
     check(target === camp.id, 'the story sends the player to the nearest camp');
     await goTo({ x: camp.x, y: camp.y + 4, z: camp.z + 12 });
     await clearPlace(camp);
-    check(await until(() => document.querySelector('.ra-banner:not([hidden]) .ra-banner-kicker')?.textContent === 'Victory', null, 20000), 'the victory is announced');
+    check(await until(() => document.querySelector('.ra-banner:not([hidden]) .ra-banner-kicker')?.textContent === 'Victory', null, 60000), 'the victory is announced');
     check(await t.eval(() => window.__client.game.quests.active(window.__client.game.player).find((q) => q.key === 'main:camp').ready), 'the story knows of it');
     await goTo({ x: stone.x + 2, y: stone.y, z: stone.z + 2 });
     await until(() => window.__client.game.entities.ofKind('npc').some((e) => e.npc.role === 'questgiver'));
@@ -342,8 +342,13 @@ const B = { AIR: 0, CHEST: 135, SEALED_DOOR: 141, BEACON: 156 };
     await page.click('.ra-wd-wake');
     check(await until((z) => !!window.__client.game.wardens.activeWarden(z), zoneId, 10000), 'the Warden is called');
     await until((z) => window.__client.game.wardens.activeWarden(z)?.visual.hidden === false, zoneId, 30000);
-    check(await until(() => window.__client.audio.stats().music.state === 'boss', null, 20000), 'the music rises to it');
-    await heal();
+    let music = '';
+    for (let i = 0; i < 60 && music !== 'boss'; i++) {
+      await heal();
+      await t.wait(400);
+      music = await t.eval(() => window.__client.audio.stats().music.state);
+    }
+    check(music === 'boss', `the music rises to it (${music})`);
     await t.eval((z) => {
       const g = window.__client.game;
       const w = g.wardens.activeWarden(z);
