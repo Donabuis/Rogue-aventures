@@ -353,6 +353,7 @@ export function createPetSystem(game: Game): System & PetsApi {
         on.on('entity:added', ({ entity }) => companion?.meet(entity)),
         on.on('interact', onInteract),
         on.on('build:slept', rest),
+        on.on('npc:rested', rest),
         on.on('player:died', () => riding.dismount()),
         on.on('player:levelUp', ({ player }) => refreshLevels(player)),
         on.on('player:classChanged', ({ player }) => refreshLevels(player)),
