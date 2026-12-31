@@ -158,7 +158,7 @@ const BEDS: Record<BedKey, readonly BedPart[]> = {
     { color: 'pink', type: 'lowpass', freq: 620, gain: 0.3, sway: [0.11, 0.85], drift: [0.11, 0.5], pan: -0.3 }, { color: 'white', type: 'bandpass', freq: 2300, q: 0.5, gain: 0.045, sway: [0.083, 0.95], pan: 0.35 },
   ],
   magma: [{ color: 'brown', type: 'lowpass', freq: 95, gain: 0.6, sway: [0.13, 0.5] }, { color: 'brown', type: 'bandpass', freq: 210, q: 1.5, gain: 0.3, sway: [0.37, 0.7] }],
-  cave: [{ color: 'brown', type: 'lowpass', freq: 170, gain: 0.45, sway: [0.05, 0.4] }, { color: 'pink', type: 'bandpass', freq: 290, q: 7, gain: 0.3, sway: [0.041, 0.8], drift: [0.03, 0.2] }, { color: 'tone', freq: 73.4, gain: 0.035, sway: [0.06, 0.7] }],
+  cave: [{ color: 'brown', type: 'lowpass', freq: 170, gain: 0.26, sway: [0.05, 0.4] }, { color: 'pink', type: 'bandpass', freq: 290, q: 7, gain: 0.2, sway: [0.041, 0.8], drift: [0.03, 0.2] }, { color: 'tone', freq: 73.4, gain: 0.02, sway: [0.06, 0.7] }],
   shimmer: [
     { color: 'tone', freq: 880, gain: 0.009, sway: [0.071, 0.95], pan: -0.5 }, { color: 'tone', freq: 1318.5, gain: 0.007, sway: [0.053, 0.95], pan: 0.5 },
     { color: 'tone', freq: 1762, gain: 0.0045, sway: [0.093, 1], pan: 0.1 }, { color: 'tone', freq: 442, gain: 0.009, sway: [0.037, 0.9] },

@@ -16,8 +16,8 @@ import { CueLog, MAX_VOICES, RateLimiter } from './voices';
 /** The scene is read, and the ambience follows it, this often. */
 const SCENE_SECONDS = 0.25;
 /** Mix levels of the buses at full volume. */
-const MUSIC_LEVEL = 0.9;
-const AMBIENCE_LEVEL = 0.8;
+const MUSIC_LEVEL = 0.48;
+const AMBIENCE_LEVEL = 1.2;
 /** While the game is paused. */
 const PAUSED_MUSIC = 0.4;
 const PAUSED_AMBIENCE = 0.25;

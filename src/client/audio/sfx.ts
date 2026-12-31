@@ -171,21 +171,21 @@ export const SFX: Record<KnownSfx, SfxRecipe> = {
   // Movement
   footstep: { build: (r, p) => step(r, p, 1), gain: 0.62, reverb: 0.05, gap: 0.09, tuned: true },
   land: { build: (r, p) => [...step(r, p, 1.7), ...thud(95, 0.16, 0.5)], gain: 0.75, reverb: 0.07, gap: 0.08, tuned: true },
-  jump: world(0.45, 0.08, 0.04, (_r, p) => [...whoosh(420 * p, 1000 * p, 0.05, 0.13, 0.4), tone(170 * p, { to: 260 * p, a: 0.01, d: 0.1, v: 0.16 })]),
+  jump: world(0.7, 0.08, 0.04, (_r, p) => [...whoosh(420 * p, 1000 * p, 0.05, 0.13, 0.4), tone(170 * p, { to: 260 * p, a: 0.01, d: 0.1, v: 0.16 })]),
   splash: world(0.7, 0.12, 0.12, (r, p) => splash(r, 1, p)),
-  swim: world(0.6, 0.12, 0.08, (r, p) => [noise(650 * p, { color: 'pink', q: 0.8, a: 0.09, d: 0.3, v: 0.4, to: 1300 * p }), tone(r.range(420, 640) * p, { at: 0.14, to: 900 * p, d: 0.07, v: 0.07 })]),
+  swim: world(0.8, 0.12, 0.08, (r, p) => [noise(650 * p, { color: 'pink', q: 0.8, a: 0.09, d: 0.3, v: 0.4, to: 1300 * p }), tone(r.range(420, 640) * p, { at: 0.14, to: 900 * p, d: 0.07, v: 0.07 })]),
   glide_open: world(0.6, 0.2, 0.06, (_r, p) => [
     noise(500 * p, { color: 'pink', a: 0.04, d: 0.35, v: 0.5, to: 1500 * p }), noise(900, { at: 0.05, d: 0.06, v: 0.35, color: 'pink' }), ...thud(120 * p, 0.12, 0.25, 0.06),
   ]),
-  glide_close: world(0.55, 0.2, 0.05, (_r, p) => [noise(1500 * p, { color: 'pink', a: 0.02, d: 0.2, v: 0.45, to: 450 * p }), noise(800, { at: 0.1, d: 0.05, v: 0.3, color: 'pink' })]),
+  glide_close: world(1.0, 0.2, 0.05, (_r, p) => [noise(1500 * p, { color: 'pink', a: 0.02, d: 0.2, v: 0.45, to: 450 * p }), noise(800, { at: 0.1, d: 0.05, v: 0.3, color: 'pink' })]),
   roll: world(0.6, 0.15, 0.04, (_r, p) => [...whoosh(260 * p, 850 * p, 0.12, 0.2, 0.55), ...thud(85 * p, 0.12, 0.35, 0.12)]),
-  climb: world(0.5, 0.12, 0.05, (r, p) => [noise(1300 * p, { color: 'pink', a: 0.02, d: 0.09, v: 0.4, to: 800 }), noise(r.range(1800, 2600), { at: 0.05, d: 0.025, v: 0.16 }), tone(140 * p, { to: 95, d: 0.07, v: 0.2 })]),
+  climb: world(0.75, 0.12, 0.05, (r, p) => [noise(1300 * p, { color: 'pink', a: 0.02, d: 0.09, v: 0.4, to: 800 }), noise(r.range(1800, 2600), { at: 0.05, d: 0.025, v: 0.16 }), tone(140 * p, { to: 95, d: 0.07, v: 0.2 })]),
 
   // Weapons
-  swing_light: world(0.55, 0.05, 0.04, (r, p) => whoosh(700 * p, r.range(2000, 2600) * p, 0.055, 0.11, 0.5)),
+  swing_light: world(1.0, 0.05, 0.04, (r, p) => whoosh(700 * p, r.range(2000, 2600) * p, 0.055, 0.11, 0.5)),
   swing_heavy: world(0.7, 0.08, 0.06, (r, p) => [...whoosh(300 * p, r.range(1050, 1350) * p, 0.11, 0.2, 0.7), tone(95 * p, { to: 60, a: 0.06, d: 0.2, v: 0.2 })]),
   hit_flesh: world(0.7, 0.045, 0.04, (r, p) => [...thud(r.range(125, 150) * p, 0.13, 0.6), noise(1100 * p, { color: 'pink', d: 0.06, v: 0.4, to: 500 })]),
-  hit_armor: world(0.55, 0.045, 0.09, (r, p) => {
+  hit_armor: world(0.7, 0.045, 0.09, (r, p) => {
     const f = r.range(620, 760) * p;
     return [...thud(150 * p, 0.09, 0.4), noise(3000, { d: 0.03, v: 0.35 }), tone(f, { d: 0.22, v: 0.2, fm: { ratio: 1.47, index: 1.6, decay: 0.07 } }), tone(f * 2.76, { d: 0.12, v: 0.08 })];
   }),
@@ -195,20 +195,20 @@ export const SFX: Record<KnownSfx, SfxRecipe> = {
     const f = r.range(1180, 1260) * p;
     return [noise(4200, { d: 0.03, v: 0.3 }), tone(f, { d: 0.6, v: 0.24, fm: { ratio: 1.41, index: 1.1, decay: 0.2 } }), tone(f * 1.5, { d: 0.45, v: 0.13 }), tone(f * 2.71, { d: 0.25, v: 0.06 })];
   }),
-  bow_draw: world(0.45, 0.1, 0.02, (r, p) => [
+  bow_draw: world(0.65, 0.1, 0.02, (r, p) => [
     noise(520 * p, { color: 'pink', q: 3, a: 0.2, d: 0.18, v: 0.5, to: 950 * p, tremolo: { rate: r.range(26, 34), depth: 0.7 } }), tone(150 * p, { to: 230 * p, a: 0.2, d: 0.15, v: 0.12, wave: 'triangle', lp: 700 }),
   ]),
   bow_release: world(0.6, 0.05, 0.05, (r, p) => [tone(r.range(190, 215) * p, { wave: 'triangle', to: 130 * p, d: 0.16, v: 0.5, lp: 1500, vibrato: { rate: 34, cents: 60 } }), ...whoosh(1300 * p, 2800 * p, 0.02, 0.14, 0.35)]),
-  arrow_hit: world(0.6, 0.05, 0.05, (r, p) => [noise(1900 * p, { d: 0.03, v: 0.4 }), ...thud(r.range(210, 250) * p, 0.09, 0.45), tone(330 * p, { d: 0.12, v: 0.1, vibrato: { rate: 28, cents: 120 } })]),
+  arrow_hit: world(0.75, 0.05, 0.05, (r, p) => [noise(1900 * p, { d: 0.03, v: 0.4 }), ...thud(r.range(210, 250) * p, 0.09, 0.45), tone(330 * p, { d: 0.12, v: 0.1, vibrato: { rate: 28, cents: 120 } })]),
 
   // Magic
   cast_fire: world(0.65, 0.07, 0.12, (r, p) => [
     noise(320 * p, { color: 'pink', a: 0.06, d: 0.45, v: 0.7, to: 1400 * p, glide: 0.2, tremolo: { rate: r.range(17, 23), depth: 0.45 } }), tone(110 * p, { to: 70, a: 0.03, d: 0.3, v: 0.3 }), ...crackle(r, 6, 0.4, 0.22, 0.05),
   ]),
-  cast_frost: world(0.55, 0.07, 0.3, (r, p) => [
+  cast_frost: world(0.65, 0.07, 0.3, (r, p) => [
     noise(5200, { color: 'white', q: 0.9, a: 0.05, d: 0.4, v: 0.12, to: 2600 }), tone(1320 * p, { to: 1180 * p, a: 0.01, d: 0.5, v: 0.16, fm: { ratio: 2.76, index: 0.5, decay: 0.2 } }), ...sparkle(r, 1900 * p, 3300 * p, 6, 0.3, 0.11),
   ]),
-  cast_shock: world(0.5, 0.07, 0.12, (r, p) => [
+  cast_shock: world(1.0, 0.07, 0.12, (r, p) => [
     noise(2600 * p, { q: 1.2, d: 0.26, v: 0.5, to: 1100, tremolo: { rate: r.range(48, 62), depth: 0.9 } }), tone(240 * p, { wave: 'sawtooth', to: 90 * p, d: 0.2, v: 0.22, lp: 1500, lpTo: 400, vibrato: { rate: 45, cents: 300 } }), ...crackle(r, 5, 0.25, 0.3),
   ]),
   cast_nature: world(0.6, 0.07, 0.16, (r, p) => [
@@ -226,11 +226,11 @@ export const SFX: Record<KnownSfx, SfxRecipe> = {
   ]),
   heal: world(0.5, 0.15, 0.35, (r, p) => [...glow(261.6 * p, [0, 4, 7], 0, 0.7, 0.55), ...chime(523.3 * p, [0, 4, 9], 0.09, 0.5, 0.16), ...sparkle(r, 1500 * p, 2300 * p, 3, 0.35, 0.05)]),
   buff: world(0.5, 0.15, 0.2, (_r, p) => [tone(330 * p, { wave: 'triangle', to: 495 * p, glide: 0.22, a: 0.04, d: 0.35, v: 0.3, lp: 1800 }), tone(495 * p, { to: 742 * p, glide: 0.22, a: 0.06, d: 0.35, v: 0.16 })]),
-  debuff: world(0.5, 0.15, 0.2, (_r, p) => [tone(311 * p, { wave: 'triangle', to: 196 * p, glide: 0.3, a: 0.03, d: 0.4, v: 0.32, lp: 1200, vibrato: { rate: 9, cents: 50 } }), tone(329 * p, { to: 208 * p, glide: 0.3, a: 0.03, d: 0.4, v: 0.18 })]),
+  debuff: world(0.6, 0.15, 0.2, (_r, p) => [tone(311 * p, { wave: 'triangle', to: 196 * p, glide: 0.3, a: 0.03, d: 0.4, v: 0.32, lp: 1200, vibrato: { rate: 9, cents: 50 } }), tone(329 * p, { to: 208 * p, glide: 0.3, a: 0.03, d: 0.4, v: 0.18 })]),
 
   // Life and death
   hurt: world(0.65, 0.18, 0.05, (r, p) => [...thud(130 * p, 0.16, 0.5), tone(r.range(250, 280) * p, { wave: 'triangle', to: 165 * p, a: 0.01, d: 0.16, v: 0.35, lp: 900 }), noise(700, { color: 'pink', d: 0.08, v: 0.25 })]),
-  death: { build: (_r, p) => [...[0, -4, -9, -12].map((s, i) => tone(293.7 * p * st(s), { at: i * 0.22, wave: 'triangle', a: 0.03, d: 0.9, v: 0.25, lp: 1100, lpTo: 300 })), tone(73.4 * p, { a: 0.2, h: 0.4, d: 1.4, v: 0.4 })], gain: 0.7, reverb: 0.4, gap: 1, ui: true, tuned: true },
+  death: { build: (_r, p) => [...[0, -4, -9, -12].map((s, i) => tone(293.7 * p * st(s), { at: i * 0.22, wave: 'triangle', a: 0.03, d: 0.9, v: 0.25, lp: 1100, lpTo: 300 })), tone(73.4 * p, { a: 0.2, h: 0.4, d: 1.4, v: 0.4 })], gain: 0.42, reverb: 0.4, gap: 1, ui: true, tuned: true },
   respawn: { build: (r, p) => [noise(400, { color: 'pink', a: 0.6, d: 0.7, v: 0.25, to: 2400 }), ...glow(220 * p, [0, 7, 12, 16], 0.2, 1.4, 0.6), ...sparkle(r, 900, 1800, 6, 1, 0.07)], gain: 0.6, reverb: 0.45, gap: 0.5, ui: true, tuned: true },
 
   // Creatures
@@ -244,7 +244,7 @@ export const SFX: Record<KnownSfx, SfxRecipe> = {
   ], gain: 0.8, reverb: 0.45, gap: 2, ui: true, tuned: true },
 
   // Blocks and objects
-  block_hit: world(0.5, 0.07, 0.05, (r, p) => [noise(r.range(1300, 1700) * p, { d: 0.035, v: 0.35 }), tone(230 * p, { to: 150 * p, d: 0.06, v: 0.35 })]),
+  block_hit: world(0.7, 0.07, 0.05, (r, p) => [noise(r.range(1300, 1700) * p, { d: 0.035, v: 0.35 }), tone(230 * p, { to: 150 * p, d: 0.06, v: 0.35 })]),
   block_break: world(0.65, 0.05, 0.08, (r, p) => {
     const out: Layer[] = [...thud(140 * p, 0.12, 0.5), noise(1000 * p, { color: 'pink', d: 0.14, v: 0.45, to: 450 })];
     for (let i = 0; i < 4; i++) out.push(noise(r.range(1200, 2800) * p, { at: 0.05 + i * 0.035 + r.range(0, 0.02), q: 2, d: 0.035, v: 0.24 }));
@@ -261,7 +261,7 @@ export const SFX: Record<KnownSfx, SfxRecipe> = {
   craft: world(0.55, 0.2, 0.15, (r, p) => [0, 0.17, 0.34].flatMap((at, i) => [
     noise(2700, { at, d: 0.025, v: 0.25 }), ...thud(200 * p, 0.06, 0.3, at), tone(r.range(870, 900) * p * (i === 2 ? 1.33 : 1), { at, d: i === 2 ? 0.5 : 0.18, v: 0.16, fm: { ratio: 1.41, index: 0.9, decay: 0.08 } }),
   ])),
-  eat: world(0.6, 0.2, 0.02, (r, p) => [0, 0.16, 0.31].flatMap((at) => [
+  eat: world(1.3, 0.2, 0.02, (r, p) => [0, 0.16, 0.31].flatMap((at) => [
     noise(r.range(1100, 1700) * p, { at, color: 'pink', q: 1.5, a: 0.006, d: 0.06, v: 0.5 }), noise(r.range(1800, 2600), { at: at + 0.03, q: 2, d: 0.03, v: 0.18 }),
   ])),
   drink: world(0.6, 0.2, 0.03, (r, p) => [0, 0.17, 0.34].flatMap((at) => {
@@ -270,7 +270,7 @@ export const SFX: Record<KnownSfx, SfxRecipe> = {
   })),
   tame: { build: (r, p) => [...chime(349.2 * p, [0, 4, 9, 12], 0.13, 0.6, 0.26), ...glow(174.6 * p, [0, 7, 16], 0.2, 1, 0.4), ...sparkle(r, 1300, 2200, 4, 0.7, 0.05)], gain: 0.55, reverb: 0.3, gap: 0.5, ui: true, tuned: true },
   pet_call: world(0.5, 0.3, 0.2, (_r, p) => [tone(1050 * p, { to: 1570 * p, glide: 0.16, a: 0.03, h: 0.1, d: 0.12, v: 0.22 }), tone(1480 * p, { at: 0.3, to: 1180 * p, glide: 0.15, a: 0.02, h: 0.08, d: 0.16, v: 0.22 })]),
-  waystone: world(0.65, 0.4, 0.5, (r, p) => [
+  waystone: world(0.45, 0.4, 0.5, (r, p) => [
     tone(110 * p, { to: 220 * p, a: 0.25, h: 0.2, d: 1, v: 0.35 }), ...glow(220 * p, [0, 7, 14], 0.1, 1.3, 0.5), noise(500, { color: 'pink', a: 0.35, d: 0.7, v: 0.3, to: 3000 }), ...sparkle(r, 900, 2000, 5, 0.9, 0.07),
   ]),
   shrine: world(0.6, 0.4, 0.5, (_r, p) => [...bell(220 * p, 0, 2.2, 0.32), ...bell(330 * p, 0.12, 1.8, 0.18), ...bell(554.4 * p, 0.3, 1.5, 0.13), ...glow(110 * p, [0, 7, 12], 0.1, 1.8, 0.45)]),

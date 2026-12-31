@@ -6,7 +6,7 @@ import { type MusicLayer, STINGERS, type StingerKey } from './compose';
 import { type BarPlan, MusicDirector } from './director';
 import { INSTRUMENTS, isDrum } from './instruments';
 
-const LAYER_GAIN: Record<MusicLayer, number> = { explore: 0.95, combat: 0.8, boss: 0.85 };
+const LAYER_GAIN: Record<MusicLayer, number> = { explore: 0.95, combat: 1.5, boss: 1.1 };
 const LAYER_REVERB: Record<MusicLayer, number> = { explore: 0.38, combat: 0.12, boss: 0.2 };
 const STINGER_GAIN = 0.9;
 /** Level the music drops to under a stinger. */

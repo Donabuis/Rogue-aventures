@@ -7,6 +7,8 @@ const LIMITER_THRESHOLD_DB = -9;
 const LIMITER_RATIO = 14;
 /** The compressor node adds make-up gain by itself; this takes it back so quiet passages keep their level. */
 const LIMITER_TRIM = Math.pow(10, (LIMITER_THRESHOLD_DB * (1 - 1 / LIMITER_RATIO) * 0.6) / 20);
+/** Lifts the limited signal towards the ceiling. */
+const OUTPUT_GAIN = 1.6;
 const REVERB_SECONDS = 2.4;
 const OPEN_CUTOFF = 20000;
 const UNDERWATER_CUTOFF = 520;
@@ -76,7 +78,7 @@ export function createMixer(ctx: BaseAudioContext, rng: Rng): Mixer {
   const ceiling = ctx.createWaveShaper();
   ceiling.curve = ceilingCurve(4097);
   ceiling.connect(ctx.destination);
-  const trim = gain(LIMITER_TRIM, ceiling);
+  const trim = gain(LIMITER_TRIM * OUTPUT_GAIN, ceiling);
   const limiter = ctx.createDynamicsCompressor();
   limiter.threshold.value = LIMITER_THRESHOLD_DB;
   limiter.ratio.value = LIMITER_RATIO;

@@ -35,9 +35,9 @@ const PITCHED = {
       tone(f * 2, { a: 0.06, h, d: 0.4, v: 0.035 * v, vibrato: { rate: 5.2, cents: 11 } }), noise(f * 2, { color: 'pink', q: 2, a: 0.03, h, d: 0.2, v: 0.03 * v }),
     ];
   },
-  warm: pad(950, 0.062, 'triangle', 1.1),
-  air: pad(1900, 0.048, 'triangle', 1.5),
-  dark: pad(480, 0.05, 'sawtooth', 1.3),
+  warm: pad(950, 0.046, 'triangle', 1.1),
+  air: pad(1900, 0.036, 'triangle', 1.5),
+  dark: pad(480, 0.04, 'sawtooth', 1.3),
   round: (f, l, v) => [tone(f, { a: 0.02, h: l * 0.3, d: l * 0.8 + 0.3, v: 0.3 * v }), tone(f * 2, { wave: 'triangle', a: 0.02, d: 0.5, v: 0.07 * v, lp: 500 })],
   deep: (f, l, v) => [tone(f, { a: 0.12, h: l * 0.5, d: l * 0.7 + 0.4, v: 0.32 * v }), tone(f * 1.5, { a: 0.2, d: l, v: 0.04 * v }), tone(f * 2, { a: 0.1, d: l * 0.7, v: 0.07 * v })],
   /** The low repeated notes that drive a fight. */
