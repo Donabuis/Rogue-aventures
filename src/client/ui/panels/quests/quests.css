@@ -43,7 +43,6 @@
 .qt-tr-hint { font: 500 calc(var(--u) * 11.5)/1.4 var(--ra-font); color: var(--ra-parch-dim); }
 .qt-pulse { animation: qt-pulse 0.7s ease-out; }
 @keyframes qt-pulse { from { background-color: rgba(255, 139, 61, 0.5); } to { background-color: rgba(255, 139, 61, 0); } }
-.ra-host.qt-on .ra-toasts { top: var(--qt-below); }
 
 @media (max-width: 720px) {
   .qt-tr-hint { display: none; }

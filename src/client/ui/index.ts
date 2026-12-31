@@ -5,7 +5,7 @@
  * reuse `iconSvg` (./icons), `attachTooltip` (./tooltip), the DOM helpers (./dom) and the CSS custom
  * properties and component classes defined in ./ui.css.
  * Hooks into the game windows: `registerJournalTab` adds a journal tab, `setMapAction` puts an action on
- * points of interest of the world map, and `openPanel('crafting', { station })` opens crafting for a station.
+ * points of interest of the world map, `addMapMarkers` marks spots on both maps, and `openPanel('crafting', { station })` opens crafting for a station.
  */
 import './ui.css';
 import './panels/panels.css';
@@ -34,7 +34,7 @@ import { installUiExtensions } from './ext';
 import { COMPACT_WIDTH, computeUiScale, loadPrefs, savePrefs } from './prefs';
 import { createTitleFlow } from './title';
 import { hideTooltip, initTooltip } from './tooltip';
-import type { BannerKind, JournalTabDef, MapActionLabel, PanelDef, SaveSource, UiApi } from './types';
+import type { BannerKind, JournalTabDef, MapActionLabel, MapMarkerProvider, PanelDef, SaveSource, UiApi } from './types';
 import { createWindows } from './windows';
 
 export { ICON_IDS, iconSvg } from './icons';
@@ -79,8 +79,10 @@ export function createUi(client: Client): UiApi {
       const code = def ? windows.hotkeyCodes(def)[0] : undefined;
       return code ? keyLabel(code) : '';
     },
+    mapMarkers: () => markerProviders.flatMap((provider) => provider()),
     gameplayOpens: () => windows.gameplayOpens(),
   };
+  const markerProviders: MapMarkerProvider[] = [];
   const mapAction: MapActionState = { label: null, run: null, version: 0 };
   const journalTabs = createJournalTabs();
   registerBuiltInJournalTabs(journalTabs);
@@ -273,6 +275,13 @@ export function createUi(client: Client): UiApi {
       mapAction.label = label;
       mapAction.run = label ? run ?? null : null;
       mapAction.version++;
+    },
+    addMapMarkers(provider: MapMarkerProvider): () => void {
+      markerProviders.push(provider);
+      return () => {
+        const at = markerProviders.indexOf(provider);
+        if (at >= 0) markerProviders.splice(at, 1);
+      };
     },
     registerJournalTab(tab: JournalTabDef): void {
       journalTabs.add(tab);

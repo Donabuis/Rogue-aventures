@@ -301,7 +301,7 @@
 .ra-fps { position: absolute; left: calc(calc(var(--u) * 14) + env(safe-area-inset-left, 0px)); bottom: calc(calc(var(--u) * 12) + env(safe-area-inset-bottom, 0px)); margin: 0; font: 600 calc(var(--u) * 11)/1.45 var(--ra-font-mono); color: #d9f2c9; white-space: pre; text-shadow: var(--ra-text-shadow); }
 
 /* --- toasts and banners ----------------------------------------------------------------------- */
-.ra-toasts { position: absolute; right: calc(calc(var(--u) * 14) + env(safe-area-inset-right, 0px)); top: calc(var(--u) * 262); z-index: 60; display: flex; flex-direction: column; align-items: flex-end; gap: calc(var(--u) * 10); max-width: min(calc(var(--u) * 340), 84vw); pointer-events: none; }
+.ra-toasts { position: absolute; right: calc(calc(var(--u) * 14) + env(safe-area-inset-right, 0px)); top: var(--ra-toast-top, calc(var(--u) * 262)); z-index: 60; display: flex; flex-direction: column; align-items: flex-end; gap: calc(var(--u) * 10); max-width: min(calc(var(--u) * 340), 84vw); pointer-events: none; }
 .ra-toast { display: flex; align-items: center; gap: calc(var(--u) * 9); padding: calc(var(--u) * 7) calc(var(--u) * 12) calc(var(--u) * 7) calc(var(--u) * 12); background: var(--ra-glass-strong); --tc: var(--ra-info); font: 600 calc(var(--u) * 13)/1.3 var(--ra-font); animation: ra-toast-in 0.22s ease-out; box-shadow: var(--ra-px), inset calc(var(--u) * 4) 0 0 0 var(--tc); }
 .ra-toast.ra-out { animation: ra-toast-out 0.35s ease-in forwards; }
 .ra-toast-good { --tc: var(--ra-good); }
@@ -322,6 +322,7 @@
 .ra-banner-level .ra-banner-title { color: var(--ra-ember-hi); }
 .ra-banner-boss .ra-banner-title, .ra-banner-death .ra-banner-title { color: var(--ra-bad); }
 .ra-banner-quest .ra-banner-title, .ra-banner-discover .ra-banner-title { color: var(--ra-info); }
+.ra-banner-cleared .ra-banner-title { color: var(--ra-good); }
 
 /* --- windows ------------------------------------------------------------------------------------ */
 .ra-modals { position: absolute; inset: 0; z-index: 50; pointer-events: none; }
@@ -463,7 +464,7 @@
 .ra-compact .ra-boss { width: calc(var(--u) * 320); }
 .ra-compact .ra-actionbar { flex-wrap: wrap; max-width: 98vw; }
 .ra-compact .ra-fps { bottom: calc(calc(var(--u) * 164) + env(safe-area-inset-bottom, 0px)); font-size: calc(var(--u) * 9.5); }
-.ra-compact .ra-toasts { top: calc(var(--u) * 236); }
+.ra-compact .ra-toasts { top: var(--ra-toast-top, calc(var(--u) * 236)); }
 .ra-compact .ra-banner { top: 30%; }
 .ra-compact .ra-banner-title { font-size: calc(var(--u) * 32); }
 .ra-compact .ra-title-main { align-self: center; margin: auto 0; align-items: center; text-align: center; }

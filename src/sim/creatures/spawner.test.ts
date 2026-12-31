@@ -138,7 +138,7 @@ describe('spawnCreature', () => {
     expect(game.physics.isBoxFree(buried.pos, buried.body!.radius, buried.body!.height)).toBe(true);
   });
 
-  it('scales health, power, armour and poise by level and rank as balance.ts says', () => {
+  it('scales health, power and armour by level and rank as balance.ts says', () => {
     const { game } = scene(START);
     const at = game.physics.findStandable(6.5, 10.5)!;
     const ranks: CreatureRank[] = ['normal', 'elite', 'champion', 'boss'];
@@ -153,7 +153,8 @@ describe('spawnCreature', () => {
           expect(e.vitals!.hp, label).toBe(e.stats!.final.maxHp);
           expect(e.stats!.final.power, label).toBeCloseTo(def.stats.power! * creaturePowerMul(level) * mul.power, 6);
           expect(e.stats!.final.armor, label).toBeCloseTo((def.stats.armor ?? 0) + creatureArmorPerLevel * (level - 1), 6);
-          expect(e.combat!.poise, label).toBe(100 * mul.poise);
+          // Rank toughens the pool when poise damage is taken (combat/damage.ts), not a second time here.
+          expect(e.combat!.poise, label).toBe(100);
           expect(e.creature, label).toMatchObject({ level, rank });
           game.entities.remove(e);
         }
@@ -177,7 +178,7 @@ describe('spawnCreature', () => {
     const champion = game.spawner.spawnCreature('thornhide', at, { level: 5 })!;
     expect(champion.creature?.rank).toBe('champion');
     expect(champion.name).toBe('Old Thornhide');
-    expect(champion.combat?.poise).toBe(100 * RANK_MUL.champion.poise);
+    expect(champion.combat?.poise).toBe(100);
   });
 });
 

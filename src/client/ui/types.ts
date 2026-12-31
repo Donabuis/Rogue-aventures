@@ -43,11 +43,29 @@ export interface UiApi {
    * presses that button. Pass null to remove the action.
    */
   setMapAction(label: MapActionLabel | null, run?: (poi: Poi) => void): void;
+  /**
+   * Mark spots on the world map and the minimap (the goal of the followed quest, the player's home). The provider is
+   * asked a few times a second. Returns a function that removes it.
+   */
+  addMapMarkers(provider: MapMarkerProvider): () => void;
   /** Journal: add a tab, or replace the one with the same id. This is how the quests module adds "Quests". */
   registerJournalTab(tab: JournalTabDef): void;
 }
 
 export type MapActionLabel = (poi: Poi) => string | null;
+
+/** A spot marked on the maps. On the minimap, one that lies outside is shown at the edge in its direction. */
+export interface MapMarker {
+  /** World position. */
+  x: number;
+  z: number;
+  /** Icon id (see iconSvg in ./icons) and CSS colour. */
+  icon: string;
+  color: string;
+  label: string;
+}
+
+export type MapMarkerProvider = () => MapMarker[];
 
 /** A tab of the journal window. Built-in tabs use order 10 (Bestiary), 20 (Boons), 30 (Statistics) and 40 (Discoveries). */
 export interface JournalTabDef {
@@ -59,7 +77,7 @@ export interface JournalTabDef {
   render(container: HTMLElement, ctx: PanelContext): void;
 }
 
-export type BannerKind = 'zone' | 'level' | 'boss' | 'quest' | 'discover' | 'death';
+export type BannerKind = 'zone' | 'level' | 'boss' | 'quest' | 'discover' | 'cleared' | 'death';
 
 /** Handed to a panel's callbacks while it is open. */
 export interface PanelContext {

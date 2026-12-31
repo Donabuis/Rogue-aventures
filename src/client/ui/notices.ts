@@ -18,7 +18,7 @@ const TOAST_ICONS: Record<ToastKind, [icon: string, color: string]> = {
   loot: ['bag', '#ecbb4c'], quest: ['quest', '#7fc8ff'], xp: ['star', '#ff8b3d'],
 };
 const BANNER_KICKERS: Record<BannerKind, string> = {
-  zone: 'Now entering', level: 'Level up', boss: 'Warden', quest: 'Quest', discover: 'Discovered', death: 'Fallen',
+  zone: 'Now entering', level: 'Level up', boss: 'Warden', quest: 'Quest', discover: 'Discovered', cleared: 'Victory', death: 'Fallen',
 };
 
 const MAX_TOASTS = 5;

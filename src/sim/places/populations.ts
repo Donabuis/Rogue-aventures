@@ -2,6 +2,7 @@ import type { Entity } from '../../core/entity';
 import { type Vec3, v3assign } from '../../core/math';
 import { hash2, hash32, hashString } from '../../core/rng';
 import { creatures } from '../../content';
+import { PLACE_SPAWN_PREFIX } from '../creatures/types';
 import type { Poi, PoiMarker, PoiType } from '../world/types';
 import { championOf, nativeCreature } from './natives';
 import type { PlacesContext, Reward } from './shared';
@@ -37,8 +38,6 @@ export const PLACE_TUNING = {
   enterMargin: 8,
 } as const;
 
-/** Spawn id prefix of every creature that belongs to a place. */
-export const PLACE_SPAWN_PREFIX = 'place:';
 export const placeSpawnId = (poiId: string, marker: number, n: number): string => `${PLACE_SPAWN_PREFIX}${poiId}#${marker}.${n}`;
 
 const CLEAR_REWARD: Reward = { discoveries: 1.5, gold: 4 };
@@ -145,7 +144,7 @@ export function createPopulations(ctx: PlacesContext): Populations {
       let xp = ctx.reward(player, level, dungeon ? CLEAR_REWARD_DUNGEON : CLEAR_REWARD);
       if (first) xp += ctx.reward(player, level, dungeon ? FIRST_BONUS_DUNGEON : FIRST_BONUS);
       pc.counters.placesCleared = (pc.counters.placesCleared ?? 0) + 1;
-      events.emit('ui:banner', { title: `${poi.name} cleared`, subtitle: `${first ? 'First victory here' : 'Quiet once more'}  ·  +${xp} XP`, kind: 'discover' });
+      events.emit('ui:banner', { title: `${poi.name} cleared`, subtitle: `${first ? 'First victory here' : 'Quiet once more'}  ·  +${xp} XP`, kind: 'cleared' });
       ctx.sfx('discover', player.pos);
     }
     events.emit('place:cleared', { poiId: poi.id, player });
@@ -250,8 +249,6 @@ export function createPopulations(ctx: PlacesContext): Populations {
       defeat(v, slot);
       return;
     }
-    // The ambient spawner removes creatures that idle far from the player; this one's stay is ours to decide.
-    c.idleTime = 0;
     const spot = slot.spot;
     if (!spot || !e.ai || e.ai.targetId !== null) {
       slot.stray = 0;

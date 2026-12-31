@@ -1,6 +1,8 @@
 import { DAY_LENGTH_SECONDS } from '../core/constants';
 import type { Focus } from '../core/event-types';
+import type { Entity } from '../core/entity';
 import type { Game } from '../core/game';
+import type { Vec3 } from '../core/math';
 import type { System } from '../core/system';
 import { blockDef } from '../content/blocks';
 import { getStat } from './stats/stats';
@@ -56,6 +58,19 @@ export function createVitalsSystem(game: Game): System {
 }
 
 const REACH = 5;
+/** How far beside a body the crosshair may pass and still count as on it. */
+const CROSSHAIR_SLACK = 0.3;
+
+/** The crosshair ray passes through (or just beside) an entity before it has gone `limit` blocks. */
+function crosshairOn(e: Entity, from: Vec3, dir: Vec3, limit: number): boolean {
+  const flat = dir.x * dir.x + dir.z * dir.z;
+  if (flat < 1e-6) return false;
+  const along = ((e.pos.x - from.x) * dir.x + (e.pos.z - from.z) * dir.z) / flat;
+  if (along < 0 || along > limit) return false;
+  const beside = Math.hypot(from.x + dir.x * along - e.pos.x, from.z + dir.z * along - e.pos.z);
+  const height = from.y + dir.y * along - e.pos.y;
+  return beside <= (e.body?.radius ?? 0.4) + CROSSHAIR_SLACK && height >= -CROSSHAIR_SLACK && height <= (e.body?.height ?? 1) + CROSSHAIR_SLACK;
+}
 
 /**
  * Works out what the player is looking at (an interactable entity or a functional block), stores it
@@ -74,7 +89,23 @@ export function createFocusSystem(game: Game): System {
       const eye = { x: p.pos.x, y: p.pos.y + p.body.eyeHeight, z: p.pos.z };
       let focus: Focus | null = null;
 
-      // Entities: nearest interactable in range that lies roughly along the aim direction.
+      // Blocks: the first non-air block along the crosshair ray, if it is functional and within reach of the player.
+      const hit = game.world.raycast(input.aimOrigin, input.aimDir, 24, 'any');
+      let pointedAt = Infinity;
+      if (hit) {
+        const def = blockDef(hit.id);
+        const d = Math.hypot(hit.x + 0.5 - eye.x, hit.y + 0.5 - eye.y, hit.z + 0.5 - eye.z);
+        if (def.interact && d <= REACH) {
+          pointedAt = Math.hypot(hit.x + 0.5 - input.aimOrigin.x, hit.y + 0.5 - input.aimOrigin.y, hit.z + 0.5 - input.aimOrigin.z);
+          focus = {
+            type: 'block', kind: def.interact, prompt: game.building.focusPrompt(hit.x, hit.y, hit.z, hit.id) ?? def.name,
+            block: { x: hit.x, y: hit.y, z: hit.z, id: hit.id },
+          };
+        }
+      }
+
+      // Entities: nearest interactable in range that lies roughly along the aim direction. A functional block right
+      // under the crosshair comes first, unless the crosshair is on someone standing in front of it.
       let bestScore = -Infinity;
       for (const e of game.entities.queryRadius(p.pos, 8)) {
         const it = e.interact;
@@ -86,22 +117,11 @@ export function createFocusSystem(game: Game): System {
         if (d > it.range) continue;
         const facing = d > 0.001 ? (dx * input.aimDir.x + dy * input.aimDir.y + dz * input.aimDir.z) / d : 1;
         if (facing < 0.3 && d > 1.5) continue;
+        if (pointedAt < Infinity && !crosshairOn(e, input.aimOrigin, input.aimDir, pointedAt)) continue;
         const score = facing * 2 - d * 0.2;
         if (score > bestScore) {
           bestScore = score;
           focus = { type: 'entity', kind: it.kind, prompt: it.prompt, entityId: e.id };
-        }
-      }
-
-      // Blocks: the first non-air block along the crosshair ray, if it is functional and within reach of the player.
-      if (!focus) {
-        const hit = game.world.raycast(input.aimOrigin, input.aimDir, 24, 'any');
-        if (hit) {
-          const def = blockDef(hit.id);
-          const d = Math.hypot(hit.x + 0.5 - eye.x, hit.y + 0.5 - eye.y, hit.z + 0.5 - eye.z);
-          if (def.interact && d <= REACH) {
-            focus = { type: 'block', kind: def.interact, prompt: def.name, block: { x: hit.x, y: hit.y, z: hit.z, id: hit.id } };
-          }
         }
       }
 

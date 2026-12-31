@@ -13,7 +13,7 @@ import { createBody, createCombat, createIntent } from '../player/factory';
 import { createStats, createVitals } from '../stats/stats';
 import type { ZoneInfo } from '../world/types';
 import { AI_TUNING, createAIComponent } from './ai';
-import type { CreatureDef, CreatureRank, SpawnApi, SpawnOptions } from './types';
+import { type CreatureDef, type CreatureRank, PLACE_SPAWN_PREFIX, type SpawnApi, type SpawnOptions } from './types';
 
 /**
  * SPAWNING. `spawnCreature` builds a complete creature entity from its definition; the ambient
@@ -154,7 +154,6 @@ export function createSpawnSystem(game: Game): System & SpawnApi {
     let team: Team = isHostileKind(def) ? 'hostile' : 'neutral';
     if (owner && owner.combat) team = owner.combat.team === 'player' ? 'friendly' : owner.combat.team;
     const combat = createCombat(team);
-    combat.poise = 100 * mul.poise;
 
     const dormant = def.behavior === 'ambusher';
     return game.entities.create('creature', def.key, pos, {
@@ -177,10 +176,12 @@ export function createSpawnSystem(game: Game): System & SpawnApi {
 
   // ---------------------------------------------------------------- population bookkeeping
 
-  /** A creature the ambient spawner is responsible for: not saved, and not a pet or a living summoner's minion. */
+  /** A creature the ambient spawner is responsible for: not saved, not part of a place, and not a pet or a living summoner's minion. */
   function isWild(e: Entity): boolean {
     const c = e.creature;
     if (!c || e.persistent) return false;
+    // Camps and dungeons keep their own population and put it away themselves.
+    if (c.spawnId !== null && c.spawnId.startsWith(PLACE_SPAWN_PREFIX)) return false;
     return c.ownerId === null || !game.entities.get(c.ownerId);
   }
 

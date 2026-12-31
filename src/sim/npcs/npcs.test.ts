@@ -241,11 +241,11 @@ describe('conversations', () => {
 
   it('merge options from providers by order, and forget removed providers', () => {
     const s = scene();
-    const { npc } = visit(s, 'questgiver');
+    const { npc } = visit(s, 'guard');
     let ran = 0;
     const off = s.game.npcs.addDialogProvider((who, player) => {
       expect(player).toBe(s.player);
-      return who.npc?.role === 'questgiver'
+      return who.npc?.role === 'guard'
         ? [
           { id: 'late', label: 'Late', order: 850, run: () => {} },
           { id: 'first', label: 'First', order: 10, closes: false, run: () => { ran++; s.game.npcs.say('Well done.'); } },

@@ -10,6 +10,11 @@ import type { UiApi } from '../types';
 export function registerBuildingUi(client: Client, ui: UiApi): void {
   ui.registerPanel(chestPanel(client));
   ui.registerPanel(signPanel());
+  ui.addMapMarkers(() => {
+    const game = client.game;
+    const home = game?.player ? game.building.home(game.player) : null;
+    return home ? [{ x: home.x, z: home.z, icon: 'home', color: '#ffc27a', label: 'Home' }] : [];
+  });
   client.render.addLayer(createBuildLayer());
   // The HUD pieces live outside the UI shell, so a render layer gives them their frame and game callbacks.
   const hud = createBuildHud(client, ui);

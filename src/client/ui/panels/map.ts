@@ -15,7 +15,7 @@ import { levelTone, titleCase } from '../format';
 import { iconDataUrl } from '../icons';
 import { POI_ICONS } from '../minimap';
 import { hideTooltip, showTooltipAt, tooltipBody } from '../tooltip';
-import type { MapActionLabel, PanelContext, PanelDef } from '../types';
+import type { MapActionLabel, MapMarker, PanelContext, PanelDef } from '../types';
 import { emptyNote, smallButton } from './common';
 import {
   DEFAULT_SCALE, LODS, type MapView, TILE_CELLS, TILE_SAMPLES, nearestPoint, packColor, paintTile, panBy, sampleRow, screenToWorld, setViewUnit,
@@ -126,6 +126,8 @@ export function mapPanel(ui: UiContext, action: MapActionState): PanelDef {
     let pois: Poi[] = [];
     let poiTimer = 0;
     let poisFor = '';
+    let markers: MapMarker[] = [];
+    let markersFor = '';
     let selectedPoi: Poi | null = null;
     let selectedZone: ZoneInfo | null = null;
     let hoverKey = '';
@@ -331,6 +333,37 @@ export function mapPanel(ui: UiContext, action: MapActionState): PanelDef {
       }
     }
 
+    function drawMarkers(c: CanvasRenderingContext2D): void {
+      const r = 12 * view.unit;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.lineJoin = 'round';
+      for (const m of markers) {
+        worldToScreen(view, m.x, m.z, point);
+        if (point.x < -r || point.y < -r || point.x > view.width + r || point.y > view.height + r) continue;
+        c.beginPath();
+        c.arc(point.x, point.y, r, 0, Math.PI * 2);
+        c.fillStyle = 'rgba(16, 19, 27, 0.85)';
+        c.fill();
+        c.lineWidth = 2.5 * view.unit;
+        c.strokeStyle = m.color;
+        c.stroke();
+        const img = iconImage(m.icon, m.color);
+        const s = r * 1.3;
+        if (img.complete && img.naturalWidth > 0) c.drawImage(img, point.x - s / 2, point.y - s / 2, s, s);
+        label(c, m.label, point.x, point.y + r + 9 * view.unit, 12 * view.unit, m.color);
+      }
+    }
+
+    function refreshMarkers(): void {
+      markers = ui.mapMarkers();
+      const key = markers.map((m) => `${m.icon}|${m.color}|${m.label}|${Math.round(m.x)}|${Math.round(m.z)}`).join(';');
+      if (key === markersFor) return;
+      markersFor = key;
+      canvas.dataset.markers = markers.map((m) => m.label).join('|');
+      needsDraw = true;
+    }
+
     function drawPlayer(c: CanvasRenderingContext2D): void {
       worldToScreen(view, player.pos.x, player.pos.z, point);
       const s = view.unit * 1.25;
@@ -376,6 +409,7 @@ export function mapPanel(ui: UiContext, action: MapActionState): PanelDef {
       c.imageSmoothingEnabled = true;
       drawZoneLabels(c);
       drawPois(c);
+      drawMarkers(c);
       drawPlayer(c);
       // What the canvas shows, readable by tests and assistive tooling: "centreX,centreZ,scale,pending".
       canvas.dataset.view = `${Math.round(view.cx)},${Math.round(view.cz)},${view.scale.toFixed(3)},${settled ? 0 : 1}`;
@@ -614,6 +648,7 @@ export function mapPanel(ui: UiContext, action: MapActionState): PanelDef {
       if (poiTimer <= 0) {
         poiTimer = POI_REFRESH_SECONDS;
         refreshPois();
+        refreshMarkers();
       }
       work();
       if (needsDraw) {

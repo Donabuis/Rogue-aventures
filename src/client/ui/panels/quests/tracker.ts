@@ -37,7 +37,7 @@ export function createTracker(client: Client): Tracker {
   const setWay = textBinding(wayText);
   const setTurn = styleBinding(arrow, 'transform');
   const setTop = styleBinding(el, 'top');
-  const setBelow = styleBinding(host, '--qt-below');
+  const setBelow = styleBinding(host, '--ra-toast-top');
   let quest: QuestInstance | null = null;
   let game: Game | null = null;
   let visible = false;
@@ -92,7 +92,7 @@ export function createTracker(client: Client): Tracker {
         visible = show;
         el.hidden = !show;
         // Notices use the same corner: they line up below the tracker while it is there.
-        host.classList.toggle('qt-on', show);
+        if (!show) setBelow('');
         wayTimer = layoutTimer = 0;
       }
       if (!show) return;

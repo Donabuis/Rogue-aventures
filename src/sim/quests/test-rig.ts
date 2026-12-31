@@ -38,6 +38,7 @@ export function questRig(opts: { seed?: number; classKey?: string; game?: Game; 
 
   quests.dispose?.();
   const npcs: NpcApi = {
+    ...game.npcs,
     addDialogProvider(p) {
       providers.push(p);
       return () => void providers.splice(providers.indexOf(p), 1);

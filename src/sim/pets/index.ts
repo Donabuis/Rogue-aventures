@@ -350,6 +350,7 @@ export function createPetSystem(game: Game): System & PetsApi {
       unsubs.push(
         on.on('combat:damage', onDamage),
         on.on('combat:death', onDeath),
+        on.on('entity:added', ({ entity }) => companion?.meet(entity)),
         on.on('interact', onInteract),
         on.on('build:slept', rest),
         on.on('player:died', () => riding.dismount()),

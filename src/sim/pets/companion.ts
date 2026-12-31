@@ -24,6 +24,8 @@ export interface Companion {
   /** The pet is fighting right now. */
   fighting(): boolean;
   update(owner: Entity, dt: number): void;
+  /** A creature has just come into the world: let it pass over a companion that is not fighting. */
+  meet(creature: Entity): void;
   setOrder(order: PetOrder, targetId: number | null): void;
   order(): PetOrder;
   /** Someone the owner hit, or someone who hit the owner or the pet. */
@@ -227,19 +229,16 @@ export function createCompanion(game: Game, pet: Entity, def: CreatureDef, hooks
   }
 
   /** Predators pass over a companion that minds its own business. */
-  function passUnnoticed(): void {
+  function passUnnoticed(e: Entity): void {
+    const d = e.ai?.data;
+    if (!d || !e.creature || e.creature.ownerId !== null || e.creature.rank === 'boss') return;
     const calm = !pet.ai && (pet.combat?.combatTimer ?? 999) > PET.grudge;
-    for (let i = 0; i < nearby.length; i++) {
-      const e = nearby[i] as Entity;
-      const d = e.ai?.data;
-      if (!d || !e.creature || e.creature.ownerId !== null || e.creature.rank === 'boss') continue;
-      if (calm) {
-        if (d.ignore === pet.id || !((d.ignoreT as number) > 0)) {
-          d.ignore = pet.id;
-          d.ignoreT = 1.5;
-        }
-      } else if (d.ignore === pet.id) d.ignoreT = 0;
-    }
+    if (calm) {
+      if (d.ignore === pet.id || !((d.ignoreT as number) > 0)) {
+        d.ignore = pet.id;
+        d.ignoreT = 1.5;
+      }
+    } else if (d.ignore === pet.id) d.ignoreT = 0;
   }
 
   // ---------------------------------------------------------------- moving with the owner
@@ -488,6 +487,7 @@ export function createCompanion(game: Game, pet: Entity, def: CreatureDef, hooks
         threatT = PET.grudge;
       }
     },
+    meet: passUnnoticed,
     update(owner: Entity, dt: number): void {
       if (ownerFoeT > 0) ownerFoeT -= dt;
       if (threatT > 0) threatT -= dt;
@@ -499,7 +499,7 @@ export function createCompanion(game: Game, pet: Entity, def: CreatureDef, hooks
       if (tick % (PET.thinkTicks * 3) === 0) {
         nearby.length = 0;
         game.entities.queryRadius(owner.pos, PET.engageRange, undefined, nearby);
-        passUnnoticed();
+        for (let i = 0; i < nearby.length; i++) passUnnoticed(nearby[i] as Entity);
       }
       think(owner, PET.thinkTicks * TICK_DT);
     },

@@ -1,7 +1,7 @@
 import type { SfxName } from '../../core/event-types';
 import type { Client } from '../app';
 import type { UiPrefs } from './prefs';
-import type { UiApi } from './types';
+import type { MapMarker, UiApi } from './types';
 
 /** Shared handles passed to every part of the interface. */
 export interface UiContext {
@@ -16,6 +16,8 @@ export interface UiContext {
   sfx(name: SfxName): void;
   /** Label of the first key that toggles a panel ("K"), or '' when it has none. */
   panelKeyLabel(id: string): string;
+  /** Everything marked on the maps right now (see UiApi.addMapMarkers). */
+  mapMarkers(): MapMarker[];
   /** How many gameplay windows the player has opened in this session of play. */
   gameplayOpens(): number;
 }

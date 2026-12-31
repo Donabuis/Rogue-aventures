@@ -184,8 +184,6 @@ export function createDirector(game: Game, onReset: (fight: Fight, reason: 'died
     }
     w.combat.targetId = player.id;
     w.combat.iframes = FIGHT.arrive;
-    // Rank already divides the poise damage a boss takes; it starts from the same pool it refills to.
-    w.combat.poise = 100;
     w.visual.hidden = true;
     fight = {
       info, zoneId, altar: { ...altar }, warden: w, echo: echoMods !== null, ai: createAIComponent(info.creature, altar, 0.3), state: 'arriving', timer: FIGHT.arrive,

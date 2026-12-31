@@ -1,6 +1,8 @@
 import '../panels/quests/quests.css';
 import type { Game } from '../../../core/game';
 import type { Client } from '../../app';
+import { KIND_LOOK } from '../panels/quests/card';
+import { questTarget } from '../panels/quests/guide';
 import { questTab } from '../panels/quests/journal-tab';
 import { offersPanel } from '../panels/quests/offers';
 import { createTracker } from '../panels/quests/tracker';
@@ -12,6 +14,14 @@ export function registerQuestUi(client: Client, ui: UiApi): void {
   ui.registerPanel(offersPanel());
   ui.registerJournalTab(tab.def);
   const tracker = createTracker(client);
+  ui.addMapMarkers(() => {
+    const game = client.game;
+    const quest = game?.player ? game.quests.tracked(game.player) : null;
+    const target = quest && questTarget(quest);
+    if (!quest || !target) return [];
+    const [icon, color] = KIND_LOOK[quest.kind];
+    return [{ x: target.x, z: target.z, icon, color, label: quest.title }];
+  });
 
   let bound: Game | null = null;
   function bind(game: Game): void {

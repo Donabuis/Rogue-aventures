@@ -7,6 +7,8 @@ export type CreatureFamily =
   | 'humanoid' | 'spirit' | 'aberration' | 'drake';
 export type Temperament = 'passive' | 'skittish' | 'neutral' | 'aggressive';
 export type CreatureRank = 'normal' | 'elite' | 'champion' | 'boss';
+/** Spawn ids of the creatures that belong to a camp, ruin, mine or dungeon begin with this (see places/populations.ts). */
+export const PLACE_SPAWN_PREFIX = 'place:';
 export type Locomotion = 'ground' | 'flying' | 'swimming' | 'amphibious' | 'hopping';
 
 export interface CreatureDef {

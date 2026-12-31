@@ -114,7 +114,7 @@ declare module './events' {
     'vfx': VfxCue;
     'ui:toast': { text: string; kind?: ToastKind; icon?: string };
     /** Large centre-screen announcement: zone names, level ups, boss defeats. */
-    'ui:banner': { title: string; subtitle?: string; kind?: 'zone' | 'level' | 'boss' | 'quest' | 'discover' | 'death' };
+    'ui:banner': { title: string; subtitle?: string; kind?: 'zone' | 'level' | 'boss' | 'quest' | 'discover' | 'cleared' | 'death' };
     /** Ask the UI to open a panel: 'inventory', 'skills', 'map', 'crafting', 'dialog', 'shop', 'chest', ... */
     'ui:open': { panel: string; data?: Record<string, unknown> };
 

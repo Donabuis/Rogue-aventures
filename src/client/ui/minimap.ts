@@ -243,6 +243,28 @@ export function createMinimap(ui: UiContext): Minimap {
       else if (e.kind === 'drop') dot(c, x, y, 2, DOT_DROP);
     }
 
+    for (const m of ui.mapMarkers()) {
+      const edge = BASE_PX / 2 - 11;
+      let dx = (m.x - p.pos.x) * toMap;
+      let dz = (m.z - p.pos.z) * toMap;
+      const over = Math.max(Math.abs(dx), Math.abs(dz)) / edge;
+      if (over > 1) {
+        dx /= over;
+        dz /= over;
+      }
+      const x = Math.round(centre + dx);
+      const y = Math.round(centre + dz);
+      c.beginPath();
+      c.arc(x, y, 9, 0, Math.PI * 2);
+      c.fillStyle = 'rgba(16, 19, 27, 0.85)';
+      c.fill();
+      c.lineWidth = 2;
+      c.strokeStyle = m.color;
+      c.stroke();
+      const img = iconImage(m.icon, m.color);
+      if (img.complete && img.naturalWidth > 0) c.drawImage(img, x - 6, y - 6, 12, 12);
+    }
+
     // Player arrow: the model faces -Z at yaw 0, which is up on a north-up map; yaw grows counter-clockwise.
     c.save();
     c.translate(centre, centre);

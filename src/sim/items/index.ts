@@ -343,7 +343,7 @@ export function createItemsSystem(game: Game): System & ItemsApi {
         return true;
       }
       case 'recall': {
-        if (!e.player?.respawn) return fail(e, 'You have nowhere to return to.');
+        if (!homeOf(e)) return fail(e, 'You have nowhere to return to.');
         if (fx.recall) return false;
         fx.recall = { key: def.key, t: RECALL_CHANNEL, x: e.pos.x, y: e.pos.y, z: e.pos.z };
         events.emit('vfx', { name: 'magic_ring', pos: e.pos, entityId: e.id, radius: 1.2, duration: RECALL_CHANNEL, color: 0x6fe0ff });
@@ -369,6 +369,12 @@ export function createItemsSystem(game: Game): System & ItemsApi {
     }
   }
 
+  /** Where a recall leads: the claimed hearthstone, otherwise wherever the player last rested. */
+  function homeOf(e: Entity): Vec3 | null {
+    if (!e.player) return null;
+    return game.building.home(e) ?? e.player.respawn;
+  }
+
   function cancelRecall(e: Entity, fx: ItemEffects, notify: boolean): void {
     fx.recall = null;
     if (e.visual?.action?.name === 'cast_up') e.visual.action = null;
@@ -377,7 +383,7 @@ export function createItemsSystem(game: Game): System & ItemsApi {
 
   function finishRecall(e: Entity, inv: InventoryComponent, fx: ItemEffects, key: string): void {
     fx.recall = null;
-    const home = e.player?.respawn;
+    const home = homeOf(e);
     if (!home || countItem(inv, key) < 1) return;
     removeItem(inv, key, 1);
     rebindEmptied(inv, key);
