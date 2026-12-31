@@ -40,7 +40,10 @@ export function drawBoons(game: Game, player: Entity, zoneId: string, victory: n
 
 /** Movement knows only whether there is a glider; what its second tier adds is applied here. */
 export function applyGliderTier(player: Entity): void {
-  setStatMods(player, 'unlock:glider', (player.player?.unlocks.glider ?? 0) >= 2 ? [{ stat: 'glideSpeed', pct: GLIDER_BONUS }] : []);
+  const wanted = (player.player?.unlocks.glider ?? 0) >= 2;
+  // The modifier is saved with the character, so most loads have nothing to do.
+  if (!player.stats || wanted === (player.stats.mods['unlock:glider'] !== undefined)) return;
+  setStatMods(player, 'unlock:glider', wanted ? [{ stat: 'glideSpeed', pct: GLIDER_BONUS }] : []);
 }
 
 /** The reward ladder: what the `count`-th freed land unlocks for good. Returns how to explain it to the player. */
