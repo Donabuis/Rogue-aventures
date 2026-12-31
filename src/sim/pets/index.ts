@@ -319,7 +319,7 @@ export function createPetSystem(game: Game): System & PetsApi {
     }
   }
 
-  /** The companion can be petted when looked straight at; it never stands between the player and anything else. */
+  /** The companion can be petted when looked straight at, unless there is something else to interact with. */
   function offerStroke(player: Entity, pet: Entity): void {
     const a = game.input.aimDir;
     const dx = pet.pos.x - player.pos.x;
@@ -327,9 +327,17 @@ export function createPetSystem(game: Game): System & PetsApi {
     const dz = pet.pos.z - player.pos.z;
     const d = Math.hypot(dx, dy, dz);
     const calm = !riding.mounted() && !companion?.fighting() && Math.hypot(player.vel.x, player.vel.z) < 0.5;
-    const looked = calm && d < 3 && d > 0.1 && (dx * a.x + dy * a.y + dz * a.z) / d > 0.93;
+    const looked = calm && d < 3 && d > 0.1 && (dx * a.x + dy * a.y + dz * a.z) / d > 0.95 && !otherFocus(player, pet);
     if (looked && !pet.interact) pet.interact = { kind: 'pet', prompt: `Pet ${pet.creature?.petName ?? pet.name}`, range: 3 };
     else if (!looked && pet.interact) pet.interact = undefined;
+  }
+
+  /** Someone to talk to, an animal to feed or a chest to open comes before stroking the pet. */
+  function otherFocus(player: Entity, pet: Entity): boolean {
+    if (game.focus && game.focus.entityId !== pet.id) return true;
+    pointed.length = 0;
+    game.entities.queryRadius(player.pos, 5, (e) => e !== pet && e.interact !== undefined, pointed);
+    return pointed.length > 0;
   }
 
   // ---------------------------------------------------------------- the system
