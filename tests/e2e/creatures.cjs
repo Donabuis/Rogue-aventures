@@ -67,32 +67,31 @@ const SECOND_BIOME = { x: 318, z: 61 };
     const c = window.__client;
     const g = c.game;
     const p = g.player;
-    let best = null;
-    let bestD = Infinity;
+    const ranked = [];
     for (const e of g.entities.ofKind('creature')) {
       if (!e.body || e.body.gravityScale === 0 || e.body.inWater || (want === 'hostile') !== (e.combat.team === 'hostile')) continue;
       const d = Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z);
       // Prefer company: a creature with others of its kind around it.
       const friends = g.entities.queryRadius(e.pos, 6, (o) => o.kind === 'creature' && o.def === e.def).length;
-      const score = d - friends * 12;
-      if (score < bestD) {
-        bestD = score;
-        best = e;
-      }
+      ranked.push({ e, score: d - friends * 12 });
     }
-    if (!best) return null;
-    for (const angle of [0, 1.57, 3.14, 4.71, 0.79, 2.36, 3.93, 5.5]) {
-      const x = best.pos.x + Math.cos(angle) * distance;
-      const z = best.pos.z + Math.sin(angle) * distance;
-      const spot = g.physics.findStandable(x, z, best.pos.y + 4);
-      if (!spot || Math.abs(spot.y - best.pos.y) > 1.5 || g.world.isLiquid(Math.floor(x), Math.floor(spot.y), Math.floor(z))) continue;
-      g.physics.teleport(p, spot);
-      // Look a little past the subject, so the player's own back does not hide it.
-      c.input.yaw = Math.atan2(-(best.pos.x - spot.x), -(best.pos.z - spot.z)) + 0.32;
-      p.yaw = c.input.yaw;
-      c.input.pitch = pitch;
-      c.input.zoom = zoom;
-      return { def: best.def, name: best.name, level: best.creature.level, rank: best.creature.rank, state: best.ai.state };
+    ranked.sort((a, b) => a.score - b.score);
+    for (const { e: best } of ranked) {
+      for (const angle of [0, 1.57, 3.14, 4.71, 0.79, 2.36, 3.93, 5.5]) {
+        const x = best.pos.x + Math.cos(angle) * distance;
+        const z = best.pos.z + Math.sin(angle) * distance;
+        const spot = g.physics.findStandable(x, z, best.pos.y + 4);
+        if (!spot || Math.abs(spot.y - best.pos.y) > 1.5 || g.world.isLiquid(Math.floor(x), Math.floor(spot.y), Math.floor(z))) continue;
+        // Trunks and boulders stand between many spots and the subject; it has to be in sight, and a hunter has to see the player.
+        if (!g.world.lineOfSight({ x: spot.x, y: spot.y + 1.5, z: spot.z }, { x: best.pos.x, y: best.pos.y + 0.6, z: best.pos.z })) continue;
+        g.physics.teleport(p, spot);
+        // Look a little past the subject, so the player's own back does not hide it.
+        c.input.yaw = Math.atan2(-(best.pos.x - spot.x), -(best.pos.z - spot.z)) + 0.32;
+        p.yaw = c.input.yaw;
+        c.input.pitch = pitch;
+        c.input.zoom = zoom;
+        return { def: best.def, name: best.name, level: best.creature.level, rank: best.creature.rank, state: best.ai.state };
+      }
     }
     return null;
   }, { want, distance, zoom, pitch });
@@ -106,7 +105,8 @@ const SECOND_BIOME = { x: 318, z: 61 };
     return file;
   };
 
-  const waitForTerrain = () => t.page.waitForFunction(() => window.__client.terrain.isReady(), null, { timeout: 120000 });
+  /** All of the land in view, not only the chunks next to the player: the spawner fills what is loaded. */
+  const waitForTerrain = () => t.page.waitForFunction(() => window.__client.terrain.isReady() && window.__client.terrain.stats().pending === 0, null, { timeout: 240000 });
 
   try {
     await t.ready();
