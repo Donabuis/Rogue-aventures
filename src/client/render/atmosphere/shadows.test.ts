@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { SHADOW_TIERS, shadowSoftness, snapShadowFocus, withShadowFade } from './shadows';
+import { SHADOW_TIERS, patchShadowLookup, shadowSoftness, snapShadowFocus } from './shadows';
 
 const RADIUS = 92;
 const SIZE = 4096;
@@ -68,8 +68,9 @@ describe('shadow settings', () => {
 
   it('finds its place in the shadow shader of the installed three.js', () => {
     const chunk = (THREE.ShaderChunk as Record<string, string>).shadowmap_pars_fragment as string;
-    const patched = withShadowFade(chunk);
-    expect(patched).not.toBeNull();
-    expect(withShadowFade('void main() {}')).toBeNull();
+    const patched = patchShadowLookup(chunk);
+    expect(patched).toContain('smoothstep( 0.78, 0.98');
+    expect(patched).not.toContain('float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;\n\n\t\t\t\tshadow = (');
+    expect(patchShadowLookup('void main() {}')).toBeNull();
   });
 });

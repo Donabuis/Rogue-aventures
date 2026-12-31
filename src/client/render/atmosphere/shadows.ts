@@ -3,7 +3,7 @@ import * as THREE from 'three';
 /**
  * Sun and moon shadows: one orthographic shadow map around the player. The map only ever moves by
  * whole texels along its own axes, so shadow edges do not shimmer as the camera moves, and it fades
- * out towards its rim (see installShadowFade) instead of ending in a line.
+ * out towards its rim (see installShadowLookup) instead of ending in a line.
  */
 export interface ShadowTier {
   /** Side of the square shadow map in texels. */
@@ -74,28 +74,46 @@ export function shadowSoftness(lightHeight: number, texelsPerBlock: number, out:
   return out;
 }
 
-const FADE_ANCHOR = 'float getShadow( sampler2DShadow shadowMap';
+const LOOKUP_ANCHOR = 'float getShadow( sampler2DShadow shadowMap';
 const FADE_RETURN = 'return mix( 1.0, shadow, shadowIntensity );';
 /** Shadows thin out over the last fifth of the map's radius; outside the map everything is lit, as three.js has it. */
 const FADE_CODE = 'shadow = mix( shadow, 1.0, smoothstep( 0.78, 0.98, length( shadowCoord.xy * 2.0 - 1.0 ) ) );';
 
-/** The filtered shadow lookup of three.js with the fade towards the rim of the map added, or null if its source is not as expected. */
-export function withShadowFade(chunk: string): string | null {
-  const at = chunk.indexOf(FADE_ANCHOR);
-  if (at < 0) return null;
-  const end = chunk.indexOf(FADE_RETURN, at);
-  if (end < 0) return null;
-  return `${chunk.slice(0, end)}${FADE_CODE}\n\t\t\t${chunk.slice(end)}`;
+/**
+ * three.js softens shadows with five samples turned by a random angle per pixel, which leaves grain
+ * in the penumbra. A fixed 3 by 3 grid, joined up by the hardware's own filtering, is smooth.
+ */
+const FILTER_START = 'float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;';
+const FILTER_END = ') * 0.2;';
+const FILTER_CODE = /* glsl */ `
+				vec2 tap = radius * 0.7;
+				shadow = 0.0;
+				for ( int ty = -1; ty <= 1; ty ++ ) for ( int tx = -1; tx <= 1; tx ++ ) {
+					shadow += texture( shadowMap, vec3( shadowCoord.xy + vec2( float( tx ), float( ty ) ) * tap, shadowCoord.z ) );
+				}
+				shadow /= 9.0;`;
+
+/**
+ * The filtered shadow lookup of three.js with the smooth filter and the fade towards the rim of the
+ * map put in, or null if its source is not as expected.
+ */
+export function patchShadowLookup(chunk: string): string | null {
+  const at = chunk.indexOf(LOOKUP_ANCHOR);
+  const start = chunk.indexOf(FILTER_START, at);
+  const stop = chunk.indexOf(FILTER_END, start);
+  const end = chunk.indexOf(FADE_RETURN, stop);
+  if (at < 0 || start < 0 || stop < 0 || end < 0) return null;
+  return `${chunk.slice(0, start)}${FILTER_CODE}${chunk.slice(stop + FILTER_END.length, end)}${FADE_CODE}\n\t\t\t${chunk.slice(end)}`;
 }
 
-let fadeInstalled = false;
+let lookupInstalled = false;
 
-/** Patch the shadow lookup of every lit material (before any compiles) so shadows fade out at the rim of the map. */
-export function installShadowFade(): void {
-  if (fadeInstalled) return;
-  fadeInstalled = true;
+/** Patch the shadow lookup of every lit material (before any compiles) so shadows are free of grain and fade out at the rim of the map. */
+export function installShadowLookup(): void {
+  if (lookupInstalled) return;
+  lookupInstalled = true;
   const chunks = THREE.ShaderChunk as Record<string, string>;
-  const patched = withShadowFade(chunks.shadowmap_pars_fragment ?? '');
+  const patched = patchShadowLookup(chunks.shadowmap_pars_fragment ?? '');
   if (patched) chunks.shadowmap_pars_fragment = patched;
 }
 
@@ -116,7 +134,7 @@ export interface ShadowRig {
  * here every frame, with or without shadows.
  */
 export function createShadowRig(renderer: THREE.WebGLRenderer, light: THREE.DirectionalLight): ShadowRig {
-  installShadowFade();
+  installShadowLookup();
   const focus = new THREE.Vector3();
   const forward = new THREE.Vector3();
   const centre = new THREE.Vector3();
@@ -178,7 +196,7 @@ export function createShadowRig(renderer: THREE.WebGLRenderer, light: THREE.Dire
       light.position.copy(centre).addScaledVector(lightDir, LIGHT_DISTANCE);
       light.target.position.copy(centre);
       shadowSoftness(lightDir.y, tier.mapSize / (2 * tier.radius), soft);
-      light.shadow.radius = soft.radius * (1 + 1.2 * overcast);
+      light.shadow.radius = soft.radius * (1 + 0.6 * overcast);
       light.shadow.intensity = 1 - 0.75 * overcast;
       light.shadow.normalBias = soft.normalBias;
       light.shadow.bias = soft.bias;
