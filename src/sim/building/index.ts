@@ -596,7 +596,10 @@ export function createBuildingSystem(game: Game): System & BuildingApi {
     events.on('combat:damage', ({ target: hurt, amount }) => {
       if (!isLocal(hurt) || amount <= 0) return;
       if (rest) endRest(hurt);
-      if (sleep >= 0) wake(hurt);
+      if (sleep >= 0) {
+        wake(hurt);
+        toast(hurt, 'You start awake!', 'warn', 'alert');
+      }
     }),
     events.on('combat:death', ({ entity }) => {
       if (!isLocal(entity)) return;
@@ -766,6 +769,8 @@ export function createBuildingSystem(game: Game): System & BuildingApi {
       const source = side(from.side);
       const stack = source[from.index];
       if (!stack) return false;
+      const packIndex = from.side === 'pack' ? from.index : to?.side === 'pack' ? to.index : -1;
+      const packKey = pack[packIndex]?.key;
       if (to) {
         if (!moveOnto(source, from.index, side(to.side), to.index)) return false;
       } else {
@@ -775,12 +780,10 @@ export function createBuildingSystem(game: Game): System & BuildingApi {
         if (left > 0) stack.count = left;
         else source[from.index] = null;
       }
-      const packIndex = from.side === 'pack' ? from.index : to?.side === 'pack' ? to.index : -1;
-      if (packIndex >= 0 && (from.side === 'chest' || pack[packIndex] !== stack)) {
-        // The quick slot was bound to what just left the pack.
+      // A quick slot bound to what just left the pack lets go of it.
+      if (packIndex >= 0 && pack[packIndex]?.key !== packKey) {
         const quick = player.inventory?.quick ?? [];
-        const held = pack[packIndex];
-        for (let q = 0; q < quick.length; q++) if (quick[q] === packIndex && (!held || !items.find(held.key)?.use)) game.items.setQuick(player, q, null);
+        for (let q = 0; q < quick.length; q++) if (quick[q] === packIndex) game.items.setQuick(player, q, null);
       }
       if (from.side !== to?.side) events.emit('inventory:changed', { entity: player });
       events.emit('build:stored', { x, y, z });
