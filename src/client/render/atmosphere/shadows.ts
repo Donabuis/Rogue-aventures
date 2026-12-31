@@ -69,7 +69,8 @@ export function shadowSoftness(lightHeight: number, texelsPerBlock: number, out:
   const low = 1 - Math.min(1, Math.max(0, (lightHeight - 0.15) / 0.6));
   // The blur is sized in blocks, so both map sizes look alike: 0.05 blocks at noon, 0.14 at sunset.
   out.radius = Math.max(1, (0.05 + 0.09 * low) * texelsPerBlock);
-  out.normalBias = (0.9 + 1.0 * low) / texelsPerBlock;
+  // Wide enough for the reach of the blur, or sunlit ground would shade itself in stripes at sunset.
+  out.normalBias = (0.9 + 1.7 * low) / texelsPerBlock;
   out.bias = -(0.6 + 1.4 * low) / (texelsPerBlock * SHADOW_DEPTH);
   return out;
 }

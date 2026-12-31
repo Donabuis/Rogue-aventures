@@ -275,6 +275,8 @@ export function createTerrainMaterials(): TerrainMaterials {
 
   const opaque = new THREE.MeshLambertMaterial({ color: 0xffffff });
   opaque.name = 'terrain-opaque';
+  // Both sides cast: with the far sides alone, as three.js has it, light leaks in along the foot of cave and house walls.
+  opaque.shadowSide = THREE.DoubleSide;
   extend(opaque, 'terrain-opaque');
 
   // Blended faces do not write depth, so nothing behind water or glass is ever cut out; three.js
