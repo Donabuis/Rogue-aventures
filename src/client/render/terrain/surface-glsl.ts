@@ -120,13 +120,18 @@ void turf(vec2 t, vec2 q, vec2 uv) {
   float a = h1(vec2(t.x, floor(t.y * 0.5)));
   fine(a > 0.86 ? (mod(t.y, 2.0) < 0.5 ? 1.22 : 0.84) : 1.0);
 }
-void soil(vec2 t) {
-  bold(0.85 + 0.3 * patchy(t, 3.0));
+void soil(vec2 t, vec2 uv) {
+  // Broad seams of lighter and darker earth, then clods, crumbs and pockets of small stones.
+  float d = drift(uv * vec2(0.35, 0.9));
+  shade(0.84 + 0.32 * d);
+  tint(sCol * vec3(1.16, 1.02, 0.8), smoothstep(0.55, 0.9, drift(uv * 0.23 + 40.0)) * 0.6);
+  bold(0.82 + 0.36 * patchy(t, 5.0));
+  bold(0.92 + 0.16 * patchy(t + 9.0, 3.0));
   vec2 g = floor(t * 0.5);
-  float p = h1(g + 21.0);
   vec2 l = t - g * 2.0;
-  if (p > 0.978) tint(vec3(0.30, 0.25, 0.21) * (l.y > 0.5 ? 1.15 : 0.75), sFine);
-  fine(h1(t) < 0.1 ? 0.74 : 1.0);
+  if (h1(g + 21.0) > 0.988 - 0.035 * step(0.62, d)) tint(sCol * 0.4 + vec3(0.10, 0.085, 0.07) * (l.y > 0.5 ? 1.5 : 0.8), sFine);
+  float n = h1(t);
+  fine(n < 0.09 ? 0.72 : n > 0.95 ? 1.2 : 1.0);
 }
 /**
  * Leaves about four texels wide. Every texel shows the front-most of the leaves scattered around it; where none
@@ -301,7 +306,7 @@ void terrainSurface(vec3 cell, float time) {
       tint(sSec, step(6.9, max(d2.x, d2.y)) * mix(0.5, 1.0, sFine) * sBold);
       break;
     }
-    ${c(SC.DIRT)} { soil(t); break; }
+    ${c(SC.DIRT)} { soil(t, uv); break; }
     ${c(SC.GRASS_TOP)} { turf(t, q, uv); break; }
     ${c(SC.SPORE_TOP)} {
       turf(t, q, uv);
@@ -314,7 +319,7 @@ void terrainSurface(vec3 cell, float time) {
     }
     ${c(SC.GRASS_SIDE)} {
       vec3 green = sSec;
-      soil(t);
+      soil(t, uv);
       float ragged = 3.0 + floor(h1(vec2(t.x, 3.0)) * 3.0) + floor(h1(vec2(floor(t.x / 3.0), 8.0)) * 3.0);
       float y = 15.0 - f.y;
       float grass = step(y, ragged - 0.5);

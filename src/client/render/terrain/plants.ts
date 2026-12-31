@@ -1164,7 +1164,7 @@ export function emitSprig(
     const w = needles ? 0.04 : span(0.1, 0.16);
     const wx = (-tz / l) * w;
     const wz = (tx / l) * w;
-    const tone = span(0.86, 1.12);
+    const tone = span(0.86, 1.12) * (needles ? 0.86 : 1);
     const mix = rnd() < 0.3 ? 0.6 : 0.12;
     const at3 = (k: number, m: number): number => Math.min(255, ((base[at + k] as number) * (1 - mix) + (tips[at + k] as number) * mix) * m * tone);
     // One end of a leaf: two vertices, in the order given by `order` so that the four of a leaf run around it.

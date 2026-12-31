@@ -44,8 +44,8 @@ const IDS = {
  */
 const VIEWS = {
   plaza: { x: 3.5, y: null, z: 7.5, time: 0.4, yaw: 0.35, pitch: -0.22, zoom: 7 },
-  smithy: { free: true, time: 0.45, eye: [19.6, 1.6, 2.4], look: [13.5, 71.4, -1] },
-  cliff: { free: true, time: 0.5, eye: [262, 8, 9], look: [270, 92, 3] },
+  smithy: { free: true, time: 0.45, eye: [18.1, 1.7, 1.2], look: [13.4, 71.3, -0.6] },
+  cliff: { free: true, time: 0.5, eye: [262.5, 2.4, 2.5], look: [271, 90, 4.5] },
   forest: { free: true, time: 0.4, eye: [180, 6, 60], look: [198, 78, 42] },
   'shore-low': { x: 8.5, y: null, z: -57.5, time: 0.45, yaw: 0.25, pitch: -0.08, zoom: 4 },
   'shore-high': { x: 8.5, y: null, z: -57.5, time: 0.45, yaw: 0.25, pitch: -0.75, zoom: 16 },
