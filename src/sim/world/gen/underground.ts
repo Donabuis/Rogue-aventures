@@ -2,7 +2,7 @@ import { CHUNK_AREA, CHUNK_SIZE, WORLD_HEIGHT } from '../../../core/constants';
 import { Noise } from '../../../core/noise';
 import { hash3, hash32 } from '../../../core/rng';
 import { B } from '../../../content/blocks';
-import { Bi } from '../biomes';
+import { BIOMES, Bi } from '../biomes';
 
 /** Cave noise is evaluated on a lattice with this spacing and interpolated in between. */
 const STEP = 4;
@@ -11,10 +11,21 @@ const NY_MAX = WORLD_HEIGHT / STEP + 1;
 const LAVA_BELOW = 10;
 const ORE_CELL = 16;
 const ORE_TRIES = 4;
+/** Index distance between a block and the one above it. */
+const LAYER = CHUNK_AREA;
+/** Noise above these marks a glowing garden or a crystal grotto; rare enough that finding one is an event. */
+const GARDEN_AT = 0.52;
+const GROTTO_AT = 0.56;
 
 /** Blocks that count as natural rock: ore veins replace them and cave decoration grows on them. */
 const IS_ROCK = new Uint8Array(256);
 for (const id of [B.STONE, B.SLATE, B.LIMESTONE, B.BASALT, B.SHARDSTONE, B.SANDSTONE, B.MOSSY_STONE]) IS_ROCK[id] = 1;
+
+/** Lands whose caves are wet enough for moss and mushrooms, and lands cold enough for ice. */
+const DAMP = new Uint8Array(BIOMES.length);
+for (const b of [Bi.MEADOW, Bi.FOREST, Bi.JUNGLE, Bi.BOG, Bi.SPOREWOOD]) DAMP[b] = 1;
+const COLD = new Uint8Array(BIOMES.length);
+for (const b of [Bi.TUNDRA, Bi.ALPINE, Bi.PINEWOOD]) COLD[b] = 1;
 
 /** Caves, ore veins and cave decoration: everything below the surface of a chunk. */
 export class Underground {
@@ -218,8 +229,10 @@ export class Underground {
   }
 
   /**
-   * Dress cave floors and ceilings with glowshrooms, crystals and aether crystal. Every decision
-   * hashes the block position and looks only up and down its own column, so it is chunk-independent.
+   * Dress cave floors and ceilings to suit the depth and the land above: dripstone, roots of moss
+   * or ice from the ceiling, loose rock underfoot, vents above the lava line. Two kinds of rare
+   * place glow: gardens of moss and mushrooms, and grottoes of crystal. Every decision depends on
+   * the block position and looks only up and down its own column, so it is chunk-independent.
    * `surf` is the surface biome per column.
    */
   decorate(blocks: Uint8Array, x0: number, z0: number, caveTop: Int16Array, surf: Uint8Array): void {
@@ -229,30 +242,115 @@ export class Underground {
       const top = caveTop[col];
       const x = x0 + (col & 31);
       const z = z0 + (col >> 5);
-      const spores = surf[col] === Bi.SPOREWOOD;
       for (let y = LAVA_BELOW; y <= top; y++) {
         const i = col | (y << 10);
         if (blocks[i] !== B.AIR) continue;
-        const floor = IS_ROCK[blocks[i - 1024]] === 1;
-        const roof = IS_ROCK[blocks[i + 1024]] === 1;
+        const floor = IS_ROCK[blocks[i - LAYER]] === 1;
+        const roof = IS_ROCK[blocks[i + LAYER]] === 1;
         if (!floor && !roof) continue;
+        // Each storey of 16 blocks has its own gardens and grottoes.
+        const storey = (y >> 4) * 37.7;
         const h = hash3(this.decorSeed, x, y, z);
         const roll = h % 1000;
-        if (floor) {
-          if (roll < (spores ? 90 : y < 48 ? 24 : 6)) {
-            blocks[i] = B.GLOWSHROOM;
-          } else if (roll >= 90 && roll < 96) {
-            const tall = 1 + ((h >>> 12) % 3);
-            for (let k = 0; k < tall && blocks[i + k * 1024] === B.AIR; k++) blocks[i + k * 1024] = B.CRYSTAL_BLUE;
-          } else if (roll >= 96 && roll < 104 && y < 44) {
-            blocks[i - 1024] = B.AETHER_CRYSTAL;
-          }
-        } else if (roll < 6 && y < 44) {
-          blocks[i + 1024] = B.AETHER_CRYSTAL;
-        } else if (roll < 11) {
-          blocks[i] = B.CRYSTAL_BLUE;
+        const extra = h >>> 12;
+        if (this.nMod.noise2(x / 26 + storey, z / 26 - storey) > (surf[col] === Bi.SPOREWOOD ? 0.2 : GARDEN_AT)) {
+          this.garden(blocks, i, roll, extra, floor);
+        } else if (y < 46 && this.nMod.noise2(x / 19 - storey, z / 19 + 211.3) > (surf[col] === Bi.SHARDLANDS ? 0.3 : GROTTO_AT)) {
+          this.grotto(blocks, i, roll, extra, floor);
+        } else if (floor) {
+          this.bareFloor(blocks, i, roll, extra, y, surf[col]);
+        } else {
+          this.bareRoof(blocks, i, roll, extra, y, surf[col]);
         }
       }
     }
+  }
+
+  /** A damp cavern where glow moss carpets the floor between mushrooms, and hangs from the ceiling. */
+  private garden(blocks: Uint8Array, i: number, roll: number, extra: number, floor: boolean): void {
+    if (!floor) {
+      if (roll < 130) blocks[i] = B.HANGING_MOSS;
+      return;
+    }
+    if (roll < 70) blocks[i] = B.GLOWSHROOM;
+    else if (roll < 110) blocks[i] = B.MUSHROOM_RED;
+    else if (roll < 380) blocks[i] = B.GLOW_MOSS;
+    else if (roll < 430) blocks[i] = B.FERN;
+    else if (roll < 445) this.drip(blocks, i, extra, 1);
+    if (roll < 470 && extra % 3 === 0) blocks[i - LAYER] = B.MOSSY_STONE;
+  }
+
+  /** A pocket where aether has crystallised: clusters on the floor around seams and pillars of crystal. */
+  private grotto(blocks: Uint8Array, i: number, roll: number, extra: number, floor: boolean): void {
+    if (floor) {
+      if (roll < 45) {
+        blocks[i - LAYER] = B.AETHER_CRYSTAL;
+        blocks[i] = B.CRYSTAL_CLUSTER;
+      } else if (roll < 170) {
+        blocks[i] = B.CRYSTAL_CLUSTER;
+      } else if (roll < 205) {
+        this.pillar(blocks, i, 1 + (extra % 4), 1, B.CRYSTAL_BLUE);
+      } else if (roll < 240) {
+        this.drip(blocks, i, extra, 1);
+      }
+    } else if (roll < 30) {
+      blocks[i + LAYER] = B.AETHER_CRYSTAL;
+    } else if (roll < 70) {
+      this.pillar(blocks, i, 1 + (extra % 2), -1, B.CRYSTAL_BLUE);
+    }
+  }
+
+  private bareFloor(blocks: Uint8Array, i: number, roll: number, extra: number, y: number, surf: number): void {
+    const fiery = surf === Bi.ASHLANDS;
+    if (roll < (y <= LAVA_BELOW + 5 ? 45 : fiery && y < 48 ? 18 : 0)) {
+      blocks[i] = B.EMBER_VENT;
+    } else if (roll >= 50 && roll < 85) {
+      this.drip(blocks, i, extra, 1);
+    } else if (roll >= 85 && roll < 97) {
+      // A lone light here and there keeps the dark from being uniform.
+      if (DAMP[surf]) blocks[i] = extra & 1 ? B.GLOWSHROOM : B.MUSHROOM_RED;
+      else if (y < 44 && (extra & 3) === 0) blocks[i] = B.CRYSTAL_CLUSTER;
+    } else if (roll >= 100 && roll < 102 && y < 44) {
+      blocks[i - LAYER] = B.AETHER_CRYSTAL;
+      blocks[i] = B.CRYSTAL_CLUSTER;
+    } else if (roll >= 110 && roll < 140) {
+      blocks[i] = roll < 126 ? B.PEBBLES : roll < 138 ? B.SMALL_ROCK : B.BONES;
+    }
+  }
+
+  private bareRoof(blocks: Uint8Array, i: number, roll: number, extra: number, y: number, surf: number): void {
+    if (roll < 2 && y < 44) {
+      blocks[i + LAYER] = B.AETHER_CRYSTAL;
+    } else if (roll < 32) {
+      this.drip(blocks, i, extra, -1);
+    } else if (COLD[surf] ? y > 28 && roll < 130 : DAMP[surf] && roll < 75) {
+      blocks[i] = COLD[surf] ? B.ICICLE : B.HANGING_MOSS;
+    }
+  }
+
+  /**
+   * Dripstone growing up from a floor (`dir` 1) or down from a ceiling (-1): a pillar of the rock it
+   * grows on, tipped on the floor by a stalagmite, or a stalagmite alone.
+   */
+  private drip(blocks: Uint8Array, i: number, extra: number, dir: number): void {
+    const rock = blocks[i - dir * LAYER];
+    const tall = extra % 5 < 2 ? 0 : 1 + ((extra >>> 3) % 3);
+    const end = tall === 0 ? i : this.pillar(blocks, i, tall, dir, rock);
+    if (dir > 0 && blocks[end] === B.AIR && IS_ROCK[blocks[end - LAYER]]) blocks[end] = B.STALAGMITE;
+  }
+
+  /**
+   * A one-block pillar of `tall` blocks along `dir`, cut short to leave at least three open blocks
+   * beyond its tip so no passage is closed. Returns the cell its tip has reached.
+   */
+  private pillar(blocks: Uint8Array, i: number, tall: number, dir: number, id: number): number {
+    let at = i;
+    const step = dir * LAYER;
+    for (let k = 0; k < tall; k++) {
+      for (let a = 1; a <= 3; a++) if (blocks[at + step * a] !== B.AIR) return at;
+      blocks[at] = id;
+      at += step;
+    }
+    return at;
   }
 }

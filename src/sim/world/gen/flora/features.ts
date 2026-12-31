@@ -28,19 +28,27 @@ export interface FeaturePlan {
   z: number;
   /** Main material: the rock of a boulder, the wood of a log or stump, the foliage of a bush. */
   main: number;
-  /** Second material: a boulder's other lobe, or the small plant that grows on and around the feature (0 for none). */
+  /** Second material: a boulder's other lobe, the caps of rock columns, the small lights of a glowing patch. */
   alt: number;
+  /** The small plant that grows on and around the feature (0 for none). */
+  growth: number;
   seed: number;
 }
 
 /**
  * Boulders, fallen logs, stumps, bushes and the other chunky ground features. Like the trees,
  * each is drawn from its own random stream and rests on the ground of every column it covers.
+ * The stream must advance the same way in every chunk the feature touches, so no draw from it may
+ * depend on what the canvas answers: that is only known for columns inside the chunk.
  */
 export class FeatureArt {
   private readonly d = new Dice();
 
-  constructor(private readonly c: Canvas) {}
+  /** `groundAt` is the height of the natural ground of any column, inside the chunk or not. */
+  constructor(
+    private readonly c: Canvas,
+    private readonly groundAt: (x: number, z: number) => number,
+  ) {}
 
   draw(p: FeaturePlan): void {
     this.d.seed(p.seed);
@@ -48,18 +56,20 @@ export class FeatureArt {
     switch (p.kind) {
       case F_BOULDER:
         this.boulder(p.x, p.base, p.z, p.size, p.main, p.alt, 0.6);
+        // Moss and ferns settle on the rock and around its foot.
+        if (p.growth !== 0) this.scatter(p.x, p.base + 1, p.z, p.size === 0 ? 1.8 : 3, this.d.int(1, 3) + p.size, p.growth);
         break;
       case F_LOG:
-        this.log(p.x, p.base, p.z, p.size, p.main, p.alt);
+        this.log(p.x, p.base, p.z, p.size, p.main, p.growth);
         break;
       case F_STUMP:
-        this.stump(p.x, p.base, p.z, p.main, p.alt);
+        this.stump(p.x, p.base, p.z, p.main, p.growth);
         break;
       case F_BUSH:
-        this.bush(p.x, p.base, p.z, p.size, p.main, p.alt);
+        this.bush(p.x, p.base, p.z, p.size, p.main, p.growth);
         break;
       case F_THICKET:
-        this.thicket(p.x, p.base, p.z, p.main, p.alt);
+        this.thicket(p.x, p.base, p.z, p.main, p.growth);
         break;
       case F_BONES:
         this.bones(p.x, p.base, p.z, p.size);
@@ -132,10 +142,11 @@ export class FeatureArt {
     for (let i = 0; i < len; i++) {
       const px = x + dx * (start + i);
       const pz = z + dz * (start + i);
+      const grown = d.chance(0.4);
       const f = c.floor(px, base, pz);
       if (f < 0) continue;
       c.solid(px, f + 1, pz, wood);
-      if (growth !== 0 && d.chance(0.4)) c.plant(px, f + 2, pz, growth);
+      if (growth !== 0 && grown) c.plant(px, f + 2, pz, growth);
     }
     if (size > 0 && d.chance(0.45)) {
       const sx = x + dx * (start - 2);
@@ -169,9 +180,9 @@ export class FeatureArt {
       const r = size === 0 ? d.range(1, 1.4) : d.range(1.3, 1.9);
       const bx = Math.round(x + Math.cos(a) * off);
       const bz = Math.round(z + Math.sin(a) * off);
-      const f = c.floor(bx, base, bz);
-      if (f < 0) continue;
-      c.blob(bx, f + 1, bz, r, size === 0 ? 1 : d.range(1.1, 1.7), 0, leaf);
+      const ry = size === 0 ? 1 : d.range(1.1, 1.7);
+      const g = this.groundAt(bx, bz);
+      if (Math.abs(g - base) <= 2) c.blob(bx, g + 1, bz, r, ry, 0, leaf);
     }
     if (growth !== 0) this.scatter(x, base + 1, z, 2.2, d.int(2, 4), growth);
   }
@@ -202,27 +213,30 @@ export class FeatureArt {
       const px = x + dx * (start + i);
       const pz = z + dz * (start + i);
       if (size > 0) {
+        const whole = d.chance(0.8);
         const f = c.floor(px, base, pz);
-        if (f >= 0 && d.chance(0.8)) c.solid(px, f + 1, pz, B.BONE_BLOCK);
+        if (f >= 0 && whole) c.solid(px, f + 1, pz, B.BONE_BLOCK);
       }
       if ((i & 1) === 0) continue;
       // Ribs stand to both sides of the spine and lean in over it; some have broken off.
       for (let s = -1; s <= 1; s += 2) {
-        if (d.chance(0.2)) continue;
+        const broken = d.chance(0.2);
+        const arched = d.chance(0.75);
+        if (broken) continue;
         const rx = px + dz * s * 2;
         const rz = pz + dx * s * 2;
-        const f = c.floor(rx, base, rz);
-        if (f < 0) continue;
+        const g = this.groundAt(rx, rz);
+        if (Math.abs(g - base) > 2) continue;
         const h = size === 0 ? 1 : 2;
-        c.column(rx, f + 1, rz, h, B.BONE_BLOCK);
-        if (d.chance(0.75)) c.solid(px + dz * s, f + 1 + h, pz + dx * s, B.BONE_BLOCK);
+        for (let k = 0; k < h; k++) c.root(rx, g + 1 + k, rz, B.BONE_BLOCK);
+        if (arched) c.solid(px + dz * s, g + 1 + h, pz + dx * s, B.BONE_BLOCK);
       }
     }
     if (size > 0) {
       const sx = x + dx * (start - 2);
       const sz = z + dz * (start - 2);
-      const f = c.floor(sx, base, sz);
-      if (f >= 0) c.blob(sx, f + 1.4, sz, 1.3, 1.2, -1, B.BONE_BLOCK, true);
+      const g = this.groundAt(sx, sz);
+      if (Math.abs(g - base) <= 2) c.blob(sx, g + 1.4, sz, 1.3, 1.2, -1, B.BONE_BLOCK, true);
     }
     this.scatter(x, base, z, 4, d.int(2, 5), B.BONES);
   }

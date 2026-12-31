@@ -71,7 +71,7 @@ export class Flora {
   private readonly featureSeed: number;
   private readonly canvas = new Canvas();
   private readonly treeArt = new TreeArt(this.canvas);
-  private readonly featureArt = new FeatureArt(this.canvas);
+  private readonly featureArt = new FeatureArt(this.canvas, (x, z) => this.groundAt(x, z));
   private grid!: ChunkGrid;
 
   /** Column facts loaded by `look`. */
