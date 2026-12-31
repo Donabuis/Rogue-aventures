@@ -1,0 +1,44 @@
+/* Travel window, rune stones and the HUD notices of the places module. Same rules as ../../ui.css. */
+.ra-pl-lands { display: flex; flex-direction: column; gap: calc(var(--u) * 12); margin-top: calc(var(--u) * 12); padding: calc(var(--u) * 2); }
+.ra-pl-row { display: flex; align-items: center; gap: calc(var(--u) * 12); padding: calc(var(--u) * 7) calc(var(--u) * 9); background: rgba(255, 255, 255, 0.035); }
+.ra-pl-current { background: rgba(127, 214, 255, 0.09); }
+.ra-pl-rowtext { flex: 1; min-width: 0; }
+.ra-pl-rowname { font: 800 calc(var(--u) * 14)/1.3 var(--ra-font-display); }
+.ra-pl-here { display: inline-flex; align-items: center; gap: calc(var(--u) * 6); padding-right: calc(var(--u) * 8); font: 700 calc(var(--u) * 12)/1 var(--ra-font); color: var(--ra-good); }
+.ra-pl-blocked { display: flex; align-items: center; gap: calc(var(--u) * 8); margin: calc(var(--u) * 10) 0 0; font: 700 calc(var(--u) * 13)/1.3 var(--ra-font); color: var(--ra-warn); }
+
+.ra-pl-stone { margin-bottom: calc(var(--u) * 14); padding: calc(var(--u) * 16) calc(var(--u) * 20) calc(var(--u) * 18); text-align: center; background: linear-gradient(#39445c, #262e40); box-shadow: inset 0 0 0 calc(var(--u) * 2) #4c5977, inset 0 0 calc(var(--u) * 40) rgba(0, 0, 0, 0.45); }
+.ra-pl-runes { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 12); filter: drop-shadow(0 0 calc(var(--u) * 6) rgba(127, 214, 255, 0.7)); }
+.ra-pl-stonetitle { margin: calc(var(--u) * 10) 0 calc(var(--u) * 4); font: 800 calc(var(--u) * 18)/1.2 var(--ra-font-display); letter-spacing: 0.06em; color: #bfe9ff; }
+.ra-pl-stone .ra-pl-line { margin: calc(var(--u) * 9) 0 0; font: 500 calc(var(--u) * 15)/1.5 var(--ra-font); }
+
+.ra-pl-entry { padding: calc(var(--u) * 8) calc(var(--u) * 11) calc(var(--u) * 10); background: rgba(255, 255, 255, 0.035); }
+.ra-pl-entryhead { display: flex; align-items: baseline; justify-content: space-between; gap: calc(var(--u) * 10); }
+.ra-pl-entrytitle { font: 800 calc(var(--u) * 13.5)/1.3 var(--ra-font-display); color: #bfe9ff; }
+.ra-pl-entry .ra-pl-line { margin: calc(var(--u) * 3) 0 0; font: 500 calc(var(--u) * 13)/1.45 var(--ra-font); color: var(--ra-parch-dim); }
+
+/* --- HUD ---------------------------------------------------------------------------------------- */
+.ra-pl-hud { position: absolute; inset: 0; z-index: 9; pointer-events: none; color: var(--ra-parch); }
+.ra-pl-hud[hidden] { display: none; }
+.ra-pl-hud * { box-sizing: border-box; }
+.ra-pl-tracker { position: absolute; left: calc(calc(var(--u) * 16) + env(safe-area-inset-left, 0px)); top: calc(calc(var(--u) * 132) + env(safe-area-inset-top, 0px)); display: flex; align-items: center; gap: calc(var(--u) * 10); min-width: calc(var(--u) * 210); max-width: calc(var(--u) * 300); padding: calc(var(--u) * 8) calc(var(--u) * 13) calc(var(--u) * 9) calc(var(--u) * 10); background: var(--ra-glass); box-shadow: inset calc(var(--u) * 3) 0 0 0 var(--ra-bad); opacity: 0; transform: translateX(calc(var(--u) * -14)); transition: opacity 0.35s, transform 0.35s; }
+.ra-pl-tracker.ra-on { opacity: 1; transform: none; }
+.ra-pl-tracker.ra-pl-bump { animation: ra-pl-bump 0.3s ease-out; }
+.ra-pl-mark { display: flex; }
+.ra-pl-trackertext { flex: 1; min-width: 0; }
+.ra-pl-name { font: 800 calc(var(--u) * 14)/1.2 var(--ra-font-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ra-pl-count { margin-top: calc(var(--u) * 2); font: 700 calc(var(--u) * 11.5)/1.2 var(--ra-font); font-variant-numeric: tabular-nums; color: var(--ra-parch-dim); }
+.ra-pl-bar { height: calc(var(--u) * 5); margin-top: calc(var(--u) * 6); overflow: hidden; background: rgba(0, 0, 0, 0.5); }
+.ra-pl-fill { width: 0; height: 100%; background: var(--ra-bad); transition: width 0.25s; }
+.ra-pl-done { box-shadow: inset calc(var(--u) * 3) 0 0 0 var(--ra-good); }
+.ra-pl-done .ra-pl-fill { background: var(--ra-good); }
+.ra-pl-done .ra-pl-count { color: var(--ra-good); }
+
+.ra-pl-channel { position: absolute; left: 50%; top: 66%; width: calc(var(--u) * 280); transform: translateX(-50%); text-align: center; opacity: 0; transition: opacity 0.2s; }
+.ra-pl-channel.ra-on { opacity: 1; }
+.ra-pl-channeltext { font: 800 calc(var(--u) * 14)/1.2 var(--ra-font-display); text-shadow: var(--ra-text-shadow); }
+.ra-pl-channel .ra-pl-bar { height: calc(var(--u) * 7); }
+.ra-pl-channel .ra-pl-fill { background: #6fe0ff; transition: none; }
+.ra-pl-channel .ra-pl-run { animation: ra-pl-run linear forwards; }
+@keyframes ra-pl-run { from { width: 0; } to { width: 100%; } }
+@keyframes ra-pl-bump { 40% { transform: scale(1.04); } }
