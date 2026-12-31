@@ -56,7 +56,7 @@ const CONTACT_SIZE = 0.72;
 const RANKS: Record<string, number> = { normal: 0, elite: 1, champion: 2, boss: 3 };
 /** Extra self-illumination of ranked creatures by colour slot. */
 const RANK_GLOW: ReadonlyArray<Record<string, number>> = [
-  {}, { eyes: 1.6 }, { eyes: 2, accent: 0.3, crystal: 0.6, core: 0.6 }, { eyes: 2.4, accent: 0.45, crystal: 0.8, core: 0.9 },
+  {}, { eyes: 1.2, white: 1.2 }, { eyes: 1.5, white: 1.5, accent: 0.3, crystal: 0.6, core: 0.6 }, { eyes: 1.8, white: 1.8, accent: 0.45, crystal: 0.8, core: 0.9 },
 ];
 /** How far the markings of champions and bosses take on the colour of their rank. */
 const RANK_TINT = [0, 0, 0.35, 0.42];

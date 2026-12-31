@@ -236,20 +236,20 @@ const TIERS = ['worn', 'copper', 'iron', 'silver', 'starmetal', 'sunstone', 'voi
       ...TIERS.map((tier, i) => hero('vanguard', (i - 3) * 1.45, 1.1, {
         yaw: FACE - 0.35, name: tier, equipment: { mainhand: [`${tier}_sword`, i > 3 ? 'epic' : 'common'], offhand: [`${tier}_shield`, 'common'] },
       })),
-      ...others.map(([cls, main, off], i) => hero(cls, (i - 4) * 1.45, -1.3, {
+      ...others.map(([cls, main, off], i) => hero(cls, (i - 4) * 1.6, -3, {
         yaw: FACE - 0.35, name: main, equipment: off ? { mainhand: [main, 'rare'], offhand: [off, 'rare'] } : { mainhand: [main, 'rare'] },
       })),
     ];
-    await shoot('weapons', weaponSpecs, front(9.4, 0, -0.2));
+    await shoot('weapons', weaponSpecs, front(9.2, 0, -0.36));
 
     // 5: townsfolk by role.
     const roles = ['vendor', 'smith', 'alchemist', 'cook', 'trainer', 'questgiver', 'villager', 'guard', 'stablemaster', 'wanderer'];
     const townSpecs = () => roles.map((r, i) => ({
-      kind: 'npc', def: r, x: ((i % 5) - 2) * 1.5 + (i < 5 ? 0 : 0.75), z: i < 5 ? 1 : -1.1, yaw: FACE - 0.25, name: `${r[0].toUpperCase()}${r.slice(1)}`,
+      kind: 'npc', def: r, x: ((i % 5) - 2) * 1.6 + (i < 5 ? 0 : 0.8), z: i < 5 ? 1 : -1.6, yaw: FACE - 0.25, name: `${r[0].toUpperCase()}${r.slice(1)}`,
       visual: { model: 'npc' },
       init: { npc: { role: r, poiId: null, npcId: `stage:${r}:${i}`, dialog: '', shop: null } },
     }));
-    await shoot('townsfolk', townSpecs, front(6.6, 0.3, -0.2));
+    await shoot('townsfolk', townSpecs, front(7.4, 0.3, -0.27));
 
     // 6 and 7: creatures, with an elite, a champion and a boss among them.
     const creature = (key, x, z, opts = {}) => ({

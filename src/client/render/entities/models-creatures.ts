@@ -45,6 +45,7 @@ interface QuadSpec {
   /** Legs stick out sideways like a lizard's. */
   sprawl?: boolean;
   feet?: 'paw' | 'hoof';
+  eyeGlow?: number;
   colors: Colors;
   anim?: Partial<AnimParams>;
   detail?: (m: ModelBuilder, d: QuadDims) => void;
@@ -55,18 +56,18 @@ const SHARED: Colors = { white: 0xf8f4ea, tooth: 0xf0e8d0 };
 
 /**
  * A pair of eyes in a part of their own, so they can blink, each with a catch-light. `face` is the
- * direction they look: straight ahead or to the sides.
+ * direction they look: straight ahead or to the sides. Spirits, constructs and the undead have eyes that `glow`.
  */
-function eyes(m: ModelBuilder, parent: string, x: number, y: number, z: number, w: number, h: number, face: 'front' | 'side' = 'front', slot = 'eyes'): void {
+function eyes(m: ModelBuilder, parent: string, x: number, y: number, z: number, w: number, h: number, face: 'front' | 'side' = 'front', glow = 0): void {
   m.addColors(SHARED);
   if (m.has('eyes')) m.part('eyes');
   else m.part('eyes', parent, 0, y + h / 2, z);
   if (face === 'front') {
-    m.pair(slot, x, y, z, w, h, 0.3);
-    m.pair('white', x + w * 0.2, y + h * 0.56, z - 0.13, w * 0.36, h * 0.32, 0.16, 1, 0.12);
+    m.pair('eyes', x, y, z, w, h, 0.3, 1, glow);
+    m.pair('white', x + w * 0.2, y + h * 0.56, z - 0.13, w * 0.36, h * 0.32, 0.16, 1, glow || 0.12);
   } else {
-    m.pair(slot, x, y, z, 0.4, h, w);
-    m.pair('white', x + 0.14, y + h * 0.56, z - w * 0.18, 0.2, h * 0.34, w * 0.34, 1, 0.12);
+    m.pair('eyes', x, y, z, 0.4, h, w, 1, glow);
+    m.pair('white', x + 0.14, y + h * 0.56, z - w * 0.18, 0.2, h * 0.34, w * 0.34, 1, glow || 0.12);
   }
   m.part(parent);
 }
@@ -139,14 +140,14 @@ function quad(s: QuadSpec): ModelDef {
   const eyeY = hy + hh - 1.75;
   if (s.eyes === 'side') {
     m.pair(headSlot, hw / 2, eyeY + 1.05, hz - hl / 4, 0.5, 0.4, 1.7, 0.85);
-    eyes(m, 'head', hw / 2, eyeY, hz - hl / 4, 1.15, 1.1, 'side');
+    eyes(m, 'head', hw / 2, eyeY, hz - hl / 4, 1.15, 1.1, 'side', s.eyeGlow);
   } else if (s.eyes === 'top') {
     m.pair(headSlot, hw / 2 - 1.1, hy + hh - 0.3, hz - 0.2, 1.9, 1.3, 1.9);
     m.pair(headSlot, hw / 2 - 1.1, hy + hh + 0.95, hz, 1.6, 0.35, 1.6, 1.12);
-    eyes(m, 'head', hw / 2 - 1.1, hy + hh - 0.05, hz - 1.2, 1.3, 1, 'front');
+    eyes(m, 'head', hw / 2 - 1.1, hy + hh - 0.05, hz - 1.2, 1.3, 1, 'front', s.eyeGlow);
   } else {
     m.pair(headSlot, hw / 2 - 0.95, eyeY + 1.05, front - 0.12, 1.5, 0.45, 0.6, 0.84);
-    eyes(m, 'head', hw / 2 - 0.95, eyeY, front - 0.05, 1, 1.05);
+    eyes(m, 'head', hw / 2 - 0.95, eyeY, front - 0.05, 1, 1.05, 'front', s.eyeGlow);
   }
   const ears = s.ears ?? 'none';
   if (ears !== 'none') {
@@ -431,7 +432,7 @@ const tortoise = (): ModelDef => quad({
 });
 
 const crystalback = (): ModelDef => quad({
-  key: 'crystalback', voxel: 0.13, body: [6.6, 4.6, 10], legH: 3, legW: 2.3, head: [5, 4, 4.4], headUp: 0, snout: [3.4, 2.4, 2.4], jaw: true,
+  key: 'crystalback', eyeGlow: 0.8, voxel: 0.13, body: [6.6, 4.6, 10], legH: 3, legW: 2.3, head: [5, 4, 4.4], headUp: 0, snout: [3.4, 2.4, 2.4], jaw: true,
   tail: 'thick', tailLen: 8,
   colors: { body: 0x4a4e5e, belly: 0x6e7386, accent: 0x2f3244, crystal: 0x7fe0ff, eyes: 0xa8f4ff },
   anim: { gait: 3, swing: 0.4, bob: 0.4, runSpeed: 5 },
@@ -501,7 +502,7 @@ const drakeWings = (m: ModelBuilder, d: QuadDims, span: number, chord: number): 
 };
 
 const drake = (): ModelDef => quad({
-  key: 'drake', voxel: 0.14, archetype: 'drake', body: [6, 5.5, 11], legH: 4.5, legW: 2.2, head: [4, 3.6, 5], headUp: 5, headIn: 2.6, neck: 2.8,
+  key: 'drake', eyeGlow: 0.5, voxel: 0.14, archetype: 'drake', body: [6, 5.5, 11], legH: 4.5, legW: 2.2, head: [4, 3.6, 5], headUp: 5, headIn: 2.6, neck: 2.8,
   snout: [3, 2.2, 3], jaw: true, tail: 'thick', tailLen: 11,
   colors: { body: 0xa83a2e, belly: 0xe0b070, accent: 0x4a1a1a, wing: 0x7a2a26, eyes: 0xffd040 },
   anim: { swing: 0.5, bob: 0.5, runSpeed: 9, flap: 7 },
@@ -568,6 +569,7 @@ interface BruteSpec {
   armL: number;
   head: Triple;
   headUp?: number;
+  eyeGlow?: number;
   colors: Colors;
   anim?: Partial<AnimParams>;
   detail?: (m: ModelBuilder, d: BruteDims) => void;
@@ -609,7 +611,7 @@ function bruteModel(s: BruteSpec): ModelDef {
   m.box(headSlot, 0, hy, hz, hw, hh, hd);
   m.box(headSlot, 0, hy + hh - 0.1, hz + 0.1, hw - 1, 0.5, hd - 1, 1.08);
   m.pair(headSlot, hw / 4 + 0.3, hy + hh * 0.5 + 1, front - 0.15, 1.7, 0.6, 0.7, 0.86);
-  eyes(m, 'head', hw / 4 + 0.3, hy + hh * 0.5, front - 0.05, 1.1, 1);
+  eyes(m, 'head', hw / 4 + 0.3, hy + hh * 0.5, front - 0.05, 1.1, 1, 'front', s.eyeGlow);
   const ax = tw / 2 + s.armW / 2 - 0.2;
   const sy = s.legH + th - 1.4;
   const fy = sy + 1 - s.armL;
@@ -634,7 +636,7 @@ function bruteModel(s: BruteSpec): ModelDef {
 }
 
 const golem = (): ModelDef => bruteModel({
-  key: 'golem', voxel: 0.16, torso: [9, 7, 6], legH: 4, legW: 3, armW: 3, armL: 9, head: [4.6, 3.6, 4.6],
+  key: 'golem', eyeGlow: 1, voxel: 0.16, torso: [9, 7, 6], legH: 4, legW: 3, armW: 3, armL: 9, head: [4.6, 3.6, 4.6],
   colors: { body: 0x7a7f86, belly: 0x5a5e66, accent: 0x4f7a5a, core: 0x6fe0ff, eyes: 0x6fe0ff },
   anim: { hunch: 0.22, runSpeed: 5.5 },
   detail: (m, d) => {
@@ -692,7 +694,7 @@ const yeti = (): ModelDef => bruteModel({
 });
 
 const bonewalker = (): ModelDef => bruteModel({
-  key: 'bonewalker', voxel: 0.105, torso: [5.4, 6, 2.8], legH: 6, legW: 1.2, armW: 1.2, armL: 6.5, head: [4.4, 4.4, 4.4], headUp: 1.4,
+  key: 'bonewalker', eyeGlow: 1.2, voxel: 0.105, torso: [5.4, 6, 2.8], legH: 6, legW: 1.2, armW: 1.2, armL: 6.5, head: [4.4, 4.4, 4.4], headUp: 1.4,
   colors: { body: 0xe2dcc8, belly: 0x26222c, accent: 0x8a2f2f, fist: 0xe2dcc8, eyes: 0x6fffb0 },
   anim: { hunch: 0.1, swing: 0.65, bob: 0.4, runSpeed: 7 },
   detail: (m, d) => {
@@ -720,7 +722,7 @@ const bonewalker = (): ModelDef => bruteModel({
 const skirtPanel = (m: ModelBuilder, side: 'F' | 'B', y: number): ModelBuilder => m.part(`skirt${side}`, 'torso', 0, y + 0.8, side === 'F' ? -1.6 : 1.6);
 
 const imp = (): ModelDef => bruteModel({
-  key: 'imp', voxel: 0.08, torso: [5, 5, 4], legH: 3.5, legW: 1.6, armW: 1.4, armL: 5.2, head: [5.6, 5, 5], headUp: 0.8,
+  key: 'imp', eyeGlow: 0.5, voxel: 0.08, torso: [5, 5, 4], legH: 3.5, legW: 1.6, armW: 1.4, armL: 5.2, head: [5.6, 5, 5], headUp: 0.8,
   colors: { body: 0xb0413a, belly: 0xd98a5a, accent: 0x5a1e24, horn: 0x241c22, wing: 0x6a2430, eyes: 0xffe14a },
   anim: { hunch: 0.2, swing: 0.7, bob: 0.5, runSpeed: 8, flap: 18 },
   detail: (m, d) => {
@@ -747,7 +749,7 @@ const imp = (): ModelDef => bruteModel({
 });
 
 const treant = (): ModelDef => bruteModel({
-  key: 'treant', voxel: 0.15, torso: [7, 9, 6], legH: 4, legW: 3, armW: 2.4, armL: 9.5, head: [6.4, 4, 5.6], headUp: 0.6,
+  key: 'treant', eyeGlow: 0.8, voxel: 0.15, torso: [7, 9, 6], legH: 4, legW: 3, armW: 2.4, armL: 9.5, head: [6.4, 4, 5.6], headUp: 0.6,
   colors: { body: 0x6a4a30, belly: 0x8f6f4a, accent: 0x3e2a1a, leaf: 0x4f8a3a, eyes: 0xffd24a },
   anim: { hunch: 0.12, swing: 0.4, bob: 0.5, runSpeed: 5 },
   detail: (m, d) => {
@@ -970,6 +972,7 @@ interface BugSpec {
   legs: number;
   reach: number;
   head: Triple;
+  eyeGlow?: number;
   colors: Colors;
   anim?: Partial<AnimParams>;
   detail?: (m: ModelBuilder, d: { cy: number; tw: number; th: number; tl: number; aw: number; ah: number; al: number; back: number; hfront: number; hy: number }) => void;
@@ -992,7 +995,7 @@ function bug(s: BugSpec): ModelDef {
   const hfront = -tl - hl + 0.6;
   m.part('head', 'body', 0, c + th / 2, -tl + 0.3);
   m.box('body', 0, hy, -tl - hl / 2 + 0.6, hw, hh, hl).box('body', 0, hy + hh - 0.1, -tl - hl / 2 + 0.8, hw - 0.8, 0.4, hl - 0.6, 1.08);
-  eyes(m, 'head', hw / 4 + 0.25, hy + hh - 1.1, hfront - 0.05, 0.9, 0.85);
+  eyes(m, 'head', hw / 4 + 0.25, hy + hh - 1.1, hfront - 0.05, 0.9, 0.85, 'front', s.eyeGlow);
   sideLegs(m, s.legs, tw / 2 - 0.3, c + th * 0.5, -tl + 0.9, -0.4, s.reach, 0.8);
   s.detail?.(m, { cy: c, tw, th, tl, aw, ah, al, back: al - 0.6, hfront, hy });
   m.anim({ legH: c, centerY: c + th / 2, halfW: aw / 2, stride: 1.2, runSpeed: 7, ...s.anim });
@@ -1018,7 +1021,7 @@ const beetle = (): ModelDef => bug({
 });
 
 const spider = (): ModelDef => bug({
-  key: 'spider', voxel: 0.09, thorax: [4.6, 3, 4.4], abdomen: [6.6, 5, 7], clear: 2.6, legs: 4, reach: 4.6, head: [3.4, 2.4, 1.8],
+  key: 'spider', eyeGlow: 0.7, voxel: 0.09, thorax: [4.6, 3, 4.4], abdomen: [6.6, 5, 7], clear: 2.6, legs: 4, reach: 4.6, head: [3.4, 2.4, 1.8],
   colors: { body: 0x3a3238, belly: 0x262026, accent: 0xc23b3b, legs: 0x2a2428, eyes: 0xff4040 },
   anim: { stride: 1.6, runSpeed: 8 },
   detail: (m, d) => {
@@ -1030,7 +1033,7 @@ const spider = (): ModelDef => bug({
     for (const [x, z] of [[-2.4, 0.6], [2.4, 1.4], [-2, 3.6], [2.2, 4.2], [-0.8, 5], [1, -0.4]] as const) m.box('belly', x, top + 0.2, z, 0.3, 0.9, 0.3, 1.5);
     m.pair('accent', d.aw / 2 + 0.05, d.cy + 2.2, d.al / 2, 0.25, 0.8, 2).box('belly', 0, d.cy + 1.2, d.back + 0.4, 1.2, 1.2, 1, 1.2);
     m.box('belly', 0, d.cy + d.th + 0.1, -d.tl / 2, 1.4, 0.35, 2.6, 1.4);
-    m.part('eyes').pair('eyes', 0.45, d.hy + 0.55, d.hfront - 0.05, 0.5, 0.5, 0.3).pair('eyes', 1.4, d.hy + 0.6, d.hfront + 0.05, 0.4, 0.4, 0.3);
+    m.part('eyes').pair('eyes', 0.45, d.hy + 0.55, d.hfront - 0.05, 0.5, 0.5, 0.3, 1, 0.7).pair('eyes', 1.4, d.hy + 0.6, d.hfront + 0.05, 0.4, 0.4, 0.3, 1, 0.7);
     m.part('head').pair('belly', 0.85, d.hy - 0.5, d.hfront - 0.1, 1, 1, 0.9, 1.3).pair('accent', 0.8, d.hy - 1.4, d.hfront - 0.1, 0.45, 1.1, 0.5);
     m.pair('legs', 1.7, d.hy, d.hfront - 0.6, 0.6, 0.6, 1.8, 1.1).pair('legs', 1.7, d.hy - 0.9, d.hfront - 1.3, 0.5, 1.1, 0.5);
   },
@@ -1325,7 +1328,7 @@ const stormmote = (): ModelDef => {
   // A thunderhead of stacked puffs, lit from below by its own lightning.
   m.box('body', 0, 0.8, 0, 5.8, 1.2, 4, 0.78).box('body', 0, 1.6, 0, 7, 2.6, 5).box('body', 0, 2, 0.2, 5.6, 2, 5.8, 0.95).box('core', -1.6, 3.7, 0.2, 3.6, 1.8, 3.6).box('core', 1.8, 3.5, -0.4, 3, 1.5, 3, 0.96).box('core', -1.2, 5.3, 0.3, 2.2, 0.9, 2.2, 1.12).box('core', 1.4, 4.8, 0, 1.6, 0.8, 1.6, 1.1);
   m.box('body', -3.6, 1.8, 0.4, 1.8, 2, 3.2, 0.9).box('body', 3.8, 1.6, 0, 1.6, 1.8, 2.8, 0.9).box('body', -4.4, 2.2, 0.5, 0.8, 1, 1.8, 1.05).box('core', 2.8, 3, 1.6, 1.8, 1.2, 1.8, 0.9);
-  eyes(m, 'core', 1.3, 2.3, -2.7, 1.2, 0.9, 'front');
+  eyes(m, 'core', 1.3, 2.3, -2.7, 1.2, 0.9, 'front', 1.3);
   m.pair('body', 1.3, 3.2, -2.75, 1.8, 0.5, 0.6, 0.7);
   m.box('accent', 0, -0.4, 0, 1, 1.4, 0.9, 1, 1.5).box('accent', 0.7, -1.5, 0, 1, 1.3, 0.8, 1, 1.6).box('accent', 0.2, -2.4, 0, 0.7, 1.1, 0.6, 1, 1.7).box('accent', -2.4, 0, 0.6, 0.6, 1, 0.6, 1, 1.4).box('accent', 2.6, 0.2, -0.6, 0.6, 0.8, 0.6, 1, 1.4);
   addBits(m, 4, cy, (i) => {
