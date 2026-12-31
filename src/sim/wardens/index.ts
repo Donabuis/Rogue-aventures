@@ -146,7 +146,7 @@ export function createWardenSystem(game: Game): System & WardenApi {
   // ---------------------------------------------------------------- victory
 
   /** Light the cold beacon next to a point. False when there is none to light. */
-  function relight(x: number, y: number, z: number, by: Entity): boolean {
+  function relight(x: number, y: number, z: number): boolean {
     const x0 = Math.floor(x);
     const y0 = Math.floor(y);
     const z0 = Math.floor(z);
@@ -154,7 +154,7 @@ export function createWardenSystem(game: Game): System & WardenApi {
       for (let dz = -BEACON_REACH; dz <= BEACON_REACH; dz++) {
         for (let dx = -BEACON_REACH; dx <= BEACON_REACH; dx++) {
           if (world.getBlock(x0 + dx, y0 + dy, z0 + dz) !== B.BEACON_UNLIT) continue;
-          world.setBlock(x0 + dx, y0 + dy, z0 + dz, B.BEACON, { by: by.id });
+          world.setBlock(x0 + dx, y0 + dy, z0 + dz, B.BEACON);
           const pos = { x: x0 + dx + 0.5, y: y0 + dy + 1, z: z0 + dz + 0.5 };
           events.emit('vfx', { name: 'levelup', pos, scale: 2.5, radius: 4 });
           events.emit('vfx', { name: 'radiant_burst', pos, radius: 6, scale: 2, color: 0xffd24a });
@@ -184,7 +184,7 @@ export function createWardenSystem(game: Game): System & WardenApi {
     if (first) {
       pc.liberated[zoneId] = 1;
       game.flags[`liberated:${zoneId}`] = 1;
-      relight(altar.x, altar.y, altar.z, player);
+      relight(altar.x, altar.y, altar.z);
       const land = gen.zoneById(zoneId)?.name ?? 'The land';
       events.emit('ui:banner', { title: `${land} is free`, subtitle: `${fullName(info)} has fallen. The beacon burns again.`, kind: 'boss' });
       events.emit('land:liberated', { zoneId, player });
@@ -243,7 +243,7 @@ export function createWardenSystem(game: Game): System & WardenApi {
       return;
     }
     // A free land with a cold beacon can only come from lost edits: set it right.
-    relight(block.x, block.y, block.z, player);
+    relight(block.x, block.y, block.z);
     if (saved.blessed[zoneId] === game.time.day) {
       toast('The beacon has already blessed you today.', 'info', 'torch');
       return;

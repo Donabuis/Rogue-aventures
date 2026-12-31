@@ -355,6 +355,15 @@ describe('victory', () => {
     expect(game.wardens.chooseBoon(choice)).toBe(false);
   });
 
+  // Ring, hall and pit lairs keep their beacon in different spots.
+  it.each(['forest', 'alpine', 'bog'])('finds and lights the beacon of a lair in the %s', (biome) => {
+    const rig = createLairRig(zoneOfBiome(biome) as string);
+    expect(beacon(rig, B.BEACON_UNLIT)).not.toBeNull();
+    slay(rig, rig.fight());
+    expect(beacon(rig, B.BEACON_UNLIT)).toBeNull();
+    expect(beacon(rig, B.BEACON)).not.toBeNull();
+  });
+
   it('draws the same boons for the same victory', () => {
     const offers = [0, 1].map(() => {
       const rig = createLairRig();
