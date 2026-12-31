@@ -79,9 +79,12 @@ export function offCentre(originX: number, originZ: number, px: number, pz: numb
   return Math.max(Math.abs(px - originX), Math.abs(pz - originZ)) / cell;
 }
 
-/** A shown level the player has left behind (a teleport): it is hidden at once instead of waiting for its replacement. */
+/**
+ * A shown level the player has left behind (a teleport): it is hidden at
+ * once instead of waiting for its replacement. One that merely lags behind a fast flight stays: it still fits its neighbours best.
+ */
 export function isStale(spec: LevelSpec, originX: number, originZ: number, px: number, pz: number): boolean {
-  const limit = (spec.half * spec.cell) / 4;
+  const limit = spec.half * spec.cell * 0.75;
   return Math.abs(px - originX) > limit || Math.abs(pz - originZ) > limit;
 }
 
