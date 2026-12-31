@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Entity } from '../../../core/entity';
+import { CREATURE_MODEL_SIZE } from '../../../sim/creatures/content/creatures';
 import { ACTION_NAMES, ARCHETYPE_ROLES, LOCOMOTIONS, POSE_STRIDE, PoseController, actionId, createAnimInput, poseSize, resolveRoles, samplePose, virtualSlot } from './anim';
 import { CREATURE_MODEL_KEYS, MODEL_KEYS, findModel } from './catalog';
 import { BUILD_COUNT, HAIR_STYLE_COUNT, HUMANOID_OUTFITS, humanoidModel } from './models-humanoid';
@@ -275,5 +276,17 @@ describe('model resolution', () => {
     expect(resolveItemModel('oak_crossbow').def.key).toBe('item:crossbow');
     expect(resolveItemModel('mystery_thing').def.key).toBe('item:generic');
     expect(resolveItemModel('item:not_registered').def.key).toBe('item:generic');
+  });
+});
+
+describe('creature sizes', () => {
+  it('stay close to the sizes the simulation derives collision boxes from', () => {
+    for (const key of CREATURE_MODEL_KEYS) {
+      const { size } = findModel(key) as ModelDef;
+      const [w, h, l] = CREATURE_MODEL_SIZE[key] as readonly [number, number, number];
+      for (const [name, now, then] of [['width', size.width, w], ['height', size.height, h], ['length', size.length, l]] as const) {
+        expect(Math.abs(now - then), `${key} ${name}: ${now} against ${then}`).toBeLessThan(Math.max(0.16, then * 0.2));
+      }
+    }
   });
 });
