@@ -65,6 +65,8 @@ export const PET = {
   healInterval: 7,
   healBelow: 0.85,
   healShare: 0.05,
+  /** How far behind its owner a healer stays while there is an enemy about. */
+  healerDistance: 5,
   fetchRange: 10,
   /** Seconds the pet button is held to open the companions window instead of changing the order. */
   holdTime: 0.45,

@@ -7,6 +7,7 @@ import { expectedPlayerHp, expectedPlayerPower, xpToNext } from '../balance';
 import type { DialogOption, DialogProvider } from '../npcs/types';
 import { ARENA_RADIUS, FLOOR, createArena, fill } from '../physics/test-world';
 import { getStat } from '../stats/stats';
+import { createPetSystem } from './index';
 import { MAX_PETS, PET, RIDE, TAMING, petStats, rideSpeed, seatHeight, tameGain } from './tuning';
 import type { PetRecord } from './types';
 
@@ -482,12 +483,13 @@ describe('growth and setbacks', () => {
     expect(pet.creature!.level).toBe(4);
     expect(getStat(pet, 'maxHp')).toBeGreaterThan(hp);
     expect(r.p.player!.level).toBe(4);
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 70; i++) {
       r.p.player!.xp = 0;
       kill(4);
     }
+    // At the owner's level the surplus waits, one level's worth at most.
     expect(record.level).toBe(4);
-    expect(record.xp).toBeLessThanOrEqual(xpToNext(4));
+    expect(record.xp).toBe(xpToNext(4));
     setLevel(r, 5);
     expect(record.level).toBe(5);
   });
@@ -572,11 +574,12 @@ describe('the roost', () => {
     r.game.events.emit('interact', { player: r.p, focus: { type: 'block', kind: 'stable', prompt: '' } });
     expect(panels).toEqual(['companions']);
 
-    // A fresh system with a townsfolk API that records its providers.
+    // A second system on the same game, whose townsfolk API records the provider it registers.
     const game = r.game;
     let provider: DialogProvider | null = null;
     game.npcs.addDialogProvider = (p) => ((provider = p), () => {});
-    game.getSystem('pets')!.init!.call({ ...game.pets, addSystem: () => {} });
+    game.addSystem = (s) => s;
+    createPetSystem(game).init!();
     const npc = (role: string): Entity => ({ npc: { role, poiId: null, npcId: 'n', dialog: '', shop: null } }) as unknown as Entity;
     const options = (role: string): DialogOption[] => provider!(npc(role), r.p);
     expect(options('smith')).toEqual([]);

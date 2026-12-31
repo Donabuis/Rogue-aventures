@@ -269,6 +269,7 @@ export function createCompanion(game: Game, pet: Entity, def: CreatureDef, hooks
     const d = distXZ(pet.pos, owner.pos);
     const near = 2.1 + body.radius;
     const ownerSpeed = Math.hypot(owner.vel.x, owner.vel.z);
+    if (role === 'healer' && keepClear(owner, dt)) return;
 
     if (following ? d < near && ownerSpeed < 1 : d > near + 1.8) following = !following;
     if (!following) {
@@ -291,17 +292,8 @@ export function createCompanion(game: Game, pet: Entity, def: CreatureDef, hooks
     const f = forwardFromYaw(owner.yaw);
     const side = (brain.data.side as number) > 0 ? 1 : -1;
     const back = d > near + 4 ? 0 : near * 0.75;
-    let gx = owner.pos.x - f.x * back - f.z * side * back * 0.8;
-    let gz = owner.pos.z - f.z * back + f.x * side * back * 0.8;
-    if (role === 'healer') {
-      const foe = closestFoe(owner);
-      if (foe) {
-        // Keep the owner between itself and the fight.
-        const len = Math.max(0.5, distXZ(foe.pos, owner.pos));
-        gx = owner.pos.x + ((owner.pos.x - foe.pos.x) / len) * near * 1.6;
-        gz = owner.pos.z + ((owner.pos.z - foe.pos.z) / len) * near * 1.6;
-      }
-    }
+    const gx = owner.pos.x - f.x * back - f.z * side * back * 0.8;
+    const gz = owner.pos.z - f.z * back + f.x * side * back * 0.8;
     const goal = Math.hypot(gx - pet.pos.x, gz - pet.pos.z);
     if (goal < 0.8) {
       still(owner);
@@ -321,6 +313,20 @@ export function createCompanion(game: Game, pet: Entity, def: CreatureDef, hooks
       lagBest = d;
       lag = 0;
     } else if ((lag += dt) > PET.lagTime) appear(owner);
+  }
+
+  /** With a fight on, stay a few steps behind the owner, out of reach of whatever they are facing. */
+  function keepClear(owner: Entity, dt: number): boolean {
+    const foe = closestFoe(owner);
+    if (!foe) return false;
+    const len = Math.max(0.5, distXZ(foe.pos, owner.pos));
+    const x = owner.pos.x + ((owner.pos.x - foe.pos.x) / len) * PET.healerDistance;
+    const z = owner.pos.z + ((owner.pos.z - foe.pos.z) / len) * PET.healerDistance;
+    const d = Math.hypot(x - pet.pos.x, z - pet.pos.z);
+    setPace(0);
+    following = true;
+    if (d < 1.2 || !go(x, z, hoverY(owner), 1, d > 2, dt)) still(owner);
+    return true;
   }
 
   function closestFoe(owner: Entity): Entity | null {
