@@ -115,10 +115,11 @@ function addFace(m: ModelBuilder, o: Outfit): void {
     }
   }
   m.part('eyes', 'head', 0, 22.2, -3.8);
-  m.pair('white', 2.1, 21.1, -3.84, 2.3, 2.5, 0.3);
-  m.pair('eyes', 1.95, 21.1, -3.98, 1.6, 2.4, 0.3);
-  m.pair('eyes', 1.95, 21.15, -4.05, 1.2, 0.9, 0.3, 3.4);
-  m.pair('white', 2.4, 22.5, -4.12, 0.7, 0.8, 0.3);
+  m.pair('white', 2.15, 21.1, -3.84, 2.2, 2.4, 0.3, 0.94);
+  m.pair('eyes', 1.85, 21, -3.96, 1.6, 2.5, 0.3);
+  m.pair('eyes', 1.85, 21.05, -4.03, 1.2, 0.8, 0.3, 3);
+  m.pair('white', 2.3, 22.65, -4.08, 0.55, 0.6, 0.3);
+  m.pair('eyes', 2.1, 23.45, -4, 2.5, 0.4, 0.4, 0.8);
 }
 
 function addHair(m: ModelBuilder, style: number, covered: boolean, masked: boolean): void {
@@ -126,8 +127,8 @@ function addHair(m: ModelBuilder, style: number, covered: boolean, masked: boole
   if (covered) {
     // Headgear hides the hair: a fringe and locks beside the face still show.
     if (style === 7) return;
-    m.box('hair', -0.8, 24.5, -3.75, 6, 1.7, 0.9);
-    m.box('hair', 2.9, 23.7, -3.8, 2, 2.4, 0.9, 1.1);
+    m.box('hair', -0.8, 24.5, -3.65, 6, 1.7, 0.8);
+    m.box('hair', 2.9, 23.7, -3.7, 2, 2.4, 0.8, 1.1);
     if ((style === 2 || style === 6) && !masked) m.pair('hair', 3.7, 18.6, -3.4, 1.1, 5.6, 1.4, 0.94);
     return;
   }
@@ -262,17 +263,17 @@ function addHeadgear(m: ModelBuilder, o: Outfit): void {
       m.pair(s, 3, 30.1, -4.8, 2, 1.8, 0.6, 0.94);
       break;
     case 'band':
-      m.box(s, 0, 24.5, 0.1, 9.7, 1.4, 9);
-      m.box(s, 0, 24.3, -4.4, 2, 1.8, 0.7, 1.2);
-      m.part('hair2', 'head', 1, 25, 4.8);
-      m.box(s, 1.6, 20.6, 5, 1.2, 4.6, 0.6, 0.92);
-      m.box(s, -0.2, 21.6, 5, 1.2, 3.6, 0.6, 0.8);
+      m.box(s, 0, 24.4, 0.05, 10.5, 1.3, 9.9);
+      m.box(s, 0, 24.1, -4.9, 2, 1.9, 0.7, 1.2);
+      m.part('hair2', 'head', 1, 25, 5);
+      m.box(s, 1.6, 20.6, 5.3, 1.2, 4.6, 0.6, 0.92);
+      m.box(s, -0.2, 21.6, 5.3, 1.2, 3.6, 0.6, 0.8);
       break;
     case 'circlet':
-      m.box(s, 0, 24.6, 0.1, 9.7, 1, 9);
-      m.box(s, 0, 25.4, -4.2, 3.2, 1, 0.9, 1.1);
-      m.box('spark', 0, 24.8, -4.65, 1.3, 1.6, 0.6, 1, 1.3);
-      m.pair(s, 2.6, 25.5, -4.1, 0.8, 0.8, 0.8);
+      m.box(s, 0, 24.5, 0.05, 10.3, 0.9, 9.7);
+      m.box(s, 0, 25.2, -4.55, 3.2, 1.1, 0.9, 1.1);
+      m.box('spark', 0, 24.5, -5, 1.3, 1.6, 0.6, 1, 1.3);
+      m.pair(s, 2.6, 25.3, -4.5, 0.8, 0.8, 0.8);
       break;
     case 'goggles':
       m.box('leather', 0, 24.5, 0.1, 9.7, 1.3, 9);

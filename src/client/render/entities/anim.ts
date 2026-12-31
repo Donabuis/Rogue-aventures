@@ -2288,7 +2288,7 @@ export class PoseController {
 
     // Cloth and hair stream back with speed, lift in a fall and swing out in turns.
     const falling = loco === 'fall' || loco === 'glide' ? clamp01(-vy / 14) + 0.35 : loco === 'jump' ? -0.1 : 0;
-    const stream = 0.85 * clamp01(forward) + falling * 1.1;
+    const stream = Math.min(0.95, 0.85 * clamp01(forward) + falling);
     const gust = Math.sin(time * 2.1 + a.seed * 9) * 0.035 + Math.sin(time * 11 + a.seed * 5) * 0.06 * clamp01(forward + falling);
     const cloth = this.cloth.step(Math.max(-0.1, stream) + gust, step);
     const tail = this.clothTail.step(cloth, step);
@@ -2298,7 +2298,7 @@ export class PoseController {
     const hang = loco === 'dead' || loco === 'sleep' ? 0 : 1;
     const torsoRx = this.torso >= 0 ? (p[this.torso * POSE_STRIDE] as number) : 0;
     const upright = clampAbs((p[RX] as number) + torsoRx, 1.2) * hang;
-    rotAdd(p, r[this.shared + 3] as number, (-0.06 - Math.max(-0.05, cloth) - Math.min(0, upright) * -0.55) * hang, 0, swing * 0.5 * hang);
+    rotAdd(p, r[this.shared + 3] as number, (-0.06 - Math.max(-0.05, cloth) + Math.min(0, upright) * 0.3) * hang, 0, swing * 0.5 * hang);
     rotAdd(p, r[this.shared + 4] as number, -(tail - cloth * 0.45) * 0.55 * hang, 0, swing * 0.3 * hang);
     rotAdd(p, r[this.shared + 5] as number, (-0.08 - Math.max(-0.05, tail) * 1.15) * hang, 0, swing * hang);
     const hairDrop = this.head >= 0 ? (p[this.head * POSE_STRIDE] as number) : 0;

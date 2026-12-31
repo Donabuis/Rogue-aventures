@@ -30,9 +30,13 @@ type Paint = (tone: Tone, cx: number, y: number, cz: number, w: number, h: numbe
 /** Box painters for one piece: plain and mirrored. Sparks glow on the tiers that do, rare studs always. */
 function painter(m: ModelBuilder, slot: ArmorSlot, piece: WornPiece): { box: Paint; pair: Paint; glows: boolean } {
   const glow = gearPalette(piece.family, piece.tier, piece.tint).glow;
-  const lit = (tone: Tone): number => (tone === 'Spark' ? glow : tone === 'Rare' && piece.rarity >= GLINT_RARITY ? 1.5 : 0);
+  const lit = (tone: Tone): number => (tone === 'Spark' ? glow : tone === 'Rare' && piece.rarity >= GLINT_RARITY ? 1 : 0);
   return {
-    box: (tone, cx, y, cz, w, h, d, shade = 1) => void m.box(`${slot}${tone}`, cx, y, cz, w, h, d, shade, lit(tone)),
+    box: (tone, cx, y, cz, w, h, d, shade = 1) => {
+      // Rarity shows as a small set stone, not as decoration of its own.
+      const k = tone === 'Rare' ? 0.7 : 1;
+      m.box(`${slot}${tone}`, cx, y, cz, w * k, h * k, d, shade, lit(tone));
+    },
     pair: (tone, cx, y, cz, w, h, d, shade = 1) => void m.pair(`${slot}${tone}`, cx, y, cz, w, h, d, shade, lit(tone)),
     glows: glow > 0,
   };
@@ -430,16 +434,16 @@ export function addWornFeet(m: ModelBuilder, piece: WornPiece, d: BodyDims): voi
 
 /** A band on the right hand and a pendant at the throat. */
 export function addTrinkets(m: ModelBuilder, worn: WornLook, d: BodyDims): void {
-  const glowOf = (p: WornPiece): number => (p.rarity ? 1.4 : gearPalette('plate', p.tier, p.tint).glow);
+  const glowOf = (p: WornPiece): number => (p.rarity ? 1 : gearPalette('plate', p.tier, p.tint).glow);
   if (worn.ring) {
     m.part('foreR');
     m.box('ringMain', d.ax, 6.9, -0.2, d.aw + 0.1, 0.5, d.aw + 0.4, 1.15);
-    m.box('ringRare', d.ax, 6.8, -d.aw / 2 - 0.5, 0.8, 0.8, 0.5, 1, glowOf(worn.ring));
+    m.box('ringRare', d.ax, 6.8, -d.aw / 2 - 0.5, 0.6, 0.6, 0.5, 1, glowOf(worn.ring));
   }
   if (worn.amulet) {
     m.part('torso');
     m.pair('amuletMain', 1.1, 16.4, -3.6, 0.5, 1.3, 0.4, 1.1);
     m.box('amuletMain', 0, 15.1, -4.15, 1.8, 1.8, 0.4);
-    m.box('amuletRare', 0, 15.45, -4.45, 1, 1.1, 0.4, 1, glowOf(worn.amulet));
+    m.box('amuletRare', 0, 15.6, -4.45, 0.8, 0.8, 0.4, 1, glowOf(worn.amulet));
   }
 }
