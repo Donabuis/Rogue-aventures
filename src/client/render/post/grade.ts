@@ -56,6 +56,10 @@ void main() {
     c = mix(c, tinted, uSubmerged * 0.8);
   }
 
+  // The vignette dims the light, not the picture: lamps and the sun stay bright in the corners.
+  vec2 q = (vUv - 0.5) * vec2(mix(1.0, uAspect, 0.5), 1.0);
+  c *= 1.0 - uVignette * smoothstep(0.12, 0.8, dot(q, q) * 1.6);
+
   c = gameToneMap(c);
 
   // Contrast in display space around a mid grey: an S that leaves black and white where they are.
@@ -71,9 +75,6 @@ void main() {
   luma = dot(d, LUMA);
   float chroma = max(d.r, max(d.g, d.b)) - min(d.r, min(d.g, d.b));
   d = mix(vec3(luma), d, 1.0 + (uSaturation - 1.0) * (1.25 - 0.75 * clamp(chroma, 0.0, 1.0)));
-
-  vec2 q = (vUv - 0.5) * vec2(mix(1.0, uAspect, 0.5), 1.0);
-  d *= 1.0 - uVignette * smoothstep(0.12, 0.72, dot(q, q) * 1.6);
 
   gl_FragColor = vec4(clamp(d + (bayer8(gl_FragCoord.xy) - 0.5) / 255.0, 0.0, 1.0), 1.0);
 }

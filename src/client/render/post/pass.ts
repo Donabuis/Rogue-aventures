@@ -26,8 +26,12 @@ export class PassRunner {
   /** Draw a pass into a target, or into the canvas with null. The target is overwritten or blended into, never cleared. */
   run(material: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget | null): void {
     this.mesh.material = material;
-    this.renderer.setRenderTarget(target);
-    this.renderer.render(this.mesh, this.camera);
+    const renderer = this.renderer;
+    const autoClear = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.setRenderTarget(target);
+    renderer.render(this.mesh, this.camera);
+    renderer.autoClear = autoClear;
   }
 
   dispose(): void {

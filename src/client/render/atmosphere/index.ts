@@ -7,6 +7,7 @@ import type { RenderContext } from '../core';
 import { type AerialState, installAerialPerspective, writeAerial } from './aerial';
 import { CLOUD_CELL, CLOUD_HEIGHT, CLOUD_WRAP_CELLS, createCloudLayers } from './clouds';
 import { applyWeatherToGrading, createGrading, easeExposure, exposureFor, gradingAt, skyCover } from './grading';
+import { createLocalLights } from './local-lights';
 import { createPrecipitation } from './precipitation';
 import { SHADOW_TIERS, createShadowRig } from './shadows';
 import { createSkyDome } from './sky';
@@ -69,10 +70,10 @@ const BRIGHT_LANDS: Readonly<Record<string, number>> = { snow: 1, desert: 0.75 }
 /** Intensity of the full moon as the main light, as the sky model has it deep in the night. */
 const MOON_LIGHT_FULL = 0.62;
 
-const QUALITY: Record<'low' | 'medium' | 'high', { cloudLayers: number; particles: number }> = {
-  low: { cloudLayers: 1, particles: 0.4 },
-  medium: { cloudLayers: 2, particles: 0.7 },
-  high: { cloudLayers: 3, particles: 1 },
+const QUALITY: Record<'low' | 'medium' | 'high', { cloudLayers: number; particles: number; localLights: number }> = {
+  low: { cloudLayers: 1, particles: 0.4, localLights: 0 },
+  medium: { cloudLayers: 2, particles: 0.7, localLights: 1 },
+  high: { cloudLayers: 3, particles: 1, localLights: 3 },
 };
 
 const smooth = (e0: number, e1: number, x: number): number => {
@@ -103,6 +104,7 @@ export function createAtmosphereLayer(ctx: RenderContext): AtmosphereApi {
   installAerialPerspective();
   const hemi = new THREE.HemisphereLight(0xbfd8ff, 0x8a7a5a, 1.1);
   const sun = new THREE.DirectionalLight(0xfff2d9, 1.6);
+  const localLights = createLocalLights(ctx.scene);
   const shadowRig = createShadowRig(ctx.renderer, sun);
   const fog = new THREE.Fog(0xbfd8ee, 80, 220);
   const background = new THREE.Color(0xbfd8ee);
@@ -183,6 +185,7 @@ export function createAtmosphereLayer(ctx: RenderContext): AtmosphereApi {
   const lightDir = new THREE.Vector3();
   const scratch: Rgb = { r: 0, g: 0, b: 0 };
 
+  const blockAt = (x: number, y: number, z: number): number => (game ? game.world.getBlock(x, y, z) : 0);
   const columnTop = (x: number, z: number): number => (game ? game.world.topSolidY(x, z) : -1);
 
   /** Find the land under the player and what it means for the sky and the weather. */
@@ -457,6 +460,8 @@ export function createAtmosphereLayer(ctx: RenderContext): AtmosphereApi {
     fog.far = env.fogFar;
     background.copy(env.fogColor);
 
+    localLights.update(dt, c.time, quality.localLights, 1 - 0.85 * sky.daylight * (1 - cover), g && c.hasPlayer ? c.playerPos : null, blockAt);
+
     // The terrain's own light levels: nights get their depth from the moon and the sky, not from a
     // flat multiplier, and lanterns and torchlight hold their brightness on screen at any exposure.
     const terrainLight = c.client.terrain?.lighting;
@@ -464,7 +469,17 @@ export function createAtmosphereLayer(ctx: RenderContext): AtmosphereApi {
       terrainLight.nightSky = 1;
       terrainLight.minLight = MIN_LIGHT_LEVEL;
       terrainLight.glow = GLOW_LEVEL;
-      terrainLight.blockLight.setRGB(BLOCK_LIGHT_LEVEL.r, BLOCK_LIGHT_LEVEL.g, BLOCK_LIGHT_LEVEL.b);
+      // Block light is baked without a colour: give it the mean colour of the lights around, against amber.
+      const tint = localLights.tint;
+      const amber = BLOCK_LIGHT_LEVEL;
+      const share = tint.weight > 0 ? 0.5 : 0;
+      toLinear(color, tint);
+      const level = (amber.r + amber.g + amber.b) / Math.max(0.2, color.r + color.g + color.b);
+      const k = 1 - Math.exp(-dt * 1.5);
+      const lamp = terrainLight.blockLight;
+      lamp.r += (amber.r + (color.r * level - amber.r) * share - lamp.r) * k;
+      lamp.g += (amber.g + (color.g * level - amber.g) * share - lamp.g) * k;
+      lamp.b += (amber.b + (color.b * level - amber.b) * share - lamp.b) * k;
     }
 
     // Sky dome. Thick cloud, fog and dust hide the sun, the moon and the stars.
@@ -571,6 +586,7 @@ export function createAtmosphereLayer(ctx: RenderContext): AtmosphereApi {
       ctx.scene.fog = null;
       ctx.scene.background = null;
       shadowRig.dispose();
+      localLights.dispose();
       dome.dispose();
       clouds.dispose();
       rain.dispose();

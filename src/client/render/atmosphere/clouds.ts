@@ -117,7 +117,8 @@ void main() {
   // Far clouds take the colour of the air in front of them.
   float haze = smoothstep(${(RADIUS * 0.16).toFixed(1)}, ${(RADIUS * 0.8).toFixed(1)}, dist);
   col = mix(col, aerialSky(dir), haze * 0.82);
-  gl_FragColor = vec4(col, fade * uOpacity);
+  // The sun burns through the cloud in front of it.
+  gl_FragColor = vec4(col, fade * uOpacity * (1.0 - 0.55 * uFacing * pow(sunward, 500.0)));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }

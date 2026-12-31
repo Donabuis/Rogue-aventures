@@ -119,11 +119,9 @@ void main() {
   if (uSunShow > 0.003) {
     vec3 q = discCoords(d, uSunDir, 0.05);
     float m = max(abs(q.x), abs(q.y));
-    if (q.z > 0.0 && m < 1.6) {
-      float core = step(m, 1.0);
-      float rim = (1.0 - core) * 0.16;
-      col = mix(col, uSunColor, core * uSunShow * above) + uSunColor * rim * uSunShow * above * 0.2;
-    }
+    float around = max(dot(d, uSunDir), 0.0);
+    col += uSunColor * (0.05 * pow(around, 420.0) + 0.012 * pow(around, 60.0)) * uSunShow * above;
+    if (q.z > 0.0 && m < 1.0) col = mix(col, uSunColor, uSunShow * above);
   }
 
   if (uMoonShow > 0.003) {

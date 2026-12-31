@@ -93,10 +93,10 @@ export const MOON_TAKEOVER = -0.06;
 const DAY_ZENITH = 0x1d5ccd;
 const DAY_HORIZON = 0xc2ddf8;
 const DUSK_ZENITH = 0x3a3f8e;
-const DUSK_HORIZON = 0xfa9150;
-const DUSK_ROSE = 0xf0989c;
-const NIGHT_ZENITH = 0x060c26;
-const NIGHT_HORIZON = 0x16264c;
+const DUSK_HORIZON = 0xffa654;
+const DUSK_ROSE = 0xf2908c;
+const NIGHT_ZENITH = 0x050a20;
+const NIGHT_HORIZON = 0x14264a;
 
 /** Peak intensity of the sun and of the full moon, and of the sky's own light by day and by night. */
 const SUN_INTENSITY = 3.3;
@@ -140,7 +140,7 @@ export function skyColors(dayTime: number, skyTint: number, fogColor: number, ou
   mixHex(tA, DUSK_HORIZON, DUSK_ROSE, clamp01(0.5 - elevation * 2.2));
   mixRgb(out.horizon, out.horizon, tA, dusk * (0.44 + 0.3 * day));
 
-  mixHex(out.glow, 0xff6a2a, 0xfff0cc, smooth(0, 0.5, elevation));
+  mixHex(out.glow, 0xff8226, 0xfff0cc, smooth(0, 0.5, elevation));
   out.glowAmount = smooth(-0.2, 0.05, elevation) * (0.35 + 0.65 * dusk);
 
   // Opposite the sun: a deeper blue by day, the rose band of twilight at dusk, nothing at night.
@@ -249,7 +249,7 @@ export function celestialDirections(dayTime: number, out: Float32Array | number[
   out[5] = MOON_TILT / moonLen;
 }
 
-const SUN_TILT = 0.34;
+const SUN_TILT = 0.46;
 const MOON_TILT = -0.22;
 
 /** Lit share of the moon's disc on a game day, 0.25..1 over an eight-day cycle (never a new moon, so nights keep their light). */
