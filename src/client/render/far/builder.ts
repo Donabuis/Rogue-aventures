@@ -7,7 +7,7 @@ import { type CellBox, mixRgb } from './palette';
  * Builds the geometry of one level of the distant landscape as a list of quads ("instances"), four
  * Int16 and eight Uint8 per quad:
  *   cells:  x, y, z in blocks (x and z relative to the level origin) and the height of a side face;
- *   tints:  sRGB colour and a code = face | glow | width;
+ *   tints:  sRGB colour and a code = face | glow or sea | width;
  *   shades: how high the land rises towards the morning and the evening sun (see CellSource.horizon),
  *           ambient occlusion, and an unused byte that keeps the attribute aligned.
  * A top face is a square at height y with its minimum corner at (x, z). A side face stands on the
@@ -21,8 +21,10 @@ export const FACE_SOUTH = 3;
 export const FACE_NORTH = 4;
 /** Like a top face, but the sea: shaded as open water. */
 export const FACE_WATER = 5;
-/** Self-lit (lava). */
+/** On a top face: self-lit (lava). */
 export const CODE_GLOW = 8;
+/** On a side face: it ends at the water surface, a little below the full block. */
+export const CODE_SEA = 8;
 export const CODE_WIDTH_SHIFT = 4;
 export const INSTANCE_BYTES = 16;
 
@@ -337,7 +339,7 @@ export class LevelBuilder {
     const y = this.y[a] as number;
     if (this.kind[b] === ABSENT || (this.y[b] as number) < y) return;
     // Under water the face stands in for all the sea behind it, seen through the near water.
-    if (this.kind[a] === KIND_WATER) this.push(x, SEA_LEVEL - WATER_SKIRT_HEIGHT, z, WATER_SKIRT_HEIGHT, this.top[a] as number, face);
+    if (this.kind[a] === KIND_WATER) this.push(x, SEA_LEVEL - WATER_SKIRT_HEIGHT, z, WATER_SKIRT_HEIGHT, this.top[a] as number, face | CODE_SEA);
     else this.push(x, y - SKIRT_HEIGHT, z, SKIRT_HEIGHT, this.side[a] as number, face);
   }
 

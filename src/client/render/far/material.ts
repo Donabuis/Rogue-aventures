@@ -47,6 +47,7 @@ const VERTEX_NORMAL = /* glsl */ `
 float farCode = aTint.w;
 float farWidth = floor(farCode / ${f(1 << CODE_WIDTH_SHIFT)});
 farCode -= farWidth * ${f(1 << CODE_WIDTH_SHIFT)};
+// The same bit marks lava on top faces and the sea on side faces.
 float farGlow = step(${f(CODE_GLOW)}, farCode);
 float farFace = farCode - farGlow * ${f(CODE_GLOW)};
 if (farWidth < 0.5) farWidth = uFarCell;
@@ -57,7 +58,8 @@ if (farFace < 0.5 || farWater > 0.5) {
   farLocal.xz += position.yx * farWidth;
   farLocal.y -= farWater * 0.125;
 } else {
-  farLocal.y += position.y * aCell.w;
+  farLocal.y += position.y * aCell.w - farGlow * 0.125;
+  farGlow = 0.0;
   if (farFace < ${f(FACE_EAST + 0.5)}) {
     objectNormal = vec3(1.0, 0.0, 0.0);
     farLocal.z += (1.0 - position.x) * farWidth;
