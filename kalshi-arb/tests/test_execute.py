@@ -22,6 +22,7 @@ class SimExchange:
     """A small matching engine. `script` may change books or raise just before a given order number."""
 
     name = "sim"
+    lost_replies = 0
 
     def __init__(self, books, script=None, cash=D(1000), holdings=None):
         self.state, self.script, self.n, self.money = books, script or {}, 0, cash
@@ -180,7 +181,7 @@ def test_rescue_outlasts_a_short_outage():
         if len(calls) == 4:
             books["LOW"]["yes_dollars"] = [["0.38", "500"]]
     out = Executor(ex, FEES, LIMITS, now=lambda: T0 - timedelta(hours=1), sleep=sleep).execute(p, ms)
-    assert out.status == "rescued" and flat(ex) and len(calls) == 4
+    assert out.status == "rescued" and flat(ex) and len(calls) >= 4
 
 
 def test_guards():
@@ -367,6 +368,66 @@ def test_shrinking_to_the_cap_finds_the_largest_size_that_fits():
             assert out.estimated_rescue <= D(cents) / 100
         else:
             assert cents < 30, (cents, out.reason)
+
+
+def test_a_refused_sale_does_not_rule_out_finishing():
+    class LowPaused(SimExchange):
+        def sell(self, m, side, qty, limit):
+            raise ApiError(409, "market_inactive", "")
+
+    def worse(b):
+        b["HIGH"]["yes_dollars"] = [["0.45", "500"]]        # finishing now costs a little more than selling back would
+        b["LOW"]["yes_dollars"] = [["0.395", "500"]]
+    out, ex, _ = go(LowPaused, {2: worse}, RiskLimits(max_rescue_loss=D(3)))
+    assert out.fills and ex.pos[("LOW", Side.YES)] == ex.pos[("HIGH", Side.NO)] and "finished late" in out.reason
+
+
+def three_legs():
+    """NO on each of three ranges pays at least $2 and costs $1.80."""
+    books = {t: book("0.40", "0.42", size, 500) for t, size in (("A", 60), ("B", 70), ("C", 80))}
+    ms = {t: market(t, y) for t, y in (("A", YesSet.less(D(100))), ("B", YesSet.between(D(100), D(200))), ("C", YesSet.greater(D(200))))}
+    for t, m in ms.items():
+        apply_orderbook(m, books[t])
+    g = group(list(ms.values()))
+    (p,) = find_packages(g, ms, FEES, LIMITS, max_packages=1)
+    return books, ms, p
+
+
+def test_one_paused_market_does_not_stop_the_other_leg_from_being_sold():
+    books, ms, p = three_legs()
+
+    class APaused(SimExchange):
+        def sell(self, m, side, qty, limit):
+            if m.ticker == "A":
+                raise ApiError(409, "market_inactive", "")
+            return super().sell(m, side, qty, limit)
+    ex = APaused(books, {3: ApiError(409, "market_inactive", "")})
+    start = ex.money
+    out = Executor(ex, FEES, LIMITS, RiskLimits(max_rescue_loss=D(3)), now=lambda: T0 - timedelta(hours=1), sleep=lambda s: None).execute(p, ms)
+    assert len(p.legs) == 3 and [l.ticker for l, _ in out.fills] == ["A"] and ex.pos[("B", Side.NO)] == 0
+    assert out.status == "halted" and "NO A" in out.reason and "NO B" not in out.reason
+    assert abs(ex.money - start - out.realized + sum(f.value + f.fee for _, f in out.fills)) < D("1e-20")
+
+
+def test_rescue_ends_with_a_look_at_the_real_account():
+    class Ghost(SimExchange):
+        """A purchase went through although every trace of it was missing when we looked."""
+        looks = 0
+
+        def held(self, tickers):
+            self.looks += 1
+            return {"HIGH": D(-18)} if self.looks > 1 else {}
+    gone = {2: lambda b: b["HIGH"].update(yes_dollars=[["0.20", "500"]])}
+    out, ex, _ = go(Ghost, gone)
+    assert out.status == "halted" and "-18 HIGH" in out.reason and out.realized < 0
+
+    class Slow(SimExchange):
+        looks = 0
+
+        def held(self, tickers):
+            self.looks += 1
+            return {"LOW": D(18)} if 2 <= self.looks <= 4 else {}          # the position list catches up after a while
+    assert go(Slow, gone)[0].status == "rescued"
 
 
 def test_random_market_moves_never_leave_an_unreported_position():

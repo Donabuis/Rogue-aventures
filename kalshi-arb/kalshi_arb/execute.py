@@ -42,6 +42,7 @@ NOTHING = Fill(ZERO, ZERO, ZERO)
 
 class Exchange(Protocol):
     name: str
+    lost_replies: int       # orders whose answer never arrived and had to be looked up
 
     def books(self, tickers: Sequence[str]) -> Dict[str, Mapping[str, Any]]: ...
     def buy(self, market: Market, side: Side, qty: Decimal, limit: Decimal) -> Fill: ...      # fill-or-kill
@@ -85,6 +86,7 @@ class PaperExchange:
     """Pretends to trade against the REAL order books, re-read at the moment each order would arrive."""
 
     name = "paper"
+    lost_replies = 0
 
     def __init__(self, client: Client, fees: FeeModel, bought: Optional[Dict[str, Decimal]] = None) -> None:
         self.client, self.fees = client, fees
@@ -134,6 +136,7 @@ class KalshiExchange:
         if client.signer is None:
             raise PermissionError("placing orders needs an API key")
         self.client, self.exchange_index, self.name, self._sleep = client, exchange_index, client.env.name, sleep
+        self.lost_replies = 0
 
     def books(self, tickers: Sequence[str]) -> Dict[str, Mapping[str, Any]]:
         return self.client.orderbooks(tickers)
@@ -181,6 +184,7 @@ class KalshiExchange:
         If the order list does not show it, the position does: these markets were empty before the package began.
         """
         limit = dec(body["price"]) if side is Side.YES else ONE - dec(body["price"])
+        self.lost_replies += 1
 
         def at_limit(qty: Decimal, fee: Decimal) -> Fill:
             return Fill(qty, qty * limit, fee, estimated=True) if qty > 0 else NOTHING
@@ -235,6 +239,7 @@ Bought = Tuple[Leg, Fill]
 RESCUE_PAUSES = (0, 0.1, 0.2, 0.3, 0.4, 1, 1, 2, 2, 3, 5, 5, 10, 10)   # seconds before each attempt to get out
 PATIENT_ATTEMPTS = 10                                                 # attempts that insist on the loss cap
 NOT_ENOUGH = "fill_or_kill_insufficient_resting_volume"
+RETRY_SAME = {"", NOT_ENOUGH, "too_many_requests"}                     # failures after which the same purchase may still work
 # Refusals that mean "not this time". Anything else (bad key, no permission, no cash) will repeat, so the bot stops.
 TRANSIENT = {NOT_ENOUGH, "market_inactive", "trading_is_paused", "exchange_is_paused", "too_many_requests"}
 
@@ -333,8 +338,12 @@ class Executor:
         if self._too_late(package):
             return Outcome("skipped", "too close to the market's close", planned)
         done: List[Bought] = []
+        doubts = self.exchange.lost_replies
         try:
-            return self._buy_all(planned, fresh, done, estimate)
+            out = self._buy_all(planned, fresh, done, estimate)
+            if not out.fills and (out.status == "rescued" or self.exchange.lost_replies > doubts):
+                out = self._confirm_flat(out)
+            return out
         except Exception as e:      # whatever happens, never lose track of what was bought
             return self._halt(planned, done, f"unexpected {type(e).__name__}: {e}", estimate)
 
@@ -406,24 +415,33 @@ class Executor:
                 estimate: Decimal) -> Outcome:
         """At least one leg is held and one is not. Finish or sell back, whichever loses less, within a budget."""
         realized, stop = ZERO, code if code and code not in TRANSIENT else ""
-        can_finish = code in ("", NOT_ENOUGH, "too_many_requests") and all(leg.qty == p.legs[0].qty for leg, _ in done)
-        prefer_sale = False
+        can_finish = code in RETRY_SAME and all(leg.qty == p.legs[0].qty for leg, _ in done)
+        prefer_sale = False         # after a finishing order failed, try selling first
         for attempt, pause in enumerate(RESCUE_PAUSES):
             self._sleep(pause)
             try:
                 fresh = self._refresh(markets, [leg.ticker for leg in p.legs])
             except (ApiError, UnknownOutcome):
-                continue        # a failed read leaves nothing outstanding
-            cap = self.risk.max_rescue_loss
-            budget = (cap if attempt < PATIENT_ATTEMPTS else max(cap, _spent(done) / 2)) + realized
+                continue            # a failed read leaves nothing outstanding
+            budget = self.risk.max_rescue_loss + realized
+            if attempt >= PATIENT_ATTEMPTS:
+                budget = max(budget, _spent(done) / 2)
             finish = self._finish_cost(p, done, missing, fresh) if can_finish else None
             if finish is not None and finish[0] > budget:
                 finish = None
             sale = self._sale_plan(done, fresh, budget)
+            if finish is None and sale is None:
+                continue            # nothing acceptable right now: wait and look again
+            finishing = finish is not None and (sale is None or not prefer_sale and (finish[0] <= sale.loss or not sale.complete))
             try:
-                if finish is not None and (sale is None or not (prefer_sale or sale.complete and sale.loss < finish[0])):
+                if finishing:
                     leg = finish[1]
-                    fill = self.exchange.buy(fresh[leg.ticker], leg.side, leg.qty, leg.price)
+                    try:
+                        fill = self.exchange.buy(fresh[leg.ticker], leg.side, leg.qty, leg.price)
+                    except ApiError as e:
+                        fill, reason = NOTHING, f"{reason}; then {e.code}"
+                        can_finish = e.code in RETRY_SAME
+                        stop = stop or ("" if e.code in TRANSIENT else e.code)
                     prefer_sale = fill.qty < leg.qty
                     if fill.qty > 0:
                         done.append((replace(leg, qty=fill.qty), fill))
@@ -431,35 +449,48 @@ class Executor:
                         missing = missing[1:]
                         if can_finish and not missing:
                             return self._settle_up(p, done, fresh, f"finished late ({reason})", estimate)
-                elif sale is not None:
-                    prefer_sale = False
-                    for ticker, side, floor in sale.orders:
-                        i = next(k for k, (leg, _) in enumerate(done) if (leg.ticker, leg.side) == (ticker, side))
-                        leg, bought = done[i]
+                    continue
+                prefer_sale = False
+                for ticker, side, floor in sale.orders:
+                    i = next(k for k, (leg, _) in enumerate(done) if (leg.ticker, leg.side) == (ticker, side))
+                    leg, bought = done[i]
+                    try:
                         sold = self.exchange.sell(fresh[ticker], side, leg.qty, floor)
-                        if sold.qty <= 0:
-                            continue
-                        can_finish = False
-                        share = sold.qty / leg.qty
-                        realized += sold.value - sold.fee - share * (bought.value + bought.fee)
-                        rest = leg.qty - sold.qty
-                        if rest > 0:
-                            done[i] = (replace(leg, qty=rest), replace(bought, qty=rest, value=bought.value * (1 - share), fee=bought.fee * (1 - share)))
-                        else:
-                            done.pop(i)
-                    if not done:
-                        out = Outcome("rescued", f"sold back ({reason})", p, realized=realized, estimated_rescue=estimate)
-                        if stop:
-                            out.status, out.reason = "halted", f"sold back, nothing is held, but the exchange refuses orders ({stop})"
-                        return out
-            except ApiError as e:
-                reason, prefer_sale = f"{reason}; then {e.code}", finish is not None and not prefer_sale
-                if e.code not in (NOT_ENOUGH, "too_many_requests"):
-                    can_finish = can_finish and sale is not None and not prefer_sale
-                    stop = stop or ("" if e.code in TRANSIENT else e.code)
+                    except ApiError as e:       # this market refuses; still try the others, and keep finishing possible
+                        reason = f"{reason}; then {ticker} {e.code}"
+                        continue
+                    if sold.qty <= 0:
+                        continue
+                    can_finish = False
+                    share, rest = sold.qty / leg.qty, leg.qty - sold.qty
+                    realized += sold.value - sold.fee - share * (bought.value + bought.fee)
+                    if rest > 0:
+                        done[i] = (replace(leg, qty=rest),
+                                   replace(bought, qty=rest, value=bought.value * (1 - share), fee=bought.fee * (1 - share)))
+                    else:
+                        done.pop(i)
+                if not done:
+                    out = Outcome("rescued", f"sold back ({reason})", p, realized=realized, estimated_rescue=estimate)
+                    if stop:
+                        out.status, out.reason = "halted", f"sold back, nothing is held, but the exchange refuses orders ({stop})"
+                    return out
             except UnknownOutcome as e:
                 return self._halt(p, done, f"UNCONFIRMED ORDER: {e}", estimate, realized)
         return self._halt(p, done, f"no acceptable way out: {reason}", estimate, realized)
+
+    def _confirm_flat(self, out: Outcome) -> Outcome:
+        """Our books say nothing is held. Make sure the exchange agrees; its position list lags by a moment."""
+        tickers, left = [leg.ticker for leg in out.package.legs], None
+        for pause in (0, 0.5, 1, 2, 4, 8):
+            self._sleep(pause)
+            try:
+                left = self.exchange.held(tickers)
+            except (ApiError, UnknownOutcome):
+                continue
+            if not left:
+                return out
+        seen = "its positions could not be read" if left is None else "it shows " + ", ".join(f"{q:f} {t}" for t, q in left.items())
+        return replace(out, status="halted", reason=f"{out.reason}. Nothing should be held, but {seen}. Check your account.")
 
     def _sale_plan(self, done: Sequence[Bought], markets: Mapping[str, Market], budget: Decimal) -> Optional["SalePlan"]:
         """What can be sold right now at prices that keep the total loss within the budget."""
