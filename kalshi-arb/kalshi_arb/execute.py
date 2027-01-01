@@ -5,7 +5,8 @@ The protocol keeps that risk small and known in advance:
   1. Re-read all legs' books in one call and re-verify the profit at those prices.
   2. Work out what it would cost to sell back a half-filled package right now. Skip or shrink if above the cap.
   3. Send fill-or-kill orders one by one, the leg most likely to fail first: if it fails, nothing was bought.
-  4. If a later leg fails, take the cheapest way out: finish the package, or sell what was bought.
+  4. If a later leg fails, finish the package or sell what was bought, whichever loses less. For the first ten
+     seconds only exits within the loss cap are taken; after that, up to half of the money at stake.
   5. If neither works, halt and tell the operator exactly what is held.
 """
 from __future__ import annotations
@@ -21,8 +22,8 @@ from .api import ApiError, Client, UnknownOutcome
 from .engine import Limits
 from .feed import apply_orderbook
 from .fees import FeeModel
-from .model import Leg, Level, Market, Package, Side
-from .money import ONE, ZERO, dec
+from .model import FeeSpec, Leg, Level, Market, Package, ParsedRule, Side, YesSet
+from .money import ONE, ZERO, ceil_to, dec
 from .verify import leg_outlay_bound, verify
 
 
@@ -33,6 +34,7 @@ class Fill:
     qty: Decimal
     value: Decimal
     fee: Decimal
+    estimated: bool = False     # the exchange's own figures were lost, so this is valued at the order's limit
 
 
 NOTHING = Fill(ZERO, ZERO, ZERO)
@@ -84,9 +86,9 @@ class PaperExchange:
 
     name = "paper"
 
-    def __init__(self, client: Client, fees: FeeModel) -> None:
+    def __init__(self, client: Client, fees: FeeModel, bought: Optional[Dict[str, Decimal]] = None) -> None:
         self.client, self.fees = client, fees
-        self.bought: Dict[str, Decimal] = {}
+        self.bought: Dict[str, Decimal] = dict(bought or {})
 
     def books(self, tickers: Sequence[str]) -> Dict[str, Mapping[str, Any]]:
         return self.client.orderbooks(tickers)
@@ -157,45 +159,62 @@ class KalshiExchange:
         return body
 
     def buy(self, market: Market, side: Side, qty: Decimal, limit: Decimal) -> Fill:
-        return self._send(market, self.order_body(market.ticker, True, side, qty, limit), side)
+        return self._send(market, self.order_body(market.ticker, True, side, qty, limit), side, True)
 
     def sell(self, market: Market, side: Side, qty: Decimal, limit: Decimal) -> Fill:
-        return self._send(market, self.order_body(market.ticker, False, side, qty, limit), side)
+        return self._send(market, self.order_body(market.ticker, False, side, qty, limit), side, False)
 
-    def _send(self, market: Market, body: Dict[str, Any], side: Side) -> Fill:
+    def _send(self, market: Market, body: Dict[str, Any], side: Side, buying: bool) -> Fill:
         try:
             r = self.client.create_order(body)
-        except UnknownOutcome:
-            return self._look_up(market, body, side)
-        qty = dec(r["fill_count"])
-        if qty <= 0:
-            return NOTHING
-        yes_price, fee = dec(r["average_fill_price"]), dec(r.get("average_fee_paid") or "0")
+            qty = dec(r["fill_count"])
+            if qty <= 0:
+                return NOTHING
+            yes_price, fee = dec(r["average_fill_price"]), dec(r.get("average_fee_paid") or "0")
+        except (UnknownOutcome, KeyError, TypeError, ValueError, ArithmeticError):
+            return self._look_up(market, body, side, buying)      # no usable answer: find out instead of guessing
         return Fill(qty, qty * (yes_price if side is Side.YES else ONE - yes_price), qty * fee)
 
-    def _look_up(self, market: Market, body: Dict[str, Any], side: Side) -> Fill:
-        """The reply was lost. Ask the exchange what happened; neither order type can stay open."""
+    def _look_up(self, market: Market, body: Dict[str, Any], side: Side, buying: bool) -> Fill:
+        """Ask the exchange what became of an order. Neither order type can stay open, so the answer is final.
+
+        If the order list does not show it, the position does: these markets were empty before the package began.
+        """
+        limit = dec(body["price"]) if side is Side.YES else ONE - dec(body["price"])
+
+        def at_limit(qty: Decimal, fee: Decimal) -> Fill:
+            return Fill(qty, qty * limit, fee, estimated=True) if qty > 0 else NOTHING
+
+        seen_nothing = 0
         for pause in (0.5, 1, 2, 4, 8):
             self._sleep(pause)
             try:
                 o = self.client.find_order(market.ticker, body["client_order_id"])
-            except (ApiError, UnknownOutcome):
+                if o is not None:
+                    if o.get("status") in ("executed", "canceled"):
+                        return at_limit(dec(o["fill_count_fp"]), dec(o["taker_fees_dollars"]))
+                    continue
+                now = abs(self.held([market.ticker]).get(market.ticker, ZERO))
+                filled = now if buying else dec(body["count"]) - now
+                if filled > 0:
+                    return at_limit(filled, self.fees_at(market, filled, limit))
+                seen_nothing += 1
+            except (ApiError, UnknownOutcome, KeyError, TypeError, ValueError, ArithmeticError):
                 continue
-            if o is not None and o.get("status") in ("executed", "canceled"):
-                qty = dec(o["fill_count_fp"])
-                if qty <= 0:
-                    return NOTHING
-                # Fills are at the limit or better, so the limit never understates a cost or overstates a sale.
-                limit = dec(body["price"]) if side is Side.YES else ONE - dec(body["price"])
-                return Fill(qty, qty * limit, dec(o["taker_fees_dollars"]))
+        if seen_nothing >= 2:
+            return NOTHING      # for 15 seconds neither an order nor a position appeared: it was never placed
         raise UnknownOutcome(f"{market.ticker}: order {body['client_order_id']} could not be confirmed either way")
+
+    @staticmethod
+    def fees_at(market: Market, qty: Decimal, price: Decimal) -> Decimal:
+        return FeeModel().rate(market.fee) * qty * price * (ONE - price)
 
 
 @dataclass(frozen=True)
 class RiskLimits:
     max_open_outlay: Decimal = Decimal("100")     # money tied up in unsettled packages
-    max_rescue_loss: Decimal = Decimal("1.00")    # most a half-filled package may cost to get out of, estimated up front
-    max_daily_loss: Decimal = Decimal("3.00")     # stop for the day after losing this much on rescues
+    max_rescue_loss: Decimal = Decimal("1.00")    # planned cap on getting out of a half-filled package
+    max_daily_loss: Decimal = Decimal("3.00")     # stop for the day after losing this much, for any reason
     min_seconds_to_close: int = 60
 
 
@@ -213,10 +232,11 @@ class Outcome:
 
 
 Bought = Tuple[Leg, Fill]
-RESCUE_PAUSES = (0, 0.1, 0.2, 0.5, 1, 2, 3, 5, 8)     # seconds before each attempt to get out of a half-filled package
-# Refusals that simply mean "not this time". Anything else (bad key, no permission, no cash) will repeat, so stop.
-TRANSIENT = {"fill_or_kill_insufficient_resting_volume", "market_inactive", "trading_is_paused", "exchange_is_paused",
-             "too_many_requests"}
+RESCUE_PAUSES = (0, 0.1, 0.2, 0.3, 0.4, 1, 1, 2, 2, 3, 5, 5, 10, 10)   # seconds before each attempt to get out
+PATIENT_ATTEMPTS = 10                                                 # attempts that insist on the loss cap
+NOT_ENOUGH = "fill_or_kill_insufficient_resting_volume"
+# Refusals that mean "not this time". Anything else (bad key, no permission, no cash) will repeat, so the bot stops.
+TRANSIENT = {NOT_ENOUGH, "market_inactive", "trading_is_paused", "exchange_is_paused", "too_many_requests"}
 
 
 def _spent(done: Sequence[Bought]) -> Decimal:
@@ -225,9 +245,11 @@ def _spent(done: Sequence[Bought]) -> Decimal:
 
 class Executor:
     def __init__(self, exchange: Exchange, fees: FeeModel, limits: Limits, risk: RiskLimits = RiskLimits(),
-                 now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
-                 sleep: Callable[[float], None] = time.sleep) -> None:
+                 now: Callable[[], datetime] = lambda: datetime.now(timezone.utc), sleep: Callable[[float], None] = time.sleep,
+                 recheck: Optional[Callable[[Sequence[str]], Dict[str, Market]]] = None) -> None:
+        """recheck(tickers) re-reads the markets' own records, so a changed strike, fee, status or close is noticed."""
         self.exchange, self.fees, self.limits, self.risk, self.now, self._sleep = exchange, fees, limits, risk, now, sleep
+        self.recheck = recheck
 
     # ---- planning ----------------------------------------------------------------------------------------------
     def _refresh(self, markets: Mapping[str, Market], tickers: Sequence[str]) -> Dict[str, Market]:
@@ -252,7 +274,8 @@ class Executor:
             total += cost + fee - sale[0] + self.fees.rate(m.fee) * leg.qty * avg * (ONE - avg) + Decimal("0.01")
         return total
 
-    def plan(self, package: Package, markets: Mapping[str, Market]) -> Tuple[Optional[Package], Dict[str, Market], str, Decimal]:
+    def plan(self, package: Package, markets: Mapping[str, Market],
+             cap: Decimal) -> Tuple[Optional[Package], Dict[str, Market], str, Decimal]:
         """Re-price the package on fresh books. Returns (package in sending order, books, reason if None, rescue loss)."""
         fresh = self._refresh(markets, [leg.ticker for leg in package.legs])
 
@@ -263,15 +286,15 @@ class Executor:
         qty = min([package.legs[0].qty, *(room(leg) for leg in legs)]).to_integral_value(rounding=ROUND_FLOOR)
         if qty < 1:
             return None, fresh, "prices moved before we could act", ZERO
-        sized = tuple(replace(leg, qty=qty) for leg in legs)
-        loss = self._worst_rescue(sized, fresh)
-        if loss is None:
-            return None, fresh, "no way to sell back a half-filled package", ZERO
-        if loss > self.risk.max_rescue_loss:
-            qty = (qty * self.risk.max_rescue_loss / loss).to_integral_value(rounding=ROUND_FLOOR)
-            sized = tuple(replace(leg, qty=qty) for leg in legs) if qty >= 1 else ()
-            loss = self._worst_rescue(sized, fresh) if sized else None
-            if loss is None or loss > self.risk.max_rescue_loss:
+        while True:
+            sized = tuple(replace(leg, qty=qty) for leg in legs)
+            loss = self._worst_rescue(sized, fresh)
+            if loss is None:
+                return None, fresh, "no way to sell back a half-filled package", ZERO
+            if loss <= cap:
+                break
+            qty = min(qty - 1, (qty * cap / loss).to_integral_value(rounding=ROUND_FLOOR))
+            if qty < 1:
                 return None, fresh, "a half-filled package could lose more than the cap", ZERO
         verdict = verify(sized, package.group, fresh, self.fees)
         if verdict.worst_profit < self.limits.min_profit or verdict.worst_profit < self.limits.min_edge * qty:
@@ -285,119 +308,212 @@ class Executor:
         return max([ZERO, *(x for x in losses if x is not None)])
 
     # ---- trading -----------------------------------------------------------------------------------------------
-    def execute(self, package: Package, markets: Mapping[str, Market], open_outlay: Decimal = ZERO) -> Outcome:
+    def _too_late(self, p: Package) -> bool:
+        return (p.group.close_time - self.now()).total_seconds() < self.risk.min_seconds_to_close
+
+    def execute(self, package: Package, markets: Mapping[str, Market], open_outlay: Decimal = ZERO,
+                rescue_cap: Optional[Decimal] = None) -> Outcome:
+        """Try to buy the package. rescue_cap lowers the usual loss cap, e.g. to what is left of today's allowance.
+
+        Never raises for anything the exchange or the network does: the outcome says what happened and what is held.
+        """
+        cap = self.risk.max_rescue_loss if rescue_cap is None else min(rescue_cap, self.risk.max_rescue_loss)
+        try:
+            obstacle = self._obstacle(package, markets, open_outlay)
+            if obstacle is not None:
+                return obstacle
+            # Nothing slow may come between this price check and the first order.
+            planned, fresh, reason, estimate = self.plan(package, markets, cap)
+        except ApiError as e:
+            return Outcome("halted" if e.status in (401, 403) else "missed", f"nothing was bought: {e}", package)
+        except UnknownOutcome as e:
+            return Outcome("missed", f"nothing was bought: {e}", package)
+        if planned is None:
+            return Outcome("missed", reason, package)
+        if self._too_late(package):
+            return Outcome("skipped", "too close to the market's close", planned)
+        done: List[Bought] = []
+        try:
+            return self._buy_all(planned, fresh, done, estimate)
+        except Exception as e:      # whatever happens, never lose track of what was bought
+            return self._halt(planned, done, f"unexpected {type(e).__name__}: {e}", estimate)
+
+    def _obstacle(self, package: Package, markets: Mapping[str, Market], open_outlay: Decimal) -> Optional[Outcome]:
+        """Any reason not to trade this package at all."""
+        tickers = [leg.ticker for leg in package.legs]
         if not package.strict:
             return Outcome("skipped", "depends on an assumption the rules do not guarantee", package)
-        if (package.group.close_time - self.now()).total_seconds() < self.risk.min_seconds_to_close:
+        if self._too_late(package):
             return Outcome("skipped", "too close to the market's close", package)
         if open_outlay + package.verdict.outlay > self.risk.max_open_outlay:
             return Outcome("skipped", "limit on money tied up reached", package)
-        if self.exchange.held([leg.ticker for leg in package.legs]):
+        if self.exchange.held(tickers):
             return Outcome("skipped", "account already holds one of these markets", package)
         cash = self.exchange.cash()
         if cash is not None and cash < package.verdict.outlay:
             return Outcome("skipped", f"not enough cash on this exchange shard (${cash})", package)
+        if self.recheck is not None:
+            current = self.recheck(tickers)
+            for t in tickers:
+                old, new = markets[t], current.get(t)
+                if new is None or new.status != "active" or (new.rule, new.close_time, new.fee) != (old.rule, old.close_time, old.fee):
+                    return Outcome("missed", f"{t} changed or paused since the market list was read", package)
+        return None
 
-        # Nothing slow may come between this price check and the first order.
-        planned, fresh, reason, estimate = self.plan(package, markets)
-        if planned is None:
-            return Outcome("missed", reason, package)
-        done: List[Bought] = []
-        for i, leg in enumerate(planned.legs):
+    def _buy_all(self, p: Package, fresh: Dict[str, Market], done: List[Bought], estimate: Decimal) -> Outcome:
+        for i, leg in enumerate(p.legs):
+            code = ""
             try:
                 fill = self.exchange.buy(fresh[leg.ticker], leg.side, leg.qty, leg.price)
             except ApiError as e:
-                fill, reason = NOTHING, f"{leg.ticker} {leg.side.value}: {e.code}"
-                if not done and e.code not in TRANSIENT:
-                    return Outcome("halted", f"the exchange refuses orders, nothing was bought: {e}", planned, estimated_rescue=estimate)
+                fill, code = NOTHING, e.code
+                if not done and code not in TRANSIENT:
+                    return Outcome("halted", f"the exchange refuses orders, nothing was bought: {e}", p, estimated_rescue=estimate)
             except UnknownOutcome as e:
-                done.append((leg, Fill(leg.qty, leg.cost, ZERO)))
-                return Outcome("halted", f"UNCONFIRMED ORDER, check your account: {e}", planned, done, estimated_rescue=estimate)
+                return self._halt(p, done, f"UNCONFIRMED ORDER for {leg.qty:f} {leg.side.value.upper()} {leg.ticker}: {e}", estimate)
             if fill.qty > 0:
                 done.append((replace(leg, qty=fill.qty), fill))
             if fill.qty < leg.qty:
                 if not done:
-                    return Outcome("missed", reason or "first leg did not fill", planned, estimated_rescue=estimate)
-                return self._rescue(planned, done, list(planned.legs[i:]), fresh, reason or "leg did not fill", estimate)
-        return self._settle_up(planned, done, fresh, "all legs filled", estimate)
+                    return Outcome("missed", code or "first leg did not fill", p, estimated_rescue=estimate)
+                return self._rescue(p, done, list(p.legs[i:]), fresh, f"{leg.ticker} {leg.side.value}: {code or 'did not fill'}",
+                                    code, estimate)
+        return self._settle_up(p, done, fresh, "all legs filled", estimate)
+
+    def _halt(self, p: Package, done: List[Bought], why: str, estimate: Decimal, realized: Decimal = ZERO) -> Outcome:
+        """Stop and say exactly what is held. Counts the worst case of the held legs as a loss."""
+        if not done:
+            return Outcome("halted", f"{why}. Check your account.", p, realized=realized, estimated_rescue=estimate)
+        names = ", ".join(f"{leg.qty:f} {leg.side.value.upper()} {leg.ticker}" for leg, _ in done)
+        worst = verify([leg for leg, _ in done], p.group, _quotes_not_needed(p, done), self.fees).worst_payoff - _spent(done)
+        return Outcome("halted", f"HOLDING {names} ({why}). Check your account and sell by hand if needed.", p, done, realized,
+                       guaranteed=min(ZERO, worst), estimated_rescue=estimate)
 
     def _settle_up(self, p: Package, done: List[Bought], markets: Mapping[str, Market], reason: str, estimate: Decimal) -> Outcome:
         """Every leg is held. What is locked in now follows from what was actually paid."""
-        paid = _spent(done)
-        verdict = verify([leg for leg, _ in done], p.group, markets, self.fees)
-        profit = verdict.worst_payoff - paid
+        profit = verify([leg for leg, _ in done], p.group, markets, self.fees).worst_payoff - _spent(done)
         out = Outcome("locked" if profit >= 0 else "rescued", reason, p, done, guaranteed=profit, estimated_rescue=estimate)
-        if paid > verdict.outlay:
-            out.status, out.reason = "halted", f"paid ${paid}, above the ${verdict.outlay} bound: the fee model is wrong"
+        for leg, f in done:
+            avg = f.value / f.qty
+            ceiling = self.fees.order_fee_bound(f.qty, avg, markets[leg.ticker].fee, False) + f.qty * Decimal("0.0001")
+            if not f.estimated and f.fee > ceiling:
+                out.status = "halted"
+                out.reason = f"{leg.ticker} charged a ${f.fee} fee, expected at most ${ceiling:.4f}: the fee model is wrong"
         return out
 
-    def _rescue(self, p: Package, done: List[Bought], missing: List[Leg], markets: Mapping[str, Market], reason: str,
+    # ---- getting out of a half-filled package --------------------------------------------------------------------
+    def _rescue(self, p: Package, done: List[Bought], missing: List[Leg], markets: Mapping[str, Market], reason: str, code: str,
                 estimate: Decimal) -> Outcome:
-        """At least one leg is held and one is not. Finish or sell back, whichever loses less at current prices."""
-        realized = ZERO
-        finishable = all(leg.qty == p.legs[0].qty for leg, _ in done)
-        for pause in RESCUE_PAUSES:
+        """At least one leg is held and one is not. Finish or sell back, whichever loses less, within a budget."""
+        realized, stop = ZERO, code if code and code not in TRANSIENT else ""
+        can_finish = code in ("", NOT_ENOUGH, "too_many_requests") and all(leg.qty == p.legs[0].qty for leg, _ in done)
+        prefer_sale = False
+        for attempt, pause in enumerate(RESCUE_PAUSES):
             self._sleep(pause)
             try:
                 fresh = self._refresh(markets, [leg.ticker for leg in p.legs])
-                undo = self._undo_cost(done, fresh)
-                finish = self._finish_cost(p, done, missing, fresh) if finishable else None
-                if finish is not None and (undo is None or finish[0] <= undo):
+            except (ApiError, UnknownOutcome):
+                continue        # a failed read leaves nothing outstanding
+            cap = self.risk.max_rescue_loss
+            budget = (cap if attempt < PATIENT_ATTEMPTS else max(cap, _spent(done) / 2)) + realized
+            finish = self._finish_cost(p, done, missing, fresh) if can_finish else None
+            if finish is not None and finish[0] > budget:
+                finish = None
+            sale = self._sale_plan(done, fresh, budget)
+            try:
+                if finish is not None and (sale is None or not (prefer_sale or sale.complete and sale.loss < finish[0])):
                     leg = finish[1]
                     fill = self.exchange.buy(fresh[leg.ticker], leg.side, leg.qty, leg.price)
+                    prefer_sale = fill.qty < leg.qty
                     if fill.qty > 0:
                         done.append((replace(leg, qty=fill.qty), fill))
-                        finishable = fill.qty == leg.qty
+                        can_finish = fill.qty == leg.qty
                         missing = missing[1:]
-                    if finishable and not missing:
-                        return self._settle_up(p, done, fresh, f"finished late ({reason})", estimate)
-                elif undo is not None:
-                    finishable = False
-                    while done:
-                        leg, bought = done[0]
-                        quote = sale_value(fresh[leg.ticker], leg.side, leg.qty)
-                        sold = self.exchange.sell(fresh[leg.ticker], leg.side, leg.qty, quote[1]) if quote else NOTHING
+                        if can_finish and not missing:
+                            return self._settle_up(p, done, fresh, f"finished late ({reason})", estimate)
+                elif sale is not None:
+                    prefer_sale = False
+                    for ticker, side, floor in sale.orders:
+                        i = next(k for k, (leg, _) in enumerate(done) if (leg.ticker, leg.side) == (ticker, side))
+                        leg, bought = done[i]
+                        sold = self.exchange.sell(fresh[ticker], side, leg.qty, floor)
+                        if sold.qty <= 0:
+                            continue
+                        can_finish = False
                         share = sold.qty / leg.qty
                         realized += sold.value - sold.fee - share * (bought.value + bought.fee)
-                        if sold.qty < leg.qty:
-                            rest = leg.qty - sold.qty
-                            done[0] = (replace(leg, qty=rest), Fill(rest, bought.value * (1 - share), bought.fee * (1 - share)))
-                            break
-                        done.pop(0)
+                        rest = leg.qty - sold.qty
+                        if rest > 0:
+                            done[i] = (replace(leg, qty=rest), replace(bought, qty=rest, value=bought.value * (1 - share), fee=bought.fee * (1 - share)))
+                        else:
+                            done.pop(i)
                     if not done:
-                        return Outcome("rescued", f"sold back ({reason})", p, realized=realized, estimated_rescue=estimate)
+                        out = Outcome("rescued", f"sold back ({reason})", p, realized=realized, estimated_rescue=estimate)
+                        if stop:
+                            out.status, out.reason = "halted", f"sold back, nothing is held, but the exchange refuses orders ({stop})"
+                        return out
             except ApiError as e:
-                reason = f"{reason}; then {e.code}"
+                reason, prefer_sale = f"{reason}; then {e.code}", finish is not None and not prefer_sale
+                if e.code not in (NOT_ENOUGH, "too_many_requests"):
+                    can_finish = can_finish and sale is not None and not prefer_sale
+                    stop = stop or ("" if e.code in TRANSIENT else e.code)
             except UnknownOutcome as e:
-                return Outcome("halted", f"UNCONFIRMED ORDER, check your account: {e}", p, done, realized, estimated_rescue=estimate)
-        names = ", ".join(f"{leg.qty:f} {leg.side.value.upper()} {leg.ticker}" for leg, _ in done)
-        return Outcome("halted", f"STUCK HOLDING {names} ({reason}). Sell it by hand.", p, done, realized, estimated_rescue=estimate)
+                return self._halt(p, done, f"UNCONFIRMED ORDER: {e}", estimate, realized)
+        return self._halt(p, done, f"no acceptable way out: {reason}", estimate, realized)
 
-    def _undo_cost(self, done: Sequence[Bought], markets: Mapping[str, Market]) -> Optional[Decimal]:
-        """Loss if everything bought so far is sold now. None if the bids cannot absorb it."""
-        total = _spent(done)
-        for leg, _ in done:
-            sale = sale_value(markets[leg.ticker], leg.side, leg.qty)
-            if sale is None:
-                return None
-            avg = sale[0] / leg.qty
-            total += self.fees.rate(markets[leg.ticker].fee) * leg.qty * avg * (ONE - avg) - sale[0]
-        return total
+    def _sale_plan(self, done: Sequence[Bought], markets: Mapping[str, Market], budget: Decimal) -> Optional["SalePlan"]:
+        """What can be sold right now at prices that keep the total loss within the budget."""
+        orders, loss, complete = [], ZERO, True
+        for leg, bought in done:
+            m = markets[leg.ticker]
+            rate = self.fees.rate(m.fee)
+            floor = (bought.value + bought.fee - budget / len(done)) / leg.qty + rate / 4
+            tick = min((b.step for b in m.bands), default=Decimal("0.01"))
+            floor = max(Decimal("0.01"), ceil_to(floor, max(tick, Decimal("0.01"))))
+            need, got = leg.qty, ZERO
+            for lv in bids_for(m, leg.side):
+                if lv.price < floor or need <= 0:
+                    break
+                take = min(need, lv.size)
+                got, need = got + take * lv.price, need - take
+            sold = leg.qty - need
+            complete = complete and need <= 0
+            if sold > 0:
+                avg = got / sold
+                loss += sold / leg.qty * (bought.value + bought.fee) - got + rate * sold * avg * (ONE - avg)
+                orders.append((leg.ticker, leg.side, floor))
+        return SalePlan(loss, complete, orders) if orders else None
 
     def _finish_cost(self, p: Package, done: Sequence[Bought], missing: Sequence[Leg],
                      markets: Mapping[str, Market]) -> Optional[Tuple[Decimal, Leg]]:
         """(Worst-case loss if the missing legs are bought at today's prices, the next leg to buy). None if impossible."""
-        extra, bound = [], ZERO
+        extra, cost = [], ZERO
         for leg in missing:
+            m = markets[leg.ticker]
             need, limit = leg.qty, None
-            for lv in markets[leg.ticker].asks(leg.side):
-                need -= lv.size
+            for lv in m.asks(leg.side):
+                take = min(need, lv.size)
+                cost += take * lv.price + self.fees.rate(m.fee) * take * lv.price * (ONE - lv.price)
+                need -= take
                 if need <= 0:
                     limit = lv.price
                     break
             if limit is None:
                 return None
             extra.append(replace(leg, price=limit))
-            bound += sum(leg_outlay_bound(extra[-1], markets[leg.ticker], self.fees), ZERO)
         payoff = verify([leg for leg, _ in done] + extra, p.group, markets, self.fees).worst_payoff
-        return _spent(done) + bound - payoff, extra[0]
+        return _spent(done) + cost + Decimal("0.01") * len(extra) - payoff, extra[0]
+
+
+@dataclass(frozen=True)
+class SalePlan:
+    loss: Decimal                                    # expected loss on what can be sold, fees included
+    complete: bool                                   # everything held can be sold
+    orders: List[Tuple[str, Side, Decimal]]          # ticker, side, lowest acceptable price
+
+
+def _quotes_not_needed(p: Package, done: Sequence[Bought]) -> Dict[str, Market]:
+    """verify() wants a market per leg for its fee; when only the payoff matters any fee structure will do."""
+    at = p.group.close_time
+    rule = ParsedRule("", at, "", YesSet.greater(ZERO), None, "")
+    return {leg.ticker: Market(leg.ticker, "", "", "", "", None, at, FeeSpec("quadratic", ZERO), rule) for leg, _ in done}

@@ -1,8 +1,8 @@
 """Turn Kalshi rule text into an exact payoff definition, or refuse.
 
-Every pattern must match the WHOLE rule sentence. Unknown wording returns None and the market is ignored: if the
-exchange changes a rule, this tool stops trading that market instead of guessing. Strikes and times found in the
-text must also agree with the structured fields the API returns.
+Both the main rule and the explanatory text below it must match a known wording from start to end. Unknown wording
+returns None and the market is ignored: if the exchange changes a rule, this tool stops trading that market instead
+of guessing. Strikes and times found in the text must also agree with each other and with the API's own fields.
 """
 from __future__ import annotations
 
@@ -55,8 +55,39 @@ _BTC_PATH = _rx(rf"If the trimmed mean of the CF BRTI for BTC is (?P<op>above|be
 _METAL_PATH = _rx(rf"If any one-minute closing price for {_METAL} published by Pyth - [A-Za-z]+ is strictly (?P<op>above|below) "
                   rf"(?P<a>{_NUM}) per ounce (?P<since>after {_TIME} on {_DATE}) and before (?P<t1>{_TIME}) on (?P<date>{_DATE})")
 
-_ROUNDED = re.compile(r"rounded to the nearest (\d) decimal places?\b", re.IGNORECASE)
-_ROUND_TWO = re.compile(r"Round the closing price in US dollars per troy ounce to two decimal places\.", re.IGNORECASE)
+# The explanatory text (rules_secondary). It defines what is averaged, how it is rounded and what happens without data,
+# so a single changed word must be enough to refuse the market.
+_lit = re.escape
+_NOTE_BTC = re.compile(
+    _lit("Not all cryptocurrency price data is the same. While checking a source like Google or Coinbase may help guide your "
+         "decision, the price used to determine this market is based on CF Benchmarks' corresponding Real Time Index (RTI). At the "
+         "last minute before expiration, 60 RTI prices are collected. The official and final value is the average of these prices")
+    + r"(?:, rounded to the nearest (?P<dp>\d) decimal places)?\.")
+_NOTE_BTC_THREE_WAY = re.compile(
+    _lit("The settlement price is the simple average of the 60 one-second readings of CF Benchmarks' Bitcoin Real-Time Index (BRTI) "
+         "in the minute before ") + rf"(?P<t1>{_TIME})" + _lit(" on the specified date."))
+_NOTE_BTC_PATH = re.compile(
+    _lit("For each minute after issuance and before the cutoff, discard the highest and lowest 20% of CF Benchmarks' BRTI values for "
+         "BTC in that minute and average the remaining 60%. If any minute's trimmed mean is ") + "(?P<op>above|below)"
+    + _lit(" the strike, the market resolves to Yes even if the price later reverses. If data is unavailable or incomplete at "
+           "expiration, affected strikes resolve to No."))
+_NOTE_METAL = re.compile(
+    r"The settlement value is rounded to the nearest (?P<dp>\d) decimal places\. "
+    + _lit("When confirming the settlement value, note the close price for the 1-minute candlestick at a given time is the price at "
+           "the end of the immediately preceding one-minute interval. For example, the candlestick timestamped 4:59 PM reflects "
+           "trading during 4:59:00 PM to 4:59:59 PM and closes at 5:00:00 PM. If no data is published by the specified source agency "
+           "for the specified time, then the most recently available published data will be used to resolve the market.") + "(?: NA)?")
+_NOTE_METAL_THREE_WAY = re.compile(
+    _lit("Use the 4:59 PM ET one-minute candle on Pyth Network's Metal.Index.") + "(?P<feed>1OZGOLD|SILVER)"
+    + _lit("/USD feed, which closes at 5 PM ET. Round the closing price in US dollars per troy ounce to two decimal places. The middle "
+           "range includes both endpoints. Earlier price moves do not count. Use a formal correction for a technical error issued "
+           "within 24 hours of publication. If a system fault is acknowledged within 24 hours, use the delayed price if published "
+           "within one week. If no price is published or expected within a week, use the most recent available data under the full "
+           "rules."))
+_NOTE_METAL_PATH = re.compile(
+    r"Settlement uses the close of each one-minute candlestick from Pyth - [A-Za-z]+ \([A-Za-z]+\.Index\.\w+/USD, feed \d+\)\. An "
+    rf"ounce is a troy ounce\. A candle counts if it closes (?P<since>after {_TIME} on {_DATE}) and before (?P<t1>{_TIME}) on "
+    rf"(?P<date>{_DATE})\. The same window applies to every strike\.")
 _MONTHS = {m: i + 1 for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split())}
 
 
@@ -135,20 +166,19 @@ def parse_rule(market: Mapping[str, Any], terms_url: str) -> Optional[ParsedRule
     terms = TERMS.get((terms_url or "").rsplit("/", 1)[-1])
     if terms is None:
         return None
-    primary, secondary = _clean(market.get("rules_primary")), _clean(market.get("rules_secondary"))
-    stated = _ROUNDED.search(secondary)
-    rounding = Decimal(1).scaleb(-int(stated.group(1))) if stated else None
-    if rounding is None and _ROUND_TWO.search(secondary):
-        rounding = CENT
+    primary, note = _clean(market.get("rules_primary")), _clean(market.get("rules_secondary"))
 
-    def at_strike(m: "re.Match[str]", number: str, grid: Optional[Decimal], family: str, window: str = "") -> Optional[ParsedRule]:
+    def grid(n: "re.Match[str]") -> Optional[Decimal]:
+        return Decimal(1).scaleb(-int(n["dp"])) if n["dp"] else None
+
+    def at_strike(m: "re.Match[str]", number: str, rounding: Optional[Decimal], family: str, window: str = "") -> Optional[ParsedRule]:
         instant = eastern_to_utc(m["t1"], m["date"])
         yes = _strikes(m["op"].lower(), m["a"], m.groupdict().get("b"))
         if instant is None or yes is None or not _fields_agree(yes, market):
             return None
-        return ParsedRule(number, instant, window, yes, grid, family)
+        return ParsedRule(number, instant, window, yes, rounding, family)
 
-    def at_target(m: "re.Match[str]", number: str) -> Optional[ParsedRule]:
+    def at_target(m: "re.Match[str]", number: str, rounding: Optional[Decimal]) -> Optional[ParsedRule]:
         instant, floor = eastern_to_utc(m["t1"], m["date"]), market.get("floor_strike")
         if instant is None or floor is None or rounding is None:
             return None
@@ -157,33 +187,35 @@ def parse_rule(market: Mapping[str, Any], terms_url: str) -> Optional[ParsedRule
         # The target is itself a measured average shown rounded, so its exact position is uncertain by one grid step.
         return ParsedRule(number, instant, "", YesSet.at_least(dec(floor)), rounding, terms, strike_fuzz=rounding)
 
+    def both(rule: "re.Pattern[str]", text: "re.Pattern[str]"):
+        m, n = rule.fullmatch(primary), text.fullmatch(note)
+        return (m, n) if m and n else None
+
+    same = lambda x, y: x.upper() == y.upper()
     if terms in ("btc", "crypto"):
-        m = _BTC_AT.fullmatch(primary)
-        if m:
-            return at_strike(m, "BTC 60s BRTI average", rounding, terms) if m["t1"].upper() == m["t2"].upper() else None
-        m = _BTC_THREE_WAY.fullmatch(primary)
-        if m:
-            return at_strike(m, "BTC 60s BRTI average", rounding, terms + "-3way")
-        m = _BTC_TARGET.fullmatch(primary)
-        if m:
-            return at_target(m, "BTC 60s BRTI average")
-    elif terms == "commodities" and rounding is not None:
-        m = _METAL_AT.fullmatch(primary)
-        if m:
-            return at_strike(m, f"{m['metal'].lower()} 1-min Pyth close", rounding, terms)
-        m = _METAL_TARGET.fullmatch(primary)
-        if m:
-            return at_target(m, f"{m['metal'].lower()} 1-min Pyth close") if m["metal"].lower() == m["metal2"].lower() else None
-        m = _METAL_THREE_WAY.fullmatch(primary)
-        if m:
-            return at_strike(m, f"{m['metal'].lower()} 1-min Pyth close", rounding, terms + "-3way")
-    elif terms in ("crypto-minmax", "commodities-minmax"):
-        m = _BTC_PATH.fullmatch(primary) if terms == "crypto-minmax" else _METAL_PATH.fullmatch(primary)
-        if m:
+        figure = "BTC 60s BRTI average"
+        if f := both(_BTC_AT, _NOTE_BTC):
+            return at_strike(f[0], figure, grid(f[1]), terms) if same(f[0]["t1"], f[0]["t2"]) else None
+        if f := both(_BTC_TARGET, _NOTE_BTC):
+            return at_target(f[0], figure, grid(f[1]))
+        if f := both(_BTC_THREE_WAY, _NOTE_BTC_THREE_WAY):
+            return at_strike(f[0], figure, None, terms + "-3way") if same(f[0]["t1"], f[1]["t1"]) else None
+    elif terms == "commodities":
+        if f := both(_METAL_AT, _NOTE_METAL):
+            return at_strike(f[0], f"{f[0]['metal'].lower()} 1-min Pyth close", grid(f[1]), terms)
+        if f := both(_METAL_TARGET, _NOTE_METAL):
+            return at_target(f[0], f"{f[0]['metal'].lower()} 1-min Pyth close", grid(f[1])) if same(f[0]["metal"], f[0]["metal2"]) else None
+        if f := both(_METAL_THREE_WAY, _NOTE_METAL_THREE_WAY):
+            metal = f[0]["metal"].lower()
+            if not same(f[0]["t1"], "5 PM ET") or {"1OZGOLD": "gold", "SILVER": "silver"}[f[1]["feed"]] != metal:
+                return None
+            return at_strike(f[0], f"{metal} 1-min Pyth close", CENT, terms + "-3way")
+    else:
+        btc = terms == "crypto-minmax"
+        f = both(_BTC_PATH, _NOTE_BTC_PATH) if btc else both(_METAL_PATH, _NOTE_METAL_PATH)
+        if f and (same(f[0]["op"], f[1]["op"]) if btc else all(same(f[0][k], f[1][k]) for k in ("since", "t1", "date"))):
             # Extreme over a window. Only strikes of the same event that opened together watch the same window.
-            what = "BTC" if terms == "crypto-minmax" else m["metal"].lower()
-            kind = "high" if m["op"].lower() == "above" else "low"
-            since = m.groupdict().get("since") or ""
-            window = f"{kind}|{market.get('event_ticker')}|{market.get('open_time')}|{since}"
-            return at_strike(m, f"{what} {kind} over window", rounding, terms, window)
+            kind = "high" if f[0]["op"].lower() == "above" else "low"
+            window = f"{kind}|{market.get('event_ticker')}|{market.get('open_time')}|{'' if btc else f[0]['since']}"
+            return at_strike(f[0], f"{'BTC' if btc else f[0]['metal'].lower()} {kind} over window", None, terms, window)
     return None

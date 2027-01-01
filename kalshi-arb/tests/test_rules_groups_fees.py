@@ -9,7 +9,7 @@ from helpers import D, STD, fixture, series
 
 from kalshi_arb.feed import market_from_api, markets_from_events
 from kalshi_arb.fees import FeeModel, UnsupportedFee
-from kalshi_arb.groups import A_COMPLETE, build_groups
+from kalshi_arb.groups import A_COMPLETE, A_CORRECTION, A_ROUNDING, build_groups
 from kalshi_arb.model import FeeSpec, YesSet
 from kalshi_arb.rules import eastern_to_utc, parse_rule
 
@@ -55,6 +55,15 @@ def test_any_edit_to_the_wording_or_strike_is_refused():
              ("floor_strike", raw["floor_strike"] + 1), ("strike_type", "less"), ("cap_strike", D(99999))]
     for field, value in edits:
         assert parse_rule({**raw, field: value}, url) is None, field
+    note = raw["rules_secondary"]
+    for new in (note.replace("average of these prices", "median of these prices"), note + " If data is incomplete, this market resolves to No.",
+                note.replace("60 RTI prices", "30 RTI prices"), "", None, note[:-1] + ", truncated to the whole dollar."):
+        assert parse_rule({**raw, "rules_secondary": new}, url) is None, new
+    gold = DATA["open"]["KXGOLDTHRESHOLD"]["markets"][0]
+    terms = series("KXGOLDTHRESHOLD").terms_url
+    assert parse_rule(gold, terms)
+    assert parse_rule({**gold, "rules_secondary": gold["rules_secondary"] + " If no price is published, the market resolves to No."}, terms) is None
+    assert parse_rule({**gold, "rules_secondary": gold["rules_secondary"].replace("1OZGOLD", "SILVER")}, terms) is None
     assert parse_rule(raw, "https://assets.kalshi.com/contract_terms/NEW.pdf") is None
     assert market_from_api(e, {**raw, "market_type": "scalar"}, series("KXBTCD")) is None
 
@@ -87,15 +96,23 @@ def at_same_instant(name, like):
     return markets_from_events([e], series(name))
 
 
-def test_fifteen_minute_contract_is_never_certain_yes_next_to_hourly():
+def test_fifteen_minute_contract_never_joins_a_strict_group():
+    # Its own opening minute can lack data, which sends it to NO while every neighbour settles normally.
     (m15,) = at_same_instant("KXBTC15M", "3:00 AM EST on Dec 30")
-    groups = build_groups(load("KXBTCD") + [m15])
-    (g,) = [g for g in groups if len(g.views) > 1]
-    view = g.view_map()[m15.ticker]
-    assert view.sure is None                                       # incomplete data can send it to NO on its own
-    assert view.maybe.lo == m15.rule.yes.lo - D("0.02")
-    relaxed = [g for g in build_groups(load("KXBTCD") + [m15], relaxed=True) if g.assumptions]
-    assert relaxed[0].view_map()[m15.ticker].sure is not None and A_COMPLETE in relaxed[0].assumptions
+    strict = build_groups(load("KXBTCD") + [m15])
+    assert len(strict) == 1 and m15.ticker not in strict[0].view_map()
+    (relaxed,) = [g for g in build_groups(load("KXBTCD") + [m15], relaxed=True) if g.assumptions]
+    assert relaxed.assumptions == (A_ROUNDING, A_COMPLETE)
+    view = relaxed.view_map()[m15.ticker]
+    assert view.sure.lo == m15.rule.yes.lo + D("0.02") and view.maybe.lo == m15.rule.yes.lo - D("0.02")
+
+
+def test_five_and_fifteen_minute_pair_is_only_a_relaxed_lock():
+    (a,), (b,) = at_same_instant("KXBTC15M", "3:00 AM EST on Dec 30"), at_same_instant("KXBTC15M", "3:00 AM EST on Dec 30")
+    b.ticker = "KXBTC5M-X"
+    assert build_groups([a, b]) == []
+    (g,) = build_groups([a, b], relaxed=True)
+    assert g.assumptions == (A_COMPLETE,) and all(v.sure is not None for v in g.views)
 
 
 def test_metals_group_only_when_rules_and_timers_match():
@@ -105,8 +122,13 @@ def test_metals_group_only_when_rules_and_timers_match():
     # Same instant, but the three-way event words its fault handling differently: only together when relaxed.
     strict = build_groups(load("KXGOLDD") + load("KXGOLDTHRESHOLD"))
     assert all(len({t.split("-")[0] for t in g.view_map()}) == 1 for g in strict)
-    relaxed = build_groups(load("KXGOLDD") + load("KXGOLDTHRESHOLD"), relaxed=True)
-    assert any(len({t.split("-")[0] for t in g.view_map()}) == 2 and g.assumptions for g in relaxed)
+    relaxed = [g for g in build_groups(load("KXGOLDD") + load("KXGOLDTHRESHOLD"), relaxed=True) if g.assumptions]
+    assert [g.assumptions for g in relaxed] == [(A_CORRECTION,)]
+    assert {t.split("-")[0] for t in relaxed[0].view_map()} == {"KXGOLDD", "KXGOLDTHRESHOLD"}
+    other_feed = load("KXGOLDTHRESHOLD")
+    for m in other_feed:
+        m.source = "https://app.pyth.com/explore/Metal.XAU%2FUSD"
+    assert [g for g in build_groups(load("KXGOLDD") + other_feed, relaxed=True) if g.assumptions] == []
 
 
 def test_extreme_price_ladders_only_group_within_one_window():

@@ -158,5 +158,19 @@ def test_outlay_cap_and_whole_contracts():
     ms = [market("LOW", YesSet.greater(D(100)), "0.40", size="57.3"), market("HIGH", YesSet.greater(D(200)), None, "0.50", size="900")]
     (p,) = find_packages(group(ms), by_ticker(ms), FEES, WIDE)
     assert p.legs[0].qty == 57
-    (p,) = find_packages(group(ms), by_ticker(ms), FEES, Limits(max_outlay=D(20), min_profit=D("0.01")))
-    assert p.verdict.outlay <= 20 and p.legs[0].qty == p.legs[0].qty.to_integral_value() == 21
+    small = find_packages(group(ms), by_ticker(ms), FEES, Limits(max_outlay=D(20), min_profit=D("0.01")))
+    assert all(p.verdict.outlay <= 20 and p.legs[0].qty == p.legs[0].qty.to_integral_value() for p in small)
+    assert small[0].legs[0].qty == 21
+
+
+def test_packages_together_never_need_more_than_is_offered():
+    ms = [market("LOW", YesSet.greater(D(100)), "0.30", size=100), market("MID", YesSet.greater(D(150)), None, "0.50", size=10),
+          market("HIGH", YesSet.greater(D(200)), None, "0.52", size=100)]
+    wanted = {}
+    packages = find_packages(group(ms), by_ticker(ms), FEES, WIDE)
+    for p in packages:
+        for leg in p.legs:
+            wanted[(leg.ticker, leg.side)] = wanted.get((leg.ticker, leg.side), 0) + leg.qty
+    assert len(packages) == 2
+    assert all(q <= by_ticker(ms)[t].asks(side)[0].size for (t, side), q in wanted.items())
+    assert wanted[("LOW", Side.YES)] == 100

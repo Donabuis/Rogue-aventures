@@ -51,27 +51,34 @@ class Loop:
 
 
 def build_edges(group: Group, markets: Mapping[str, Market], fees: FeeModel, space: StateSpace,
-                skip: Iterable[Tuple[str, Side]] = ()) -> List[Edge]:
-    skipped, out = set(skip), []
+                used: Mapping[Tuple[str, Side], Decimal] = {}, banned: Iterable[Tuple[str, Side]] = ()) -> List[Edge]:
+    """One edge per market side, at the cheapest price level that still has a whole contract left after `used`."""
+    banned, out = set(banned), []
     for view in group.views:
         m = markets.get(view.ticker)
         if m is None or m.status != "active":
             continue
         for side, span in ((Side.YES, space.sure[view.ticker]), (Side.NO, space.maybe[view.ticker])):
-            levels = m.asks(side)
-            if not levels or (m.ticker, side) in skipped or (side is Side.YES and span is None):
+            if (m.ticker, side) in banned or (side is Side.YES and span is None):
                 continue
-            top = levels[0]
+            gone = used.get((m.ticker, side), ZERO)
+            for lv in m.asks(side):
+                left = lv.size - gone
+                gone = max(ZERO, gone - lv.size)
+                if left >= 1:
+                    break
+            else:
+                continue
             try:
-                c = fees.unit_cost(top.price, m.fee)
+                c = fees.unit_cost(lv.price, m.fee)
             except UnsupportedFee:
                 break
             w = -((-c.numerator * SCALE) // c.denominator)
             if side is Side.YES:
-                out.append(Edge(span[0], span[1], w, m.ticker, side, top.price, top.size))
+                out.append(Edge(span[0], span[1], w, m.ticker, side, lv.price, left))
             else:
                 u, v = span if span is not None else (0, 0)
-                out.append(Edge(v, u, w - SCALE, m.ticker, side, top.price, top.size))
+                out.append(Edge(v, u, w - SCALE, m.ticker, side, lv.price, left))
     return out
 
 
@@ -165,24 +172,28 @@ def size_package(group: Group, edges: Sequence[Edge], markets: Mapping[str, Mark
 
 def find_packages(group: Group, markets: Mapping[str, Market], fees: FeeModel, limits: Limits,
                   max_packages: int = 5) -> List[Package]:
-    """Verified packages in this group, best first. Each uses different top-of-book quotes."""
+    """Verified packages in this group, best first. Together they never ask for more than is on offer."""
     space = StateSpace.build(group)
-    skip: Set[Tuple[str, Side]] = set()
+    used: Dict[Tuple[str, Side], Decimal] = {}
+    banned: Set[Tuple[str, Side]] = set()
     found: List[Package] = []
     for _ in range(max_packages * 4):
-        edges = build_edges(group, markets, fees, space, skip)
+        edges = build_edges(group, markets, fees, space, used, banned)
         if not edges or not has_negative_loop(space.n_states, edges):
             break
         loop = best_loop(space.n_states, edges, limits.max_legs)
         if loop is None or loop.weight >= 0:
             break
         package = size_package(group, loop.edges, markets, fees, limits)
-        if package is not None:
-            found.append(package)
-            if len(found) >= max_packages:
-                break
-        thinnest = min(loop.edges, key=lambda e: e.size)
-        skip.add((thinnest.ticker, thinnest.side))
+        if package is None:       # too small to be worth it: look past its scarcest leg
+            scarce = min(loop.edges, key=lambda e: e.size)
+            banned.add((scarce.ticker, scarce.side))
+            continue
+        found.append(package)
+        if len(found) >= max_packages:
+            break
+        for leg in package.legs:
+            used[(leg.ticker, leg.side)] = used.get((leg.ticker, leg.side), ZERO) + leg.qty
     return sorted(found, key=lambda p: p.verdict.worst_profit, reverse=True)
 
 

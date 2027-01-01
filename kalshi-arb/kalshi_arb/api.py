@@ -96,13 +96,20 @@ class Client:
                 delay = min(delay * 2, 30)
                 continue
             if r.status_code == 200:
-                return json.loads(r.text, parse_float=Decimal)
-            if (r.status_code == 429 or r.status_code >= 500) and attempt < attempts:
-                hint = r.headers.get("Retry-After") or r.headers.get("X-RateLimit-Reset")
-                time.sleep(min(30.0, max(delay, float(hint) if hint else 0.0)))
+                try:
+                    return json.loads(r.text, parse_float=Decimal)
+                except ValueError as e:
+                    if attempt == attempts:
+                        raise UnknownOutcome(f"GET {path}: unreadable reply") from e
+            if (r.status_code in (200, 429) or r.status_code >= 500) and attempt < attempts:
+                try:
+                    hint = float(r.headers.get("Retry-After") or r.headers.get("X-RateLimit-Reset") or 0)
+                except ValueError:      # Retry-After may also be a date
+                    hint = 0.0
+                time.sleep(min(30.0, max(delay, hint)))
                 delay = min(delay * 2, 30)
                 continue
-            raise self._refusal(r)
+            raise self._refusal(r, path)
         raise AssertionError("unreachable")
 
     def series(self, ticker: str) -> SeriesInfo:
@@ -126,11 +133,22 @@ class Client:
         return out
 
     def orderbooks(self, tickers: Sequence[str]) -> Dict[str, Mapping[str, Any]]:
-        """Current books for up to 100 markets, read in ONE call so that they belong to the same moment."""
+        """Current books for up to 100 markets, read in ONE call so that they belong to the same moment.
+
+        Only a few retries: a slow answer is worthless here, and callers have their own plan for a missing one.
+        """
         if not 1 <= len(tickers) <= 100:
             raise ValueError("between 1 and 100 tickers per call")
-        page = self.get("/markets/orderbooks", [("tickers", t) for t in tickers])
+        page = self.get("/markets/orderbooks", [("tickers", t) for t in tickers], attempts=3)
         return {b["ticker"]: b.get("orderbook_fp") or {} for b in page.get("orderbooks") or []}
+
+    def markets(self, tickers: Sequence[str]) -> List[Mapping[str, Any]]:
+        """Current records (strike, status, result ...) of specific markets."""
+        out: List[Mapping[str, Any]] = []
+        for i in range(0, len(tickers), 100):
+            page = self.get("/markets", {"tickers": ",".join(tickers[i:i + 100]), "limit": 1000})
+            out += page.get("markets") or []
+        return out
 
     def candlesticks(self, tickers: Sequence[str], start_ts: int, end_ts: int) -> Dict[str, List[Mapping[str, Any]]]:
         page = self.get("/markets/candlesticks", {"market_tickers": ",".join(tickers), "start_ts": start_ts,
@@ -155,16 +173,17 @@ class Client:
             raise PermissionError("this call needs an API key")
         return self.signer.headers(method, url)
 
-    def _refusal(self, r: requests.Response) -> ApiError:
+    def _refusal(self, r: requests.Response, path: str = "") -> ApiError:
         try:
             code, message = _error_code(r.json())
         except ValueError:
             code, message = "unreadable_response", r.text[:200]
-        return ApiError(r.status_code, code, message)
+        return ApiError(r.status_code, code, f"{message} {path}".strip())
 
     def balance(self, exchange_index: int) -> Decimal:
-        """Cash available on one exchange shard. Orders can only spend the balance of their market's shard."""
-        return Decimal(self.get("/portfolio/balance", {"exchange_index": exchange_index}, signed=True)["balance_dollars"])
+        """Cash an order can spend: the primary subaccount's balance on the market's own exchange shard."""
+        params = {"exchange_index": exchange_index, "subaccount": 0}
+        return Decimal(self.get("/portfolio/balance", params, signed=True)["balance_dollars"])
 
     def positions(self) -> Dict[str, Decimal]:
         """Open positions: positive = YES contracts, negative = NO contracts."""
@@ -196,8 +215,12 @@ class Client:
         except requests.RequestException as e:
             raise UnknownOutcome(f"order on {body.get('ticker')}: {e}") from e
         if r.status_code == 201:
-            return json.loads(r.text, parse_float=Decimal)
+            try:
+                return json.loads(r.text, parse_float=Decimal)
+            except ValueError as e:
+                raise UnknownOutcome(f"order on {body.get('ticker')}: accepted, but the reply was unreadable") from e
         error = self._refusal(r)
-        if r.status_code == 408 or r.status_code >= 500 or error.code == "order_in_progress":
+        # Every order carries a new id, so "already exists" also means the exchange has seen this very order.
+        if r.status_code == 408 or r.status_code >= 500 or error.code in ("order_in_progress", "order_already_exists"):
             raise UnknownOutcome(str(error))
         raise error

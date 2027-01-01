@@ -43,6 +43,19 @@ class ReplayResult:
     relaxed: List[Hit] = field(default_factory=list)
     misses: List[float] = field(default_factory=list)     # cost per contract of the nearest strict loop, in dollars
 
+    def distinct(self, hits: Sequence[Hit]) -> List[List[Hit]]:
+        """One entry per different lock (same legs, same settlement), however many minutes it lasted. Best first.
+
+        Relaxed hits that were also strict are left out: they needed no assumption.
+        """
+        strict = {(h.group.label, h.package.signature) for h in self.strict}
+        by_lock: Dict[Any, List[Hit]] = defaultdict(list)
+        for h in hits:
+            key = (h.group.label, h.package.signature)
+            if h.package.strict or key not in strict:
+                by_lock[key].append(h)
+        return sorted(by_lock.values(), key=lambda hs: -max(h.edge for h in hs))
+
 
 def fetch_quotes(client: Client, tickers: Sequence[str], start: int, end: int) -> Quotes:
     """Closing quotes per minute. Splits requests to respect the 100-ticker and 10,000-candle limits."""
@@ -87,7 +100,7 @@ def replay(client: Client, series: Sequence[str], hours: int, now: Optional[date
     """Replay every settlement instant of `series` in the last `hours` hours."""
     now = now or datetime.now(timezone.utc)
     since = int(now.timestamp()) - hours * 3600
-    fees, limits = FeeModel(), Limits(max_legs=4, max_outlay=Decimal(1000), min_profit=Decimal("0.01"), min_edge=Decimal("0.0001"))
+    fees, limits = FeeModel(), Limits(max_outlay=Decimal(1000))      # otherwise exactly what `watch` would accept
     by_instant: Dict[datetime, List[Market]] = defaultdict(list)
     value: Dict[datetime, Decimal] = {}
     for name in series:
@@ -95,15 +108,15 @@ def replay(client: Client, series: Sequence[str], hours: int, now: Optional[date
         events = client.events(name, "settled", max_events=max(4, hours * 13), min_close_ts=since)
         raw: Dict[str, Mapping[str, Any]] = {m["ticker"]: m for e in events for m in e.get("markets") or []}
         for m in markets_from_events(events, info):
-            if m.close_time.timestamp() >= since:
+            settled_at = str(raw[m.ticker].get("expiration_value") or "")
+            if m.close_time.timestamp() >= since and settled_at:
                 m.status = "active"
                 by_instant[m.close_time].append(m)
-                value.setdefault(m.close_time, Decimal(str(raw[m.ticker]["expiration_value"])))
+                value.setdefault(m.close_time, Decimal(settled_at))
     result = ReplayResult()
     for instant in sorted(by_instant):
         markets = _nearest(by_instant[instant], value[instant], per_instant)
-        groups = [(g, False) for g in build_groups(markets)]
-        groups += [(g, True) for g in build_groups(markets, relaxed=True) if g.assumptions]
+        groups = [(g, bool(g.assumptions)) for g in build_groups(markets, relaxed=True)]
         if not groups:
             continue
         end = int(instant.timestamp())

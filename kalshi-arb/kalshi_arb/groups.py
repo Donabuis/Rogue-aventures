@@ -1,13 +1,13 @@
 """Collect markets that settle on the same number, and state exactly how they relate.
 
-Strict groups hold in every outcome the published rules allow. Relaxed groups add named assumptions and are only
-ever shown, not traded, unless the operator explicitly allows them.
+Strict groups hold in every outcome the published rules allow. Relaxed groups add named assumptions; they are shown,
+never traded.
 """
 from __future__ import annotations
 
 from collections import defaultdict
 from decimal import Decimal
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Dict, Iterable, List, Tuple
 
 from .model import Group, Market, View
 from .money import ZERO
@@ -18,8 +18,8 @@ HALF_CENT = Decimal("0.005")
 # instead fall back to the most recent published price, so some value always exists.
 ALL_NO_TERMS = {"btc", "btc-3way", "crypto", "crypto-3way", "crypto-minmax", "commodities-minmax"}
 
-A_ROUNDING = "BTC settlement value is compared after rounding to cents (how it is displayed; the rules do not say)"
-A_COMPLETE = "index data is complete, so the 5/15-minute and hourly Bitcoin contracts do not split"
+A_ROUNDING = "the Bitcoin settlement value is compared after rounding to cents (it is shown that way; the rules do not say)"
+A_COMPLETE = "index data is complete, so no 5/15-minute contract resolves NO on its own"
 A_CORRECTION = "no price correction or publication fault falls between the settlements of two metals series"
 
 ClassKey = Tuple[object, ...]
@@ -37,16 +37,14 @@ def _max_rounding(m: Market) -> Decimal:
     return HALF_CENT if m.rule.rounding is None else m.rule.rounding / 2
 
 
-def _own_view(m: Market) -> View:
-    if m.rule.strike_fuzz == ZERO:
-        return View(m.ticker, m.rule.yes, m.rule.yes)
-    return View(m.ticker, m.rule.yes.shrink(m.rule.strike_fuzz), m.rule.yes.grow(m.rule.strike_fuzz))
+def _view(m: Market, margin: Decimal, certain: bool) -> View:
+    """This market on a group's axis, allowing for a mismatch of up to `margin` between the two figures.
 
-
-def _foreign_view(m: Market, axis: Market, can_fail_to_no: bool) -> View:
-    """A market of another class, expressed on this class's axis with the worst-case mismatch between the two figures."""
-    d = _max_rounding(m) + _max_rounding(axis) + m.rule.strike_fuzz
-    return View(m.ticker, None if can_fail_to_no else m.rule.yes.shrink(d), m.rule.yes.grow(d))
+    certain=False: the market could resolve NO whatever the value is, so YES on it can never be counted on.
+    """
+    if margin == ZERO:
+        return View(m.ticker, m.rule.yes if certain else None, m.rule.yes)
+    return View(m.ticker, m.rule.yes.shrink(margin) if certain else None, m.rule.yes.grow(margin))
 
 
 def _label(m: Market) -> str:
@@ -54,6 +52,7 @@ def _label(m: Market) -> str:
 
 
 def build_groups(markets: Iterable[Market], relaxed: bool = False) -> List[Group]:
+    """Strict groups, plus the relaxed ones if asked for (recognisable by their non-empty `assumptions`)."""
     classes: Dict[ClassKey, List[Market]] = defaultdict(list)
     for m in markets:
         if not m.rule.window and m.close_time != m.rule.instant:
@@ -63,41 +62,41 @@ def build_groups(markets: Iterable[Market], relaxed: bool = False) -> List[Group
     groups: List[Group] = []
     for key, members in classes.items():
         axis = members[0]
-        views = [_own_view(m) for m in members]
-        if axis.rule.terms == "btc":
-            # The 5/15-minute contracts measure the same average but resolve NO on incomplete data, independently of
-            # the hourly contracts. Holding NO on them stays safe; YES on them is never certain here.
-            for other_key, others in classes.items():
-                o = others[0].rule
-                if o.terms == "crypto" and (o.number, o.instant, o.window) == (axis.rule.number, axis.rule.instant, ""):
-                    views += [_foreign_view(m, axis, can_fail_to_no=True) for m in others]
-        if len(views) >= 2:
+        # A 5/15-minute contract also depends on its own OPENING minute. If readings are missing there, it resolves NO
+        # while its neighbours settle normally, so nothing about it is certain except that NO wins when it is not YES.
+        views = [_view(m, m.rule.strike_fuzz, certain=m.rule.strike_fuzz == ZERO or m.rule.terms == "commodities") for m in members]
+        if len(views) >= 2 and any(v.sure is not None for v in views):
             groups.append(Group("strict|" + "|".join(map(str, key)), _label(axis), axis.rule.rounding,
                                 axis.rule.terms in ALL_NO_TERMS, tuple(views), axis.close_time))
-    if relaxed:
-        groups += _relaxed_groups(classes)
-    return groups
+    return groups + (_relaxed_groups(classes) if relaxed else [])
 
 
 def _relaxed_groups(classes: Dict[ClassKey, List[Market]]) -> List[Group]:
+    """Every market on the same figure at the same instant, whatever its series, with the assumptions that takes."""
     by_figure: Dict[Tuple[object, ...], List[List[Market]]] = defaultdict(list)
     for members in classes.values():
         r = members[0].rule
         if not r.window:
-            by_figure[(r.number, r.instant)].append(members)
+            by_figure[(r.number, r.instant, members[0].source if r.terms.startswith("commodities") else "")].append(members)
     out: List[Group] = []
-    for (number, instant), sets in by_figure.items():
-        btc = str(number).startswith("BTC")
+    for key, sets in by_figure.items():
         sets = sorted(sets, key=len, reverse=True)
-        axis = sets[0][0]
-        if len(sets) < 2 and not (btc and axis.rule.rounding is None):
-            continue    # nothing to gain over the strict group
-        grid: Optional[Decimal] = axis.rule.rounding or (Decimal("0.01") if btc else None)
-        views = [_own_view(m) for m in sets[0]]
-        for others in sets[1:]:
-            views += [_foreign_view(m, axis, can_fail_to_no=False) for m in others]
-        assumptions = (A_ROUNDING, A_COMPLETE) if btc else (A_CORRECTION,)
-        if len(views) >= 2:
-            out.append(Group(f"relaxed|{number}|{instant}", _label(axis), grid, axis.rule.terms in ALL_NO_TERMS,
-                             tuple(views), axis.close_time, assumptions))
+        axis, everyone = sets[0][0], [m for members in sets for m in members]
+        btc = axis.rule.terms in ("btc", "btc-3way", "crypto", "crypto-3way")
+        assumptions = []
+        if btc and axis.rule.rounding is None:
+            assumptions.append(A_ROUNDING)
+        if btc and any(m.rule.strike_fuzz for m in everyone):
+            assumptions.append(A_COMPLETE)
+        if not btc and len(sets) > 1:
+            assumptions.append(A_CORRECTION)
+        if len(everyone) < 2 or not assumptions:
+            continue
+        views = []
+        for members in sets:
+            for m in members:
+                other = _max_rounding(m) + _max_rounding(axis) if members is not sets[0] else ZERO
+                views.append(_view(m, other + m.rule.strike_fuzz, certain=True))
+        out.append(Group("relaxed|" + "|".join(map(str, key)), _label(axis), axis.rule.rounding or Decimal("0.01"),
+                         axis.rule.terms in ALL_NO_TERMS, tuple(views), axis.close_time, tuple(assumptions)))
     return out
