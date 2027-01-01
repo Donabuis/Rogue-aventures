@@ -101,8 +101,8 @@ def _relax_free(dist: List[int], n: int) -> None:
             dist[n] = dist[0] + SCALE
 
 
-def best_loop(n: int, edges: Sequence[Edge], max_legs: int) -> Optional[Loop]:
-    """Cheapest loop with 1..max_legs purchases. Positive weight = how far the market is from an arbitrage."""
+def best_loop(n: int, edges: Sequence[Edge], max_legs: int, min_legs: int = 1) -> Optional[Loop]:
+    """Cheapest loop with min_legs..max_legs purchases. Positive weight = how far the market is from an arbitrage."""
     inf = 1 << 200
     by_head: Dict[int, List[int]] = {}
     for i, e in enumerate(edges):
@@ -116,7 +116,8 @@ def best_loop(n: int, edges: Sequence[Edge], max_legs: int) -> Optional[Loop]:
         for used in range(1, max_legs + 1):
             for i in firsts:
                 e = edges[i]
-                if dist[e.u] < inf and dist[e.u] + e.weight < best_w and i not in path[e.u]:
+                if (dist[e.u] < inf and dist[e.u] + e.weight < best_w and i not in path[e.u]
+                        and len(path[e.u]) + 1 >= min_legs):
                     best_w, best_path = dist[e.u] + e.weight, path[e.u] + (i,)
             if used == max_legs:
                 break
@@ -186,7 +187,10 @@ def find_packages(group: Group, markets: Mapping[str, Market], fees: FeeModel, l
 
 
 def nearest_miss(group: Group, markets: Mapping[str, Market], fees: FeeModel, max_legs: int) -> Optional[Loop]:
-    """The closest thing to an arbitrage in this group (weight > 0 is what it would cost per contract)."""
+    """The closest thing to an arbitrage in this group (weight > 0 is what it would cost per contract).
+
+    At least two legs: one cheap contract on its own "loses only 1c" but locks in nothing.
+    """
     space = StateSpace.build(group)
     edges = build_edges(group, markets, fees, space)
-    return best_loop(space.n_states, edges, max_legs) if edges else None
+    return best_loop(space.n_states, edges, max_legs, min_legs=2) if edges else None
