@@ -26,7 +26,7 @@ SCALE = 10 ** 12
 
 @dataclass(frozen=True)
 class Limits:
-    max_legs: int = 3
+    max_legs: int = 4
     max_outlay: Decimal = Decimal("25")        # dollars per package, fees included
     min_profit: Decimal = Decimal("0.02")      # worst-case dollars per package
     min_edge: Decimal = Decimal("0.002")       # worst-case dollars per contract set

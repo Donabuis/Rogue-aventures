@@ -213,7 +213,10 @@ class Outcome:
 
 
 Bought = Tuple[Leg, Fill]
-RESCUE_ATTEMPTS = 5
+RESCUE_PAUSES = (0, 0.1, 0.2, 0.5, 1, 2, 3, 5, 8)     # seconds before each attempt to get out of a half-filled package
+# Refusals that simply mean "not this time". Anything else (bad key, no permission, no cash) will repeat, so stop.
+TRANSIENT = {"fill_or_kill_insufficient_resting_volume", "market_inactive", "trading_is_paused", "exchange_is_paused",
+             "too_many_requests"}
 
 
 def _spent(done: Sequence[Bought]) -> Decimal:
@@ -222,8 +225,9 @@ def _spent(done: Sequence[Bought]) -> Decimal:
 
 class Executor:
     def __init__(self, exchange: Exchange, fees: FeeModel, limits: Limits, risk: RiskLimits = RiskLimits(),
-                 now: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> None:
-        self.exchange, self.fees, self.limits, self.risk, self.now = exchange, fees, limits, risk, now
+                 now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+                 sleep: Callable[[float], None] = time.sleep) -> None:
+        self.exchange, self.fees, self.limits, self.risk, self.now, self._sleep = exchange, fees, limits, risk, now, sleep
 
     # ---- planning ----------------------------------------------------------------------------------------------
     def _refresh(self, markets: Mapping[str, Market], tickers: Sequence[str]) -> Dict[str, Market]:
@@ -304,6 +308,8 @@ class Executor:
                 fill = self.exchange.buy(fresh[leg.ticker], leg.side, leg.qty, leg.price)
             except ApiError as e:
                 fill, reason = NOTHING, f"{leg.ticker} {leg.side.value}: {e.code}"
+                if not done and e.code not in TRANSIENT:
+                    return Outcome("halted", f"the exchange refuses orders, nothing was bought: {e}", planned, estimated_rescue=estimate)
             except UnknownOutcome as e:
                 done.append((leg, Fill(leg.qty, leg.cost, ZERO)))
                 return Outcome("halted", f"UNCONFIRMED ORDER, check your account: {e}", planned, done, estimated_rescue=estimate)
@@ -330,7 +336,8 @@ class Executor:
         """At least one leg is held and one is not. Finish or sell back, whichever loses less at current prices."""
         realized = ZERO
         finishable = all(leg.qty == p.legs[0].qty for leg, _ in done)
-        for _ in range(RESCUE_ATTEMPTS):
+        for pause in RESCUE_PAUSES:
+            self._sleep(pause)
             try:
                 fresh = self._refresh(markets, [leg.ticker for leg in p.legs])
                 undo = self._undo_cost(done, fresh)

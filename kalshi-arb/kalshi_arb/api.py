@@ -78,7 +78,7 @@ class Client:
         self._last_get = 0.0
 
     # ---- reads -------------------------------------------------------------------------------------------------
-    def get(self, path: str, params: Any = None, signed: bool = False, attempts: int = 6) -> Dict[str, Any]:
+    def get(self, path: str, params: Any = None, signed: bool = False, attempts: int = 8) -> Dict[str, Any]:
         """GET with pacing and back-off. Reads are safe to repeat, so temporary failures are retried."""
         url, delay = self.env.read_url + path, 1.0
         for attempt in range(1, attempts + 1):
@@ -88,7 +88,7 @@ class Client:
             self._last_get = time.monotonic()
             try:
                 r = self.http.get(url, params=params, timeout=self.timeout,
-                                  headers=self._sign("GET", url) if signed else None)
+                                  headers=self._sign("GET", url) if signed or self.signer else None)
             except requests.RequestException as e:
                 if attempt == attempts:
                     raise UnknownOutcome(f"GET {path}: {e}") from e
@@ -108,12 +108,14 @@ class Client:
     def series(self, ticker: str) -> SeriesInfo:
         return SeriesInfo.from_api(self.get(f"/series/{ticker}")["series"])
 
-    def events(self, series: str, status: str = "open", max_events: int = 200, **extra: Any) -> List[Dict[str, Any]]:
+    def events(self, series: str, status: str = "open", max_events: int = 200, page_size: int = 20,
+               **extra: Any) -> List[Dict[str, Any]]:
+        """Events with their markets. Small pages: one event can carry almost 200 markets, and huge replies get refused."""
         out: List[Dict[str, Any]] = []
         cursor = ""
         while len(out) < max_events:
             params = {"series_ticker": series, "status": status, "with_nested_markets": "true",
-                      "limit": min(200, max_events - len(out)), **extra}
+                      "limit": min(page_size, max_events - len(out)), **extra}
             if cursor:
                 params["cursor"] = cursor
             page = self.get("/events", params)

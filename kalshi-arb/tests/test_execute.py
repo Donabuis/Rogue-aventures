@@ -107,7 +107,7 @@ def run(script=None, risk=RiskLimits(), **kw):
     books, ms, p = crossed()
     ex = SimExchange(books, script, **kw)
     start = ex.money
-    out = Executor(ex, FEES, LIMITS, risk, now=lambda: T0 - timedelta(hours=1)).execute(p, ms)
+    out = Executor(ex, FEES, LIMITS, risk, now=lambda: T0 - timedelta(hours=1), sleep=lambda s: None).execute(p, ms)
     return out, ex, start
 
 
@@ -157,6 +157,27 @@ def test_stuck_position_halts_and_names_it():
 def test_unconfirmed_order_halts_immediately(n):
     out, ex, _ = run({n: UnknownOutcome("timeout")})
     assert out.status == "halted" and "UNCONFIRMED" in out.reason and ex.n == n
+
+
+def test_refusals_that_will_repeat_stop_the_bot_before_anything_is_bought():
+    out, ex, start = run({1: ApiError(403, "permission_denied", "")})
+    assert out.status == "halted" and "nothing was bought" in out.reason and ex.money == start and not out.fills
+    assert run({1: ApiError(409, "trading_is_paused", "")})[0].status == "missed"
+
+
+def test_rescue_outlasts_a_short_outage():
+    def empty(b):
+        b["HIGH"]["yes_dollars"], b["LOW"]["yes_dollars"] = [], []
+    calls = []
+    books, ms, p = crossed()
+    ex = SimExchange(books, {2: empty})
+
+    def sleep(s):
+        calls.append(s)
+        if len(calls) == 4:
+            books["LOW"]["yes_dollars"] = [["0.38", "500"]]
+    out = Executor(ex, FEES, LIMITS, now=lambda: T0 - timedelta(hours=1), sleep=sleep).execute(p, ms)
+    assert out.status == "rescued" and flat(ex) and len(calls) == 4
 
 
 def test_guards():
