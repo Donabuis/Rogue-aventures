@@ -271,6 +271,79 @@ def test_two_watchers_cannot_share_a_journal(tmp_path):
     lock(str(tmp_path / "live.jsonl")).close()
 
 
+class FeedClient:
+    """Just enough of Client for the real Scanner. Names in `down` cannot be read."""
+
+    def __init__(self, names):
+        from helpers import fixture, series
+        self.data, self.infos = fixture()["open"], {n: series(n) for n in names}
+        self.down, self.changes, self.books_read = set(), [], 0
+
+    def series(self, name):
+        if name not in self.infos:
+            raise ApiError(404, "not_found", name)
+        return self.infos[name]
+
+    def scheduled_fee_changes(self, names):
+        return self.changes
+
+    def events(self, name, status, **kw):
+        if name in self.down:
+            raise ApiError(429, "too_many_requests", "")
+        e = json.loads(json.dumps(self.data[name], default=str))
+        for m in e["markets"]:
+            stamp = (datetime.now(timezone.utc) + timedelta(hours=1)).replace(minute=0, second=0, microsecond=0)
+            local = stamp - timedelta(hours=5)
+            when, day = f"{local:%I %p} EST".lstrip("0"), f"{local:%b} {local.day}, {local.year}"
+            m["rules_primary"] = m["rules_primary"].replace("3 AM EST", when).replace("Dec 30, 2026", day)
+            m["close_time"] = f"{stamp:%Y-%m-%dT%H:%M:%SZ}"
+        return [e]
+
+    def orderbooks(self, tickers):
+        self.books_read += 1
+        return {}
+
+
+def scanner(client, names, said):
+    from kalshi_arb.scanner import Scanner
+    return Scanner(client, names, log=said.append)
+
+
+def test_scanner_keeps_watching_prices_when_a_list_cannot_be_read():
+    c, said = FeedClient(["KXBTC", "KXBTCD"]), []
+    s = scanner(c, ["KXBTC", "KXBTCD", "KXGONE"], said)
+    assert "KXGONE" in said[0]                                   # a series Kalshi dropped is skipped, not fatal
+    s.refresh()
+    assert len(list(s.sweep())) == 1 and c.books_read == 1
+    c.down = {"KXBTC", "KXBTCD"}
+    s._due = dict.fromkeys(s._due, float("-inf"))
+    s.refresh()
+    assert len(list(s.sweep())) == 1 and c.books_read == 2
+    empty = scanner(c, ["KXBTC"], said)
+    with pytest.raises(ApiError):
+        empty.refresh()                                          # nothing known at all: say so
+
+
+def test_scanner_stays_out_while_a_fee_change_is_pending_and_learns_the_new_fee():
+    from dataclasses import replace
+    c, said = FeedClient(["KXBTC", "KXBTCD"]), []
+    s = scanner(c, ["KXBTC", "KXBTCD"], said)
+    c.changes = [{"series_ticker": "KXBTC", "scheduled_ts": "2027-01-02T00:00:00Z"}]
+    s.refresh()
+    assert s.by_series["KXBTC"] == [] and s.by_series["KXBTCD"] and any("not trading KXBTC" in x for x in said)
+    c.changes, s._fees_due = [], float("-inf")
+    c.infos["KXBTC"] = replace(c.infos["KXBTC"], fee=replace(c.infos["KXBTC"].fee, multiplier=D(2)))
+    s.refresh()
+    assert {m.fee.multiplier for m in s.by_series["KXBTC"]} == {D(2)}
+
+
+def test_scanner_reports_markets_it_no_longer_understands():
+    c, said = FeedClient(["KXBTC"]), []
+    c.data["KXBTC"]["markets"][0]["rules_secondary"] += " New sentence."
+    scanner(c, ["KXBTC"], said).refresh()
+    assert any("KXBTC: ignoring 1 markets" in x for x in said)
+
+
 class StubScanner:
     """Offers the same crossed pair in `groups` different groups on every sweep."""
     groups = 1

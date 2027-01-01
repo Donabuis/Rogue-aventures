@@ -5,7 +5,7 @@ import time
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
-from typing import Any, Callable, Dict, Iterator, List, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 
 from .api import ApiError, Client, UnknownOutcome
 from .feed import SeriesInfo, apply_orderbook, market_from_api, markets_from_events
@@ -22,7 +22,7 @@ ASSETS: Dict[str, List[str]] = {
     "platinum": ["KXPLATINUM15M", "KXPLATINUMH", "KXPLATINUMHIGHM", "KXPLATINUMLOWM"],
     "palladium": ["KXPALLADIUM15M", "KXPALLADIUMH", "KXPALLADIUMHIGHM", "KXPALLADIUMLOWM"],
 }
-FAST_PERIOD, SLOW_PERIOD, FEE_PERIOD = 20.0, 120.0, 1800.0      # seconds between re-reads
+FAST_PERIOD, SLOW_PERIOD, FEE_PERIOD, RETRY_PERIOD = 20.0, 120.0, 1800.0, 5.0      # seconds between re-reads
 MAX_BOOKS = 100
 
 
@@ -54,19 +54,35 @@ class Scanner:
         self.blocked: Dict[str, str] = {}
         self.failures = 0                          # group reads that failed since the last complete sweep
         self._due = {s: float("-inf") for s in self.info}
-        self._fees_due = float("-inf")
+        self._fees_due = self._fees_ok = float("-inf")
         self._refused: Dict[str, int] = {}
 
     def refresh(self) -> None:
-        """Re-read the list of open markets where it is due. Quotes in this feed can be 15 s old, so they only rank."""
+        """Re-read the list of open markets where it is due. Quotes in this feed can be 15 s old, so they only rank.
+
+        If a list cannot be read, the previous one stays in use and the order books are still watched; every market is
+        re-checked on its own before a trade. Raises only when there is nothing to work with.
+        """
         now = time.monotonic()
         if now >= self._fees_due:
-            self._refresh_fees()
-            self._fees_due = now + FEE_PERIOD
+            try:
+                self._refresh_fees()
+                self._fees_ok, self._fees_due = now, now + FEE_PERIOD
+            except (ApiError, UnknownOutcome):
+                if now - self._fees_ok > 2 * FEE_PERIOD:
+                    raise
+                self._fees_due = now + 60
+        problem: Optional[Exception] = None
         for s, info in self.info.items():
             if s in self.blocked or now < self._due[s]:
                 continue
-            events = self.client.events(s, "open")
+            try:
+                events = self.client.events(s, "open", attempts=3)
+            except (ApiError, UnknownOutcome) as e:
+                problem, self._due[s] = e, now + RETRY_PERIOD
+                if any(self.by_series.values()):
+                    break           # do not hold up the price checks for a list
+                continue
             self._due[s] = now + (FAST_PERIOD if s.endswith(("15M", "5M")) else SLOW_PERIOD)
             for e in events:
                 self.events[e["event_ticker"]] = {k: v for k, v in e.items() if k != "markets"}
@@ -76,6 +92,8 @@ class Scanner:
                 self._refused[s] = refused
                 if refused:
                     self.log(f"{s}: ignoring {refused} markets whose rules are not worded as expected")
+        if problem is not None and not any(self.by_series.values()):
+            raise problem
 
     def _refresh_fees(self) -> None:
         """Re-read every series' fee, and stay out of a series whose fee is about to change."""

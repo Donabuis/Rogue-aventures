@@ -271,7 +271,7 @@ def cmd_report(a: argparse.Namespace) -> int:
 
 def cmd_replay(a: argparse.Namespace) -> int:
     for asset in [x.strip() for x in a.assets.split(",")]:
-        r = replay(Client(PROD, min_interval=0.9, timeout=30), _series(asset), a.hours,
+        r = replay(Client(PROD, min_interval=0.9, timeout=30, attempts=40), _series(asset), a.hours,
                    log=(lambda s: print("  " + s, flush=True)) if a.verbose else (lambda s: None))
         strict, relaxed = r.distinct(r.strict), r.distinct(r.relaxed)
         print(f"{asset}: {r.instants} settlement times, {r.group_minutes} checks (one per group and minute). "

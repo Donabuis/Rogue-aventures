@@ -69,18 +69,25 @@ def _error_code(body: Any) -> "tuple[str, str]":
     return str(err.get("code") or "unknown"), " ".join(str(err.get(k) or "") for k in ("message", "details")).strip()
 
 
+def _seconds(header: Optional[str]) -> float:
+    try:
+        return float(header or 0)
+    except ValueError:        # Retry-After may also be a date
+        return 0.0
+
+
 class Client:
     def __init__(self, env: Environment = PROD, signer: Optional[Signer] = None, timeout: float = 10.0,
-                 min_interval: float = 0.25, session: Optional[requests.Session] = None) -> None:
-        self.env, self.signer, self.timeout, self.min_interval = env, signer, timeout, min_interval
+                 min_interval: float = 0.25, session: Optional[requests.Session] = None, attempts: int = 8) -> None:
+        self.env, self.signer, self.timeout, self.min_interval, self.attempts = env, signer, timeout, min_interval, attempts
         self.http = session or requests.Session()
         self.http.headers.update({"User-Agent": USER_AGENT, "Accept": "application/json"})
         self._last_get = 0.0
 
     # ---- reads -------------------------------------------------------------------------------------------------
-    def get(self, path: str, params: Any = None, signed: bool = False, attempts: int = 8) -> Dict[str, Any]:
+    def get(self, path: str, params: Any = None, signed: bool = False, attempts: Optional[int] = None) -> Dict[str, Any]:
         """GET with pacing and back-off. Reads are safe to repeat, so temporary failures are retried."""
-        url, delay = self.env.read_url + path, 1.0
+        url, delay, attempts = self.env.read_url + path, 1.0, attempts or self.attempts
         for attempt in range(1, attempts + 1):
             wait = self._last_get + self.min_interval - time.monotonic()
             if wait > 0:
@@ -102,12 +109,12 @@ class Client:
                     if attempt == attempts:
                         raise UnknownOutcome(f"GET {path}: unreadable reply") from e
             if (r.status_code in (200, 429) or r.status_code >= 500) and attempt < attempts:
-                try:
-                    hint = float(r.headers.get("Retry-After") or r.headers.get("X-RateLimit-Reset") or 0)
-                except ValueError:      # Retry-After may also be a date
-                    hint = 0.0
-                time.sleep(min(30.0, max(delay, hint)))
-                delay = min(delay * 2, 30)
+                full_again = _seconds(r.headers.get("X-RateLimit-Reset"))
+                if r.status_code == 429 and full_again:
+                    time.sleep(min(full_again, 10.0))     # documented: no penalty, the allowance simply refills
+                else:
+                    time.sleep(min(30.0, max(delay, _seconds(r.headers.get("Retry-After")))))
+                    delay = min(delay * 2, 30)
                 continue
             raise self._refusal(r, path)
         raise AssertionError("unreachable")
@@ -116,7 +123,7 @@ class Client:
         return SeriesInfo.from_api(self.get(f"/series/{ticker}")["series"])
 
     def events(self, series: str, status: str = "open", max_events: int = 200, page_size: int = 20,
-               **extra: Any) -> List[Dict[str, Any]]:
+               attempts: Optional[int] = None, **extra: Any) -> List[Dict[str, Any]]:
         """Events with their markets. Small pages: one event can carry almost 200 markets, and huge replies get refused."""
         out: List[Dict[str, Any]] = []
         cursor = ""
@@ -125,7 +132,7 @@ class Client:
                       "limit": min(page_size, max_events - len(out)), **extra}
             if cursor:
                 params["cursor"] = cursor
-            page = self.get("/events", params)
+            page = self.get("/events", params, attempts=attempts)
             out += page.get("events") or []
             cursor = page.get("cursor") or ""
             if not cursor or not page.get("events"):
