@@ -512,6 +512,17 @@ def test_replay_finds_a_planted_lock_and_nothing_else():
     assert legs == {("KXBTC5M", Side.YES), ("KXBTC15M", Side.NO)} and D("0.15") < r.relaxed[0].edge < D("0.20")
 
 
+@pytest.mark.parametrize("value", ["", None, "Above $48,700", "NaN"])
+def test_replay_copes_with_settlement_values_that_are_not_numbers(value):
+    class Odd(ReplayClient):
+        def events(self, *a, **kw):
+            (e,) = super().events(*a, **kw)
+            e["markets"][0]["expiration_value"] = value
+            return [e]
+    r = replay(Odd(), ["KXBTC15M", "KXBTC5M"], 1, now=datetime(2026, 12, 30, 7, 40, tzinfo=timezone.utc), log=lambda s: None)
+    assert len(r.relaxed) == 1
+
+
 def test_replay_counts_a_lasting_lock_once():
     from kalshi_arb.replay import Hit, ReplayResult
     strict, other = package(NOW), package(NOW)

@@ -27,7 +27,26 @@ That leaves two honest problems:
 
 ## What I measured
 
-<!-- MEASUREMENTS -->
+Real Kalshi quotes, checked minute by minute:
+
+| Markets | Period | Checks | Locks found |
+|---|---|---|---|
+| Bitcoin, hourly | 14 days, to Jan 1, 2027 | 19,352 | **34**, about 2.4 a day, each worth 0.26 to 1.20 cents per set |
+| Gold, silver, copper, platinum, palladium | 5 days, to Jan 1, 2027 | 21,889 | **1** (palladium, 0.49 cents) |
+
+I then looked up how those 34 Bitcoin sets really settled. Every one paid at least what the bot promised.
+
+What that is worth, if every one of the 34 had been caught at full size:
+
+| Spent per trade | Best case per day |
+|---|---|
+| $25 | $0.17 |
+| $100 | $0.71 |
+| $300 | $2.13 |
+
+Real results will be lower. Past quotes do not show how many contracts were on offer, 29 of the 34 were there at only one
+minute mark, and other bots look for the same thing. Two weeks is also a short sample. To repeat the measurement:
+`python -m kalshi_arb replay --assets btc --hours 24`.
 
 ## Try it (no account, no money)
 
@@ -78,7 +97,7 @@ built from Kalshi's documentation, so treat your first demo runs as part of the 
 | `--max-total` | $100 | most tied up at once |
 | `--max-rescue-loss` | $1 | planned cap on the loss from a half-filled set |
 | `--max-daily-loss` | $3 | stop for the day after losing this much, for any reason |
-| `--assets` | all | `btc`, `gold`, `silver`, `copper`, `platinum`, `palladium` |
+| `--assets` | all | `btc`, `gold`, `silver`, `copper`, `platinum`, `palladium`. Bitcoin trades around the clock; metals close on weekends and holidays |
 
 To stop it: Ctrl-C, or create a file named `STOP` in the folder it runs in. It stops by itself if something does not add
 up, and tells you what you are holding. If it was killed in the middle of a trade, it will not start again until you have

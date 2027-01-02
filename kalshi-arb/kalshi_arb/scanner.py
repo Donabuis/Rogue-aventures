@@ -99,7 +99,7 @@ class Scanner:
         """Re-read every series' fee, and stay out of a series whose fee is about to change."""
         blocked = {r["series_ticker"]: f"fee change scheduled for {r.get('scheduled_ts')}"
                    for r in self.client.scheduled_fee_changes(self.info)}
-        for s in self.info:
+        for s in self.info if self._fees_ok > float("-inf") else ():      # the first time they were read a moment ago
             fresh = self.client.series(s)
             if fresh != self.info[s]:
                 self.log(f"{s}: fee or contract terms changed, now {fresh.fee.fee_type} x {fresh.fee.multiplier}")

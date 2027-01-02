@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from .api import Client
@@ -88,6 +88,15 @@ def set_quotes(markets: Sequence[Market], quotes: Quotes, minute: int) -> int:
     return live
 
 
+def _figure(text: Any) -> Optional[Decimal]:
+    """The settlement figure as a number. High/low markets report words or nothing here."""
+    try:
+        value = Decimal(str(text).replace(",", "").replace("$", ""))
+    except InvalidOperation:
+        return None
+    return value if value.is_finite() else None
+
+
 def _nearest(markets: Sequence[Market], value: Decimal, limit: int) -> List[Market]:
     def distance(m: Market) -> Decimal:
         y = m.rule.yes
@@ -108,14 +117,19 @@ def replay(client: Client, series: Sequence[str], hours: int, now: Optional[date
         events = client.events(name, "settled", max_events=max(4, hours * 13), min_close_ts=since)
         raw: Dict[str, Mapping[str, Any]] = {m["ticker"]: m for e in events for m in e.get("markets") or []}
         for m in markets_from_events(events, info):
-            settled_at = str(raw[m.ticker].get("expiration_value") or "")
-            if m.close_time.timestamp() >= since and settled_at:
+            if m.close_time.timestamp() >= since:
                 m.status = "active"
                 by_instant[m.close_time].append(m)
-                value.setdefault(m.close_time, Decimal(settled_at))
+                settled_at = _figure(raw[m.ticker].get("expiration_value"))
+                if settled_at is not None and not m.rule.window:
+                    value.setdefault(m.close_time, settled_at)
     result = ReplayResult()
     for instant in sorted(by_instant):
-        markets = _nearest(by_instant[instant], value[instant], per_instant)
+        markets = by_instant[instant]
+        if len(markets) > per_instant:
+            if instant not in value:
+                continue        # cannot tell which strikes mattered
+            markets = _nearest(markets, value[instant], per_instant)
         groups = [(g, bool(g.assumptions)) for g in build_groups(markets, relaxed=True)]
         if not groups:
             continue
